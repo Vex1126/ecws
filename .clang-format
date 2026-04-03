@@ -1,0 +1,50 @@
+# 基于Google风格适配Qt/C++17编码规范
+BasedOnStyle: Google
+Language: Cpp
+Standard: Cpp17
+
+# 核心格式规则（严格对齐规范要求）
+IndentWidth: 4                # 缩进4个空格（4.7.1）
+TabWidth: 4                   # Tab宽度4个空格
+UseTab: Never                 # 禁止使用Tab，仅用空格（4.7.1）
+ColumnLimit: 120              # 单行最大字符数120（4.7.3）
+PointerAlignment: Left        # 指针/引用对齐到左侧（如 char* ptr;）
+ReferenceAlignment: Left      # 引用对齐规则同指针
+
+# 花括号换行规则（K&R风格，4.7.2）
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: true            # 类后换行
+  AfterControlStatement: true # 控制语句（if/for/while）后换行
+  AfterEnum: true             # 枚举后换行
+  AfterFunction: true         # 函数后换行
+  AfterNamespace: true        # 命名空间后换行
+  AfterStruct: true           # 结构体后换行
+  AfterUnion: true            # 联合体后换行
+  BeforeElse: true            # else前换行
+  BeforeWhile: true           # while前换行
+  IndentBraces: false         # 花括号不缩进
+
+# 运算符空格规则（4.7.1）
+SpaceBeforeAssignmentOperators: true  # 赋值运算符前加空格
+SpaceInEmptyBlock: false              # 空块无空格（{} 而非 { }）
+SpacesInParentheses: false            # 括号内侧无空格（func(10)）
+SpacesInSquareBrackets: false         # 中括号内侧无空格（arr[0]）
+SpacesInAngles: false                 # 模板<>内侧无空格（QList<int>）
+SpaceBeforeParens: ControlStatements  # 控制语句后加空格（if ()，函数后不加）
+
+# 命名空间与访问修饰符
+AccessModifierOffset: -4              # 访问修饰符（public/private）缩进-4（对齐类内缩进）
+NamespaceIndentation: All            # 命名空间内所有内容缩进（4.5.1）
+
+# 函数参数换行规则（4.7.3）
+BinPackParameters: false              # 函数参数不自动折行
+AllowAllParametersOfDeclarationOnNextLine: true # 参数过多时整行换行
+BreakConstructorInitializers: BeforeColon # 构造函数初始化列表换行
+
+# 其他适配Qt的规则
+AllowShortFunctionsOnASingleLine: Inline # 仅内联函数允许单行
+AllowShortIfStatementsOnASingleLine: Never # 禁止单行if（必须加花括号，4.7.2）
+Cpp11BracedListStyle: true          # C++11列表初始化风格
+AlignConsecutiveAssignments: false  # 禁止连续赋值对齐（避免过度格式化）
+AlignConsecutiveDeclarations: false # 禁止连续声明对齐

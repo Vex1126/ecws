@@ -1,0 +1,62 @@
+{
+    "version": "1.0",
+    "referenceDoc": "docs/LC-MS液质联用仪上位机通信全参数清单.md",
+    "pluginId": "liquid_chromatograph",
+    "groups": [
+        {
+            "id": "lc_pump",
+            "title": "液相泵系统",
+            "parameters": [
+                { "id": "pump_status", "name": "Pump Status", "note": "Ready/运行/报警" },
+                { "id": "flow_rate", "name": "Flow Rate", "unit": "mL/min" },
+                { "id": "mobile_phase_ratio", "name": "Mobile Phase Ratio", "note": "A/B/C/D %" },
+                { "id": "pump_pressure", "name": "Pump Pressure", "unit": "MPa/bar" },
+                { "id": "pressure_limit", "name": "Pressure Limit" },
+                { "id": "gradient_program", "name": "Gradient Program", "note": "时间-比例曲线" },
+                { "id": "gradient_equilibrium", "name": "Gradient Equilibrium", "enum": ["是", "否"] }
+            ]
+        },
+        {
+            "id": "lc_oven",
+            "title": "液相柱温箱",
+            "parameters": [
+                { "id": "column_oven_status", "name": "Column Oven Status" },
+                { "id": "column_set_temp", "name": "Column Set Temp", "unit": "℃" },
+                { "id": "column_actual_temp", "name": "Column Actual Temp", "unit": "℃" },
+                { "id": "column_temp_alarm", "name": "Column Temp Alarm" }
+            ]
+        },
+        {
+            "id": "lc_autosampler",
+            "title": "自动进样器",
+            "parameters": [
+                { "id": "autosampler_status", "name": "Autosampler Status" },
+                { "id": "sample_tray_temp", "name": "Sample Tray Temp", "unit": "℃" },
+                { "id": "injection_volume", "name": "Injection Volume", "unit": "μL" },
+                { "id": "wash_mode", "name": "Wash Mode", "enum": ["On", "Off"] },
+                { "id": "wash_solvent_usage", "name": "Wash Solvent Usage" },
+                { "id": "sample_vial_number", "name": "Sample Vial Number" },
+                { "id": "cycle_time", "name": "Cycle Time" }
+            ]
+        },
+        {
+            "id": "lc_valves",
+            "title": "液相阀与流路",
+            "parameters": [
+                { "id": "inject_valve_position", "name": "Inject Valve Position", "enum": ["Load", "Inject"] },
+                { "id": "column_switch_valve", "name": "Column Switch Valve" },
+                { "id": "needle_wash_valve", "name": "Needle Wash Valve" }
+            ]
+        },
+        {
+            "id": "lc_safety",
+            "title": "液相安全与联动",
+            "parameters": [
+                { "id": "leak_detector", "name": "Leak Detector", "enum": ["正常", "漏液"] },
+                { "id": "pressure_overload_alarm", "name": "Pressure Overload Alarm" },
+                { "id": "lc_ready_for_ms", "name": "LC Ready for MS", "enum": ["是", "否"] },
+                { "id": "mobile_phase_reminder", "name": "Mobile Phase Reminder" }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+{
+    "can": {
+        "type": 0,
+        "tcpPort": 4000,
+        "host": "192.168.10.10"
+    },
+    "pluginPath": "plugins",
+    "plugins": [],
+    "allowEmptyPlugins": true,
+    "powerOnSelfTestOnStartup": false
+}

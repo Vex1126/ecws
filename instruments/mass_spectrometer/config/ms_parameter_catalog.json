@@ -1,0 +1,141 @@
+{
+    "version": "1.0",
+    "referenceDoc": "docs/LC-MS液质联用仪上位机通信全参数清单.md",
+    "pluginId": "mass_spectrometer",
+    "groups": [
+        {
+            "id": "ms_basic",
+            "title": "质谱基础状态",
+            "parameters": [
+                { "id": "instrument_status", "name": "Instrument Status", "unit": "", "enum": ["Idle", "Ready", "Busy", "Fault", "Alarm"] },
+                { "id": "rough_vac", "name": "Rough Vac", "unit": "Torr" },
+                { "id": "high_vac", "name": "High Vac", "unit": "Torr" },
+                { "id": "vacuum_status", "name": "Vacuum Status", "enum": ["OK", "NG"] },
+                { "id": "diverter_valve", "name": "Diverter Valve", "enum": ["to MS", "to waste"] },
+                { "id": "calibrant", "name": "Calibrant", "enum": ["On", "Off"] },
+                { "id": "collision_gas", "name": "Collision Gas", "enum": ["On", "Off"] },
+                { "id": "solvent_waste_level", "name": "Solvent/Waste Level", "enum": ["Normal", "Alarm"] }
+            ]
+        },
+        {
+            "id": "ms_ion_source",
+            "title": "质谱离子源",
+            "parameters": [
+                { "id": "gas_temp", "name": "Gas Temp", "unit": "℃" },
+                { "id": "gas_flow", "name": "Gas Flow", "unit": "L/min" },
+                { "id": "nebulizer", "name": "Nebulizer", "unit": "psi" },
+                { "id": "capillary_voltage", "name": "Capillary Voltage", "unit": "V" },
+                { "id": "capillary_current", "name": "Capillary Current", "unit": "nA" },
+                { "id": "chamber_current", "name": "Chamber Current", "unit": "µA" },
+                { "id": "nozzle_voltage", "name": "Nozzle Voltage", "unit": "V" },
+                { "id": "sheath_gas_temp", "name": "Sheath Gas Temp", "unit": "℃" },
+                { "id": "sheath_gas_flow", "name": "Sheath Gas Flow", "unit": "L/min" }
+            ]
+        },
+        {
+            "id": "ms_ion_optics",
+            "title": "质谱离子光学",
+            "parameters": [
+                { "id": "fragmentor_dp", "name": "Fragmentor/DP", "unit": "V" },
+                { "id": "lens0_dc", "name": "Lens0 DC", "unit": "V" },
+                { "id": "octopole_rf", "name": "Octopole RF", "unit": "V" },
+                { "id": "octopole_dc", "name": "Octopole DC", "unit": "V" },
+                { "id": "lens1_dc_ms1", "name": "Lens1 DC (MS1)", "unit": "V" },
+                { "id": "lens1_dc_ms2", "name": "Lens1 DC (MS2)", "unit": "V" },
+                { "id": "funnel_exit_dc", "name": "Funnel Exit DC", "unit": "V" }
+            ]
+        },
+        {
+            "id": "ms1",
+            "title": "MS1（Q1）",
+            "parameters": [
+                { "id": "ms1_scan_type", "name": "MS1 Scan Type", "enum": ["RF", "TTI", "SIM", "Scan", "Profile"] },
+                { "id": "ms1_cutoff", "name": "MS1 Cutoff", "unit": "amu" },
+                { "id": "ms1_mass", "name": "MS1 Mass", "unit": "amu" },
+                { "id": "ms1_scan_range", "name": "MS1 Scan Range", "note": "From/To/Step amu" },
+                { "id": "ms1_peak_width", "name": "MS1 Peak Width", "enum": ["Unit", "Wide", "Widest"] },
+                { "id": "ms1_width_gain_1", "name": "MS1 Width Gain 1" },
+                { "id": "ms1_width_offset_1", "name": "MS1 Width Offset 1", "note": "固定/DYN" },
+                { "id": "ms1_axis_gain_1", "name": "MS1 Axis Gain 1" },
+                { "id": "ms1_axis_offset_1", "name": "MS1 Axis Offset 1" },
+                { "id": "ms1_dc", "name": "MS1 DC", "unit": "V" },
+                { "id": "ms1_prefilter_dc_1", "name": "MS1 Prefilter DC 1", "note": "固定/DYN" },
+                { "id": "ms1_postfilter_dc_1", "name": "MS1 Postfilter DC 1", "unit": "V" }
+            ]
+        },
+        {
+            "id": "collision_cell",
+            "title": "质谱碰撞池",
+            "parameters": [
+                { "id": "cell_rf", "name": "Cell RF", "unit": "V" },
+                { "id": "cell_dc", "name": "Cell DC", "unit": "V" },
+                { "id": "ce", "name": "Collision Energy (CE)", "unit": "eV" },
+                { "id": "cell_entrance", "name": "Cell Entrance", "unit": "V" },
+                { "id": "cell_exit", "name": "Cell Exit", "unit": "V" },
+                { "id": "cell_accel_v", "name": "Cell Accel V", "unit": "V" }
+            ]
+        },
+        {
+            "id": "ms2",
+            "title": "MS2（Q3）",
+            "parameters": [
+                { "id": "ms2_scan_type", "name": "MS2 Scan Type", "enum": ["RF", "TTI", "SIM", "Scan", "Profile"] },
+                { "id": "ms2_cutoff", "name": "MS2 Cutoff", "unit": "amu" },
+                { "id": "ms2_mass", "name": "MS2 Mass", "unit": "amu" },
+                { "id": "ms2_scan_range", "name": "MS2 Scan Range", "note": "From/To/Step amu" },
+                { "id": "ms2_peak_width", "name": "MS2 Peak Width", "enum": ["Unit", "Wide", "Widest"] },
+                { "id": "ms2_width_gain_2", "name": "MS2 Width Gain 2" },
+                { "id": "ms2_width_offset_2", "name": "MS2 Width Offset 2", "note": "固定/DYN" },
+                { "id": "ms2_axis_gain_2", "name": "MS2 Axis Gain 2" },
+                { "id": "ms2_axis_offset_2", "name": "MS2 Axis Offset 2" },
+                { "id": "ms2_dc", "name": "MS2 DC", "unit": "V" },
+                { "id": "ms2_prefilter_dc_2", "name": "MS2 Prefilter DC 2", "note": "固定/DYN" }
+            ]
+        },
+        {
+            "id": "detector",
+            "title": "质谱检测器",
+            "parameters": [
+                { "id": "iris", "name": "Iris", "unit": "V" },
+                { "id": "hed", "name": "HED", "unit": "kV" },
+                { "id": "emv", "name": "EMV", "unit": "V" }
+            ]
+        },
+        {
+            "id": "acquisition",
+            "title": "质谱采集与扫描",
+            "parameters": [
+                { "id": "polarity", "name": "Polarity", "enum": ["Positive", "Negative", "Both"] },
+                { "id": "profile_samples", "name": "Profile Samples" },
+                { "id": "profile_averages", "name": "Profile Averages" },
+                { "id": "profile_step", "name": "Profile Step", "unit": "amu" },
+                { "id": "scan_samples", "name": "Scan Samples" },
+                { "id": "scan_averages", "name": "Scan Averages" },
+                { "id": "scan_threshold", "name": "Scan Threshold" },
+                { "id": "centroid", "name": "Centroid", "enum": ["On", "Off"] },
+                { "id": "dwell_time", "name": "Dwell Time", "unit": "ms" },
+                { "id": "unit_only", "name": "Unit Only", "enum": ["On", "Off"] }
+            ]
+        },
+        {
+            "id": "tune",
+            "title": "质谱调谐与合格判定",
+            "parameters": [
+                { "id": "tune_progress", "name": "Tune Progress", "unit": "%" },
+                { "id": "tune_step_status", "name": "Tune Step Status", "note": "初始化/校验/校准/完成/失败" },
+                { "id": "ramp_parameter", "name": "Ramp Parameter" },
+                { "id": "ramp_from_to_by", "name": "Ramp From/To/By" },
+                { "id": "settling_time", "name": "Settling Time", "unit": "ms" },
+                { "id": "dynamic_ramp_table", "name": "Dynamic Ramp Table", "enum": ["On", "Off"] },
+                { "id": "mz_theoretical", "name": "m/z Theoretical", "unit": "amu" },
+                { "id": "mz_measured", "name": "m/z Measured", "unit": "amu" },
+                { "id": "delta_mz", "name": "Delta m/z" },
+                { "id": "fwhm", "name": "FWHM" },
+                { "id": "fwhm_delta", "name": "FWHM Delta" },
+                { "id": "abundance", "name": "Abundance" },
+                { "id": "single_result", "name": "Single Result", "enum": ["Pass", "Fail"] },
+                { "id": "total_tune_result", "name": "Total Tune Result", "enum": ["Pass", "Fail", "Warning"] }
+            ]
+        }
+    ]
+}
