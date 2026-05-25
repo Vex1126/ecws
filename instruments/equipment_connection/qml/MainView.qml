@@ -110,6 +110,7 @@ Item {
 
     EquipmentConnection {
         id: equipmentConn
+        objectName: "globalEquipmentConn"
         Component.onCompleted: equipmentConn.init("")
     }
 

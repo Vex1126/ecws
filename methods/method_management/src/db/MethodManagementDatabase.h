@@ -23,6 +23,7 @@ public:
     QVariantList loadMethodList() const;
     QVariantList loadMethodParams(int methodId) const;
     QVariantMap validateMethodConfig(int methodId, const QVariantMap &inputValues) const;
+    QVariantMap generateMethodParams(int methodId, const QVariantMap &inputValues) const;
 
 private:
     bool execSql(const QString &sql);

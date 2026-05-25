@@ -6,6 +6,7 @@
 #include <QtCore/QUuid>
 #include <QtCore/QStringList>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSet>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
 
@@ -489,6 +490,82 @@ QVariantMap MethodManagementDatabase::validateMethodConfig(int methodId, const Q
     return result;
 }
 
+QVariantMap MethodManagementDatabase::generateMethodParams(int methodId, const QVariantMap &inputValues) const
+{
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("methodCode"), QString());
+    result.insert(QStringLiteral("values"), QVariantMap());
+    result.insert(QStringLiteral("errors"), QVariantList());
+    if (!m_backend || !m_backend->isOpen() || methodId <= 0) {
+        result.insert(QStringLiteral("errors"),
+                      QVariantList{QVariantMap{{QStringLiteral("message"), QStringLiteral("数据库未初始化或methodId非法")}}});
+        return result;
+    }
+
+    QSqlQuery mq(m_backend->database());
+    mq.prepare(QStringLiteral("SELECT method_code FROM v_ec_method WHERE id=:id"));
+    mq.bindValue(QStringLiteral(":id"), methodId);
+    if (!mq.exec() || !mq.next()) {
+        result.insert(QStringLiteral("errors"),
+                      QVariantList{QVariantMap{{QStringLiteral("message"), QStringLiteral("方法不存在")}}});
+        return result;
+    }
+    const QString methodCode = mq.value(0).toString();
+    result.insert(QStringLiteral("methodCode"), methodCode);
+
+    const QVariantList params = loadMethodParams(methodId);
+    QVariantMap values;
+    QVariantList errors;
+    for (const QVariant &pv : params) {
+        const QVariantMap p = pv.toMap();
+        const QString code = p.value(QStringLiteral("paramCode")).toString();
+        if (code.isEmpty())
+            continue;
+
+        QVariant raw = inputValues.value(code);
+        if (isEmptyValue(raw))
+            raw = p.value(QStringLiteral("defaultValue"));
+
+        const QString dataType = p.value(QStringLiteral("dataType")).toString().trimmed().toLower();
+        if (isEmptyValue(raw)) {
+            errors.push_back(QVariantMap{
+                {QStringLiteral("paramCode"), code},
+                {QStringLiteral("message"), QStringLiteral("%1缺少默认值").arg(code)}
+            });
+            continue;
+        }
+
+        QVariant typed = toTypedValue(dataType, raw);
+        if (dataType == QStringLiteral("enum")) {
+            QSet<QString> allowed;
+            const QVariantList options = p.value(QStringLiteral("options")).toList();
+            for (const QVariant &ov : options)
+                allowed.insert(ov.toMap().value(QStringLiteral("value")).toString());
+            const QString s = typed.toString();
+            if (!allowed.isEmpty() && !allowed.contains(s)) {
+                errors.push_back(QVariantMap{
+                    {QStringLiteral("paramCode"), code},
+                    {QStringLiteral("message"), QStringLiteral("%1选项无效: %2").arg(code, s)}
+                });
+                continue;
+            }
+            typed = s;
+        }
+        values.insert(code, typed);
+    }
+
+    const QVariantMap validateRes = validateMethodConfig(methodId, values);
+    const QVariantList validateErrors = validateRes.value(QStringLiteral("errors")).toList();
+    for (const QVariant &e : validateErrors)
+        errors.push_back(e);
+
+    result.insert(QStringLiteral("ok"), errors.isEmpty());
+    result.insert(QStringLiteral("values"), values);
+    result.insert(QStringLiteral("errors"), errors);
+    return result;
+}
+
 bool MethodManagementDatabase::seedDemoData()
 {
     if (!m_backend || !m_backend->isOpen())
@@ -509,19 +586,43 @@ bool MethodManagementDatabase::seedDemoData()
         QStringLiteral("INSERT INTO ec_param_def(param_code, param_name_cn, data_type, unit, value_domain_type, standard_min, standard_max, standard_step, default_component, creator, modifier) VALUES "
                        "('init_e', '起始电位', 'decimal', 'V', 'range', -2.0, 2.0, 0.01, 'input', 'system', 'system'),"
                        "('final_e', '终止电位', 'decimal', 'V', 'range', -2.0, 2.0, 0.01, 'input', 'system', 'system'),"
+                       "('high_e', '高电位', 'decimal', 'V', 'range', -2.0, 2.0, 0.01, 'input', 'system', 'system'),"
+                       "('low_e', '低电位', 'decimal', 'V', 'range', -2.0, 2.0, 0.01, 'input', 'system', 'system'),"
+                       "('scan_dir', '扫描方向', 'enum', '', 'enum', 0, 0, 0, 'select', 'system', 'system'),"
                        "('scan_rate', '扫描速率', 'decimal', 'V/s', 'range', 0.001, 10.0, 0.001, 'input', 'system', 'system'),"
-                       "('cycles', '循环次数', 'int', '', 'range', 1, 50, 1, 'input', 'system', 'system'),"
-                       "('current_range', '电流量程', 'enum', '', 'enum', 0, 0, 0, 'select', 'system', 'system');"),
+                       "('segments', '扫描段数', 'int', '', 'range', 1, 50, 1, 'input', 'system', 'system'),"
+                       "('sample_interval', '采样间隔', 'decimal', 'V', 'range', 0.0001, 0.1, 0.0001, 'input', 'system', 'system'),"
+                       "('quiet_time', '静置时间', 'int', 's', 'range', 0, 600, 1, 'input', 'system', 'system'),"
+                       "('sensitivity', '灵敏度', 'enum', '', 'enum', 0, 0, 0, 'select', 'system', 'system'),"
+                       "('auto_sensitivity', '自动灵敏度', 'bool', '', 'enum', 0, 1, 1, 'switch', 'system', 'system'),"
+                       "('enable_final_e', '终点电位使能', 'bool', '', 'enum', 0, 1, 1, 'switch', 'system', 'system'),"
+                       "('aux_signal', '辅助信号', 'bool', '', 'enum', 0, 1, 1, 'switch', 'system', 'system');"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
                        "SELECT m.id, p.id, 'base', '基础参数', 10, 1, -1.0, 1.0, '0.0', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='init_e';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
                        "SELECT m.id, p.id, 'base', '基础参数', 20, 1, -1.0, 1.0, '0.8', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='final_e';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'base', '基础参数', 25, 1, -1.0, 1.0, '0.8', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='high_e';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'base', '基础参数', 26, 1, -1.0, 1.0, '-0.8', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='low_e';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, ui_component, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'scan', '扫描参数', 27, 1, 'select', 'POS', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='scan_dir';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
                        "SELECT m.id, p.id, 'scan', '扫描参数', 30, 1, 0.001, 1.0, '0.05', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='scan_rate';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
-                       "SELECT m.id, p.id, 'scan', '扫描参数', 40, 1, 1, 20, '3', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='cycles';"),
+                       "SELECT m.id, p.id, 'scan', '扫描参数', 40, 1, 1, 20, '2', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='segments';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'scan', '扫描参数', 45, 1, 0.0005, 0.05, '0.001', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='sample_interval';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'scan', '扫描参数', 46, 1, 0, 120, '2', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='quiet_time';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, ui_component, default_value_text, creator, modifier) "
-                       "SELECT m.id, p.id, 'base', '基础参数', 50, 1, 'select', '100uA', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='current_range';"),
+                       "SELECT m.id, p.id, 'base', '基础参数', 50, 1, 'select', 'SENS_100UA_V', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='sensitivity';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, ui_component, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'base', '基础参数', 55, 1, 'switch', 'false', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='auto_sensitivity';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, ui_component, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'base', '基础参数', 56, 1, 'switch', 'false', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='enable_final_e';"),
+        QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, ui_component, default_value_text, creator, modifier) "
+                       "SELECT m.id, p.id, 'base', '基础参数', 57, 1, 'switch', 'false', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='CV' AND p.param_code='aux_signal';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
                        "SELECT m.id, p.id, 'base', '基础参数', 10, 1, -1.5, 1.5, '0.0', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='LSV' AND p.param_code='init_e';"),
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
@@ -529,11 +630,15 @@ bool MethodManagementDatabase::seedDemoData()
         QStringLiteral("INSERT INTO ec_method_param(method_id, param_def_id, group_code, group_name, display_order, is_required, method_min, method_max, default_value_text, creator, modifier) "
                        "SELECT m.id, p.id, 'scan', '扫描参数', 30, 1, 0.001, 2.0, '0.1', 'system', 'system' FROM ec_method m, ec_param_def p WHERE m.method_code='LSV' AND p.param_code='scan_rate';"),
         QStringLiteral("INSERT INTO ec_param_option(method_param_id, option_value, option_label, option_order, is_default, creator, modifier) "
-                       "SELECT mp.id, '10uA', '10uA', 10, 0, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='current_range';"),
+                       "SELECT mp.id, 'POS', '正向(POS)', 10, 1, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='scan_dir';"),
         QStringLiteral("INSERT INTO ec_param_option(method_param_id, option_value, option_label, option_order, is_default, creator, modifier) "
-                       "SELECT mp.id, '100uA', '100uA', 20, 1, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='current_range';"),
+                       "SELECT mp.id, 'NEG', '反向(NEG)', 20, 0, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='scan_dir';"),
         QStringLiteral("INSERT INTO ec_param_option(method_param_id, option_value, option_label, option_order, is_default, creator, modifier) "
-                       "SELECT mp.id, '1mA', '1mA', 30, 0, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='current_range';"),
+                       "SELECT mp.id, 'SENS_10UA_V', '10uA/V', 10, 0, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='sensitivity';"),
+        QStringLiteral("INSERT INTO ec_param_option(method_param_id, option_value, option_label, option_order, is_default, creator, modifier) "
+                       "SELECT mp.id, 'SENS_100UA_V', '100uA/V', 20, 1, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='sensitivity';"),
+        QStringLiteral("INSERT INTO ec_param_option(method_param_id, option_value, option_label, option_order, is_default, creator, modifier) "
+                       "SELECT mp.id, 'SENS_1MA_V', '1mA/V', 30, 0, 'system', 'system' FROM ec_method_param mp JOIN v_method_param_detail v ON v.method_param_id = mp.id WHERE v.method_code='CV' AND v.param_code='sensitivity';"),
         QStringLiteral("INSERT INTO ec_method_rule(method_id, rule_code, rule_name, rule_type, trigger_phase, expression_type, expression_content, error_message, sort_no, creator, modifier) "
                        "SELECT m.id, 'cv_final_gt_init', '终止电位应大于起始电位', 'validate', 'on_submit', 'custom', 'final_e > init_e', '终止电位必须大于起始电位', 10, 'system', 'system' "
                        "FROM ec_method m WHERE m.method_code='CV';")

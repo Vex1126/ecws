@@ -39,6 +39,11 @@ public:
     QString programLine(const QString &hexLine, int timeoutMs = 3000);
     QString applyConfigure(const Workstation::ConfigureMessage &configure, int timeoutMs = 3000);
 
+    /// 是否与 pyWorkshop Workstation.py 一致：收到 LinkHostResponse 后，在必要时发送 LinkConnectRequest 抢占会话。
+    void setLinkTakeoverEnabled(bool enabled);
+    /// 与 Python 构造函数中的 `address`（TCP 连接目标串）对齐，用于 `active_host != self.address` 判断。
+    void setLinkIdentityAddress(const QString &address);
+
 signals:
     void sessionStateChanged(bool opened);
     void statusUpdated(const Workstation::StatusResponseMessage &status);
@@ -67,6 +72,7 @@ private:
     void onIncomingBytes(const QByteArray &bytes);
     void dispatchIncomingMessage(const Workstation::Message &message);
     QString explainResponseCode(int code) const;
+    void sendLinkConnectRequest(const QString &activeHostAddress);
 
     // transport 由未连接变为已连接时，尝试发送队列里的待处理请求
     void onTransportStateChanged(bool opened);
@@ -77,6 +83,9 @@ private:
     bool m_hasInflight = false;
     PendingRequest m_current;
     QTimer m_timeoutTimer;
+
+    bool m_linkTakeoverEnabled = true;
+    QString m_linkIdentityAddress;
 };
 
 } // namespace Ms

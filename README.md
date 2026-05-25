@@ -960,3 +960,178 @@ try/
   - 修改：`instruments/equipment_connection/qml/MainView.qml`
   - 修改：`README.md`
 
+### 2026-04-03 本次会话（CV 方法参数下发打通与纠正）
+
+- **主要目的**:
+  - 参考 `workstation/Tools/pyWorkshop/WorkStation/Workstation.py` 的 `configCV`，在 `method_management` 与 `equipment_connection` 增加 CV 方法参数下发能力，并补齐/修正 CV 参数定义。
+
+- **关键完成项**:
+  - `method_management` 新增参数生成入口：`generateMethodParams(methodId, inputValues)`，按方法参数元数据输出可下发参数（默认值回填、类型转换、枚举合法性检查、复用原有校验规则）。
+  - 修正并补齐 `CV` 演示参数定义（数据库 seed）：
+    - 新增：`high_e`、`low_e`、`scan_dir`、`segments`、`sample_interval`、`quiet_time`、`sensitivity`、`auto_sensitivity`、`enable_final_e`、`aux_signal`。
+    - 修正：将不匹配的 `cycles`/`current_range` 调整为下位机 `Cv` 协议字段对应的 `segments`/`sensitivity`（同时保留设备侧兼容映射）。
+  - `equipment_connection` 新增 Workstation CV 下发接口：`workstationApplyCvConfig(cvParams, timeoutMs)`，内部构造 `Workstation::ConfigureMessage(mode=MODE_CV)` 并通过 `WorkstationService::applyConfigure()` 发送。
+  - 设备侧增加参数兼容映射，支持同一份参数字典中别名键：
+    - `segments` 与 `cycles` 兼容；
+    - `sensitivity` 与 `current_range` 兼容；
+    - `scan_dir`/布尔值/数值字符串自动转换。
+
+- **关键决策与方案**:
+  - 采用“方法侧先生成标准参数 + 设备侧按协议打包下发”的分层，避免 UI/调用方重复拼字段。
+  - 设备侧默认值与容错映射对齐 Python 参考实现，保证老参数名在迁移期间仍可用。
+
+- **涉及技术**:
+  - Qt6/C++17、QVariantMap 参数规范化、SQLite seed 元数据、Workstation protobuf `ConfigureMessage/Cv` 下发。
+
+- **本次改动文件**:
+  - 修改：`methods/method_management/src/db/MethodManagementDatabase.h`
+  - 修改：`methods/method_management/src/db/MethodManagementDatabase.cpp`
+  - 修改：`methods/method_management/src/Plugin.h`
+  - 修改：`methods/method_management/src/Plugin.cpp`
+  - 修改：`instruments/equipment_connection/src/Plugin.h`
+  - 修改：`instruments/equipment_connection/src/Plugin.cpp`
+  - 修改：`README.md`
+
+### 2026-04-03 本次会话（方法管理下发 CV 的原始命令与响应可视化）
+
+- **主要目的**:
+  - 支持从方法管理页面下发 CV 参数后，在设备联通日志窗口显示对应请求的原始命令与响应结果（并关联请求 ID）。
+
+- **关键完成项**:
+  - 在 `EquipmentConnection` 增加按请求 ID 缓存原始请求报文调试串（`ShortDebugString`）的映射。
+  - 在 `workstationApplyCvConfig()` 发送配置时，构建完整 `TypeSetConfigureRequest` 消息并记录原始命令到请求 ID。
+  - 在 `onWorkstationRequestFinished()` 中输出：
+    - `RawRequest[ID]: ...`（原始命令）
+    - `OK/FAIL [ID] ...`（原有结果）
+    - `RawResponse[ID]: ok=... result=...`（响应结果摘要）
+  - 复用现有 `workstationTrace -> qml/MainView.qml` 日志框链路，因此 `instruments/equipment_connection/qml/MainView.qml` 的 361-379 区域可直接看到命令与响应，无需额外 UI 结构改动。
+
+- **关键决策与方案**:
+  - 采用“请求 ID 关联原始命令与响应”的方式，确保日志可追踪同一笔下发事务。
+  - 保持日志展示走现有通道，最小化 UI 改动风险。
+
+- **涉及技术**:
+  - Qt6/C++17、QHash 请求关联、Workstation protobuf `ShortDebugString` 调试可视化。
+
+- **本次改动文件**:
+  - 修改：`instruments/equipment_connection/src/Plugin.h`
+  - 修改：`instruments/equipment_connection/src/Plugin.cpp`
+  - 修改：`README.md`
+
+### 2026-04-03 本次会话（方法管理复用当前已连接会话下发）
+
+- **主要目的**:
+  - 修复“方法管理一键下发 CV 时新建连接导致远端断开”的问题，确保参数通过当前已建立的设备连接下发。
+
+- **关键完成项**:
+  - 在设备联通页将 `EquipmentConnection` 实例标记为全局可检索对象：`objectName = globalEquipmentConn`。
+  - 方法管理页移除本地新建 `EquipmentConnection` 的逻辑，改为在当前窗口对象树中查找并复用 `globalEquipmentConn`。
+  - 一键下发前增加连接实例检测与兜底提示；若未找到已连接实例，提示先打开设备联通并建立连接。
+
+- **关键决策与方案**:
+  - 采用“复用现有连接对象”而非“方法页独立初始化连接”，避免 TCP 双连接竞争导致 `RemoteHostClosedError`。
+
+- **涉及技术**:
+  - Qt/QML 对象树遍历、跨页面实例复用、Workstation 下发链路复用。
+
+- **本次改动文件**:
+  - 修改：`instruments/equipment_connection/qml/MainView.qml`
+  - 修改：`methods/method_management/qml/MainView.qml`
+  - 修改：`README.md`
+
+### 2026-04-03 本次会话（方法管理跨进程下发 CV）
+
+- **主要目的**:
+  - 修复“设备联通已连接但方法管理一键下发失败”的跨进程问题（`equipment_connection` 运行在 `mshost-device` 子进程，`method_management` 在 `qtbase` 主界面进程）。
+
+- **关键完成项**:
+  - 在 `qt-base` 的 `DaemonShutdownIpc` 增加 `requestWorkstationApplyCvConfig(cvParams, timeoutMs)`，通过本地 IPC 向 daemon 发送 `applyCvConfig` 控制命令，并返回上层请求 ID。
+  - 在 `DaemonIpcServer::handleControlRequest()` 增加“非生命周期控制命令转发”逻辑：当 payload 指定 `process` 且命令非 start/stop/restart/status 时，直接转发到目标子进程。
+  - 在 `ChildProcessRunner::onDaemonIpcMessage()` 增加 `applyCvConfig` 处理：在设备子进程内查找 `globalEquipmentConn`，调用 `workstationApplyCvConfig()` 进行实际下发。
+  - 更新 `method_management` 页面一键下发逻辑：优先走 `daemonShell.requestWorkstationApplyCvConfig(...)`（跨进程），同进程场景保留旧兜底。
+
+- **关键决策与方案**:
+  - 采用“主进程发命令 -> daemon 转发 -> 设备进程执行”的路径，确保参数下发发生在当前真实已连接会话所在进程内，避免新建连接导致的远端断开。
+
+- **涉及技术**:
+  - Qt 本地 IPC（QLocalSocket）、daemon 控制消息转发、跨进程 QObject 方法调用调度（目标进程内）。
+
+- **本次改动文件**:
+  - 修改：`qt_commons/qt-base/framework/src/shell/DaemonShutdownIpc.h`
+  - 修改：`qt_commons/qt-base/framework/src/shell/DaemonShutdownIpc.cpp`
+  - 修改：`qt_commons/qt-daemon/ipc/DaemonIpcServer.cpp`
+  - 修改：`qt_commons/qt-daemon/child/ChildProcessRunner.cpp`
+  - 修改：`methods/method_management/qml/MainView.qml`
+  - 修改：`README.md`
+
+### 2026-04-03 本次会话（CV 下发后自动回读 37 并回写 UI）
+
+- **主要目的**:
+  - 实现 CV 参数下发后自动执行 `TypeGetConfigureRequest(36)`，以 `TypeGetConfigureResponse(37)` 为准回写界面，并输出参数变化日志。
+
+- **关键完成项**:
+  - 在 `EquipmentConnection` 内增加 CV 回读对比状态管理：
+    - 记录下发期望参数（按 set 请求 ID）；
+    - `SetConfigure` 成功后自动发起 `GetConfigure(36)`；
+    - 收到 `GetConfigureResponse(37)` 后与期望参数逐项对比，输出差异日志。
+  - 新增“以 37 回读结果为准”的跨进程结果上报：
+    - 设备进程向 daemon 发送 `applyCvConfigResult`（含 `actualParams` 与 `diffs`）；
+    - daemon 转发给 primary；
+    - primary 将结果写入 `Main.qml` 根属性（`workstationCvResultJson/workstationCvResultSeq`）。
+  - 方法管理页新增结果订阅与 UI 回写：
+    - 监听 `workstationCvResultSeq`；
+    - 解析 `workstationCvResultJson`；
+    - 用 `actualParams` 更新 `paramValues`，并展示差异信息。
+
+- **关键决策与方案**:
+  - 比对逻辑放在设备进程（真实会话所在进程）闭环执行，确保“下发结果判定”不受跨进程序列化影响。
+  - 使用 daemon 现有 IPC 转发链路传回 `actualParams/diffs`，最小改动打通“设备回读 -> 方法页回写”。
+
+- **涉及技术**:
+  - Qt6/C++17、Workstation protobuf、QLocalSocket IPC、QML 跨页面状态回写。
+
+- **本次改动文件**:
+  - 修改：`instruments/equipment_connection/src/Plugin.h`
+  - 修改：`instruments/equipment_connection/src/Plugin.cpp`
+  - 修改：`qt_commons/qt-daemon/child/ChildProcessRunner.cpp`
+  - 修改：`qt_commons/qt-base/framework/qml/Main.qml`
+  - 修改：`methods/method_management/qml/MainView.qml`
+  - 修改：`README.md`
+
+### 2026-04-07 本次会话（TypeGetConfigureResponse 完整 protobuf 日志）
+
+- **主要目的**: 在收到 `TypeGetConfigureResponse`（37）时打印整条解码后的 `Workstation::Message` 文本，便于对照下位机回读配置。
+
+- **关键完成项**: 在 `WorkstationService::dispatchIncomingMessage` 的 `TypeGetConfigureResponse` 分支中，通过 `logReceived` 输出 `message.ShortDebugString()`，前缀为 `TypeGetConfigureResponse(full):`。
+
+- **本次改动文件**:
+  - 修改：`instruments/equipment_connection/src/workstation/WorkstationService.cpp`
+  - 修改：`README.md`
+
+### 2026-04-14 本次会话（Workstation 高频模式便捷配置 API 落地）
+
+- **主要目的**:
+  - 按“高频模式优先”策略，为设备联通侧补齐 `CV/LSV/CA/IT` 便捷配置入口，并保持低频模式继续走 `applyConfigure` 兜底。
+
+- **关键完成项**:
+  - 在 `EquipmentConnection` 新增 `workstationApplyLsvConfig()`、`workstationApplyCaConfig()`、`workstationApplyItConfig()`，并保留 `workstationApplyCvConfig()` 为主入口。
+  - 为 `CV/LSV/CA/IT` 新增统一参数校验逻辑（数值有限性、范围、关键约束），校验失败输出统一格式错误文本，便于 UI 直接展示。
+  - 新增 oneof 安全处理：下发前统一清理 `ConfigureMessage` 各模式 payload，再设置目标模式字段，避免模式切换时携带残留字段。
+  - 新增与 Python 对齐的链接抢占配置注入：通过 `EquipmentPluginLoader::tcpRemoteHost()` 作为 identity，`WorkstationService` 支持 `LinkHostResponse -> LinkConnectRequest` 策略开关与地址比较。
+  - 完成 `equipment_connection` 子工程编译验证，确保新增接口与 protobuf 字段映射可用。
+
+- **关键决策与方案**:
+  - 采用“`applyConfigure` 作为底座 + 高频模式便捷 API 分步补齐”的分层方案，避免 UI 直接长期拼 proto 字段。
+  - 统一错误文本由 C++ 生成，前端只负责展示，减少 QML 层重复校验逻辑。
+
+- **涉及技术**:
+  - Qt6/C++17、QVariantMap 参数解析、protobuf `ConfigureMessage` oneof 安全构建、Workstation 协议消息封装与会话策略对齐。
+
+- **本次改动文件**:
+  - 修改：`instruments/equipment_connection/src/Plugin.h`
+  - 修改：`instruments/equipment_connection/src/Plugin.cpp`
+  - 修改：`instruments/equipment_connection/src/EquipmentPluginLoader.h`
+  - 修改：`instruments/equipment_connection/src/workstation/WorkstationService.h`
+  - 修改：`instruments/equipment_connection/src/workstation/WorkstationService.cpp`
+  - 修改：`README.md`
+

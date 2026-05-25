@@ -10,18 +10,32 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonParseError>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QMetaObject>
 #include <QtCore/QTimer>
+#include <QtCore/QDataStream>
+#include <QtNetwork/QLocalSocket>
 #include <QtNetwork/QAbstractSocket>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
 #if defined(MS_EC_WORKSTATION_PROTO_ENABLED)
 #include "workstation/WorkstationService.h"
 #include "workstation_.pb.h"
+
+namespace {
+void applyWorkstationLinkOptions(Ms::WorkstationService *ws, Ms::EquipmentPluginLoader *loader)
+{
+    if (!ws || !loader)
+        return;
+    ws->setLinkIdentityAddress(loader->tcpRemoteHost());
+    ws->setLinkTakeoverEnabled(true);
+}
+} // namespace
 #endif
 
 Q_LOGGING_CATEGORY(eqTel, "equipment.telemetry")
@@ -39,6 +53,370 @@ constexpr uint32_t kLcPump = 0x200;
 constexpr uint32_t kLcOven = 0x201;
 constexpr uint32_t kLcAutosampler = 0x202;
 constexpr uint32_t kLcMobilePhase = 0x203;
+
+#if defined(MS_EC_WORKSTATION_PROTO_ENABLED)
+double pickDouble(const QVariantMap &m, const QStringList &keys, double defaultValue)
+{
+    for (const QString &k : keys) {
+        if (!m.contains(k))
+            continue;
+        bool ok = false;
+        const double v = m.value(k).toDouble(&ok);
+        if (ok)
+            return v;
+    }
+    return defaultValue;
+}
+
+int pickInt(const QVariantMap &m, const QStringList &keys, int defaultValue)
+{
+    for (const QString &k : keys) {
+        if (!m.contains(k))
+            continue;
+        bool ok = false;
+        const int v = m.value(k).toInt(&ok);
+        if (ok)
+            return v;
+    }
+    return defaultValue;
+}
+
+bool pickBool(const QVariantMap &m, const QStringList &keys, bool defaultValue)
+{
+    for (const QString &k : keys) {
+        if (!m.contains(k))
+            continue;
+        const QVariant v = m.value(k);
+        if (v.metaType().id() == QMetaType::Bool)
+            return v.toBool();
+        const QString s = v.toString().trimmed().toLower();
+        if (s == QLatin1String("1") || s == QLatin1String("true") || s == QLatin1String("yes"))
+            return true;
+        if (s == QLatin1String("0") || s == QLatin1String("false") || s == QLatin1String("no"))
+            return false;
+    }
+    return defaultValue;
+}
+
+QString pickString(const QVariantMap &m, const QStringList &keys, const QString &defaultValue)
+{
+    for (const QString &k : keys) {
+        const QString s = m.value(k).toString().trimmed();
+        if (!s.isEmpty())
+            return s;
+    }
+    return defaultValue;
+}
+
+Workstation::SCAN_DIR toScanDir(const QString &v)
+{
+    const QString s = v.trimmed().toUpper();
+    if (s == QLatin1String("NEG") || s == QLatin1String("DIR_NEG") || s == QLatin1String("-1") ||
+        s == QLatin1String("1")) {
+        return Workstation::DIR_NEG;
+    }
+    return Workstation::DIR_POS;
+}
+
+Workstation::SENSITIVITY toSensitivity(const QString &value)
+{
+    const QString s = value.trimmed().toUpper();
+    if (s == QLatin1String("SENS_1PA_V") || s == QLatin1String("1PA/V"))
+        return Workstation::SENS_1PA_V;
+    if (s == QLatin1String("SENS_10PA_V") || s == QLatin1String("10PA/V"))
+        return Workstation::SENS_10PA_V;
+    if (s == QLatin1String("SENS_100PA_V") || s == QLatin1String("100PA/V"))
+        return Workstation::SENS_100PA_V;
+    if (s == QLatin1String("SENS_1NA_V") || s == QLatin1String("1NA/V"))
+        return Workstation::SENS_1NA_V;
+    if (s == QLatin1String("SENS_10NA_V") || s == QLatin1String("10NA/V"))
+        return Workstation::SENS_10NA_V;
+    if (s == QLatin1String("SENS_100NA_V") || s == QLatin1String("100NA/V"))
+        return Workstation::SENS_100NA_V;
+    if (s == QLatin1String("SENS_1UA_V") || s == QLatin1String("1UA/V") || s == QLatin1String("1UA"))
+        return Workstation::SENS_1UA_V;
+    if (s == QLatin1String("SENS_10UA_V") || s == QLatin1String("10UA/V") || s == QLatin1String("10UA"))
+        return Workstation::SENS_10UA_V;
+    if (s == QLatin1String("SENS_100UA_V") || s == QLatin1String("100UA/V") || s == QLatin1String("100UA"))
+        return Workstation::SENS_100UA_V;
+    if (s == QLatin1String("SENS_1MA_V") || s == QLatin1String("1MA/V") || s == QLatin1String("1MA"))
+        return Workstation::SENS_1MA_V;
+    if (s == QLatin1String("SENS_10MA_V") || s == QLatin1String("10MA/V") || s == QLatin1String("10MA"))
+        return Workstation::SENS_10MA_V;
+    if (s == QLatin1String("SENS_100MA_V") || s == QLatin1String("100MA/V") || s == QLatin1String("100MA"))
+        return Workstation::SENS_100MA_V;
+    if (s == QLatin1String("SENS_1NC_V") || s == QLatin1String("1NC/V"))
+        return Workstation::SENS_1NC_V;
+    if (s == QLatin1String("SENS_10NC_V") || s == QLatin1String("10NC/V"))
+        return Workstation::SENS_10NC_V;
+    if (s == QLatin1String("SENS_100NC_V") || s == QLatin1String("100NC/V"))
+        return Workstation::SENS_100NC_V;
+    if (s == QLatin1String("SENS_1UC_V") || s == QLatin1String("1UC/V"))
+        return Workstation::SENS_1UC_V;
+    return Workstation::SENS_100UA_V;
+}
+
+QString fromScanDir(Workstation::SCAN_DIR d)
+{
+    return d == Workstation::DIR_NEG ? QStringLiteral("NEG") : QStringLiteral("POS");
+}
+
+QString fromSensitivity(Workstation::SENSITIVITY s)
+{
+    switch (s) {
+    case Workstation::SENS_1PA_V: return QStringLiteral("SENS_1PA_V");
+    case Workstation::SENS_10PA_V: return QStringLiteral("SENS_10PA_V");
+    case Workstation::SENS_100PA_V: return QStringLiteral("SENS_100PA_V");
+    case Workstation::SENS_1NA_V: return QStringLiteral("SENS_1NA_V");
+    case Workstation::SENS_10NA_V: return QStringLiteral("SENS_10NA_V");
+    case Workstation::SENS_100NA_V: return QStringLiteral("SENS_100NA_V");
+    case Workstation::SENS_1UA_V: return QStringLiteral("SENS_1UA_V");
+    case Workstation::SENS_10UA_V: return QStringLiteral("SENS_10UA_V");
+    case Workstation::SENS_100UA_V: return QStringLiteral("SENS_100UA_V");
+    case Workstation::SENS_1MA_V: return QStringLiteral("SENS_1MA_V");
+    case Workstation::SENS_10MA_V: return QStringLiteral("SENS_10MA_V");
+    case Workstation::SENS_100MA_V: return QStringLiteral("SENS_100MA_V");
+    case Workstation::SENS_1NC_V: return QStringLiteral("SENS_1NC_V");
+    case Workstation::SENS_10NC_V: return QStringLiteral("SENS_10NC_V");
+    case Workstation::SENS_100NC_V: return QStringLiteral("SENS_100NC_V");
+    case Workstation::SENS_1UC_V: return QStringLiteral("SENS_1UC_V");
+    default: return QStringLiteral("SENS_100UA_V");
+    }
+}
+
+QString makeConfigErrorText(const QString &mode, const QString &field, const QString &detail)
+{
+    return QStringLiteral("[%1] 参数错误: %2 (%3)").arg(mode, field, detail);
+}
+
+bool validateFiniteRange(const QString &mode, const QString &field, double value, double minValue, double maxValue,
+                         QString *error)
+{
+    if (!std::isfinite(value)) {
+        if (error)
+            *error = makeConfigErrorText(mode, field, QStringLiteral("必须是有限数值"));
+        return false;
+    }
+    if (value < minValue || value > maxValue) {
+        if (error) {
+            *error = makeConfigErrorText(mode, field, QStringLiteral("超出范围 [%1, %2]")
+                                                       .arg(minValue, 0, 'f', 6)
+                                                       .arg(maxValue, 0, 'f', 6));
+        }
+        return false;
+    }
+    return true;
+}
+
+bool validateIntRange(const QString &mode, const QString &field, int value, int minValue, int maxValue, QString *error)
+{
+    if (value < minValue || value > maxValue) {
+        if (error)
+            *error = makeConfigErrorText(mode, field, QStringLiteral("超出范围 [%1, %2]").arg(minValue).arg(maxValue));
+        return false;
+    }
+    return true;
+}
+
+void clearConfigureOneof(Workstation::ConfigureMessage *cfg)
+{
+    if (!cfg)
+        return;
+    cfg->clear_cv();
+    cfg->clear_lsv();
+    cfg->clear_scv();
+    cfg->clear_tafel();
+    cfg->clear_ca();
+    cfg->clear_cc();
+    cfg->clear_dpv();
+    cfg->clear_npv();
+    cfg->clear_dnpv();
+    cfg->clear_swv();
+    cfg->clear_it();
+    cfg->clear_be();
+    cfg->clear_dpa();
+    cfg->clear_step();
+    cfg->clear_ocpt();
+    cfg->clear_psa();
+    cfg->clear_ssf();
+}
+
+void prepareConfigureForMode(Workstation::ConfigureMessage *cfg, Workstation::Mode mode)
+{
+    clearConfigureOneof(cfg);
+    cfg->set_mode(mode);
+}
+
+bool validateCvParams(const QVariantMap &params, QString *error)
+{
+    const QString mode = QStringLiteral("CV");
+    const double initE = pickDouble(params, {QStringLiteral("init_e")}, 0.0);
+    const double finalE = pickDouble(params, {QStringLiteral("final_e")}, 0.8);
+    const double highE = pickDouble(params, {QStringLiteral("high_e")}, qMax(initE, finalE));
+    const double lowE = pickDouble(params, {QStringLiteral("low_e")}, qMin(initE, finalE));
+    const double scanRate = pickDouble(params, {QStringLiteral("scan_rate")}, 0.05);
+    const double sampleInterval = pickDouble(params, {QStringLiteral("sample_interval")}, 0.001);
+    const int segments = pickInt(params, {QStringLiteral("segments"), QStringLiteral("cycles")}, 2);
+    const int quietTime = pickInt(params, {QStringLiteral("quiet_time")}, 2);
+
+    if (!validateFiniteRange(mode, QStringLiteral("init_e"), initE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("final_e"), finalE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("high_e"), highE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("low_e"), lowE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("scan_rate"), scanRate, 1e-6, 100.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("sample_interval"), sampleInterval, 1e-6, 60.0, error) ||
+        !validateIntRange(mode, QStringLiteral("segments"), segments, 1, 1000, error) ||
+        !validateIntRange(mode, QStringLiteral("quiet_time"), quietTime, 0, 86400, error)) {
+        return false;
+    }
+
+    if (highE < lowE) {
+        if (error)
+            *error = makeConfigErrorText(mode, QStringLiteral("high_e/low_e"), QStringLiteral("必须满足 high_e >= low_e"));
+        return false;
+    }
+    if (initE < lowE || initE > highE) {
+        if (error)
+            *error = makeConfigErrorText(mode, QStringLiteral("init_e"), QStringLiteral("必须落在 [low_e, high_e]"));
+        return false;
+    }
+    if (finalE < lowE || finalE > highE) {
+        if (error)
+            *error = makeConfigErrorText(mode, QStringLiteral("final_e"), QStringLiteral("必须落在 [low_e, high_e]"));
+        return false;
+    }
+    return true;
+}
+
+bool validateLsvParams(const QVariantMap &params, QString *error)
+{
+    const QString mode = QStringLiteral("LSV");
+    const double initE = pickDouble(params, {QStringLiteral("init_e")}, 0.0);
+    const double finalE = pickDouble(params, {QStringLiteral("final_e")}, 0.8);
+    const double scanRate = pickDouble(params, {QStringLiteral("scan_rate")}, 0.05);
+    const double sampleInterval = pickDouble(params, {QStringLiteral("sample_interval")}, 0.001);
+    const int quietTime = pickInt(params, {QStringLiteral("quiet_time")}, 2);
+
+    return validateFiniteRange(mode, QStringLiteral("init_e"), initE, -10.0, 10.0, error) &&
+           validateFiniteRange(mode, QStringLiteral("final_e"), finalE, -10.0, 10.0, error) &&
+           validateFiniteRange(mode, QStringLiteral("scan_rate"), scanRate, 1e-6, 100.0, error) &&
+           validateFiniteRange(mode, QStringLiteral("sample_interval"), sampleInterval, 1e-6, 60.0, error) &&
+           validateIntRange(mode, QStringLiteral("quiet_time"), quietTime, 0, 86400, error);
+}
+
+bool validateCaParams(const QVariantMap &params, QString *error)
+{
+    const QString mode = QStringLiteral("CA");
+    const double initE = pickDouble(params, {QStringLiteral("init_e")}, 0.0);
+    const double highE = pickDouble(params, {QStringLiteral("high_e")}, 0.1);
+    const double lowE = pickDouble(params, {QStringLiteral("low_e")}, -0.1);
+    const double pulseWidth = pickDouble(params, {QStringLiteral("pulse_width")}, 0.1);
+    const double sampleInterval = pickDouble(params, {QStringLiteral("sample_interval"), QStringLiteral("sample_itvl")},
+                                             0.001);
+    const int numOfSteps = pickInt(params, {QStringLiteral("num_of_steps")}, 1);
+    const int quietTime = pickInt(params, {QStringLiteral("quiet_time")}, 2);
+
+    if (!validateFiniteRange(mode, QStringLiteral("init_e"), initE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("high_e"), highE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("low_e"), lowE, -10.0, 10.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("pulse_width"), pulseWidth, 1e-6, 3600.0, error) ||
+        !validateFiniteRange(mode, QStringLiteral("sample_interval"), sampleInterval, 1e-6, 60.0, error) ||
+        !validateIntRange(mode, QStringLiteral("num_of_steps"), numOfSteps, 1, 1000000, error) ||
+        !validateIntRange(mode, QStringLiteral("quiet_time"), quietTime, 0, 86400, error)) {
+        return false;
+    }
+    if (highE < lowE) {
+        if (error)
+            *error = makeConfigErrorText(mode, QStringLiteral("high_e/low_e"), QStringLiteral("必须满足 high_e >= low_e"));
+        return false;
+    }
+    return true;
+}
+
+bool validateItParams(const QVariantMap &params, QString *error)
+{
+    const QString mode = QStringLiteral("IT");
+    const double initE = pickDouble(params, {QStringLiteral("init_e")}, 0.0);
+    const double sampleInterval = pickDouble(params, {QStringLiteral("sample_interval"), QStringLiteral("sample_itvl")},
+                                             0.1);
+    const double runTime = pickDouble(params, {QStringLiteral("run_time")}, 60.0);
+    const int quietTime = pickInt(params, {QStringLiteral("quiet_time")}, 2);
+    const int scalesDuringRun = pickInt(params, {QStringLiteral("scales_during_run")}, 1);
+
+    return validateFiniteRange(mode, QStringLiteral("init_e"), initE, -10.0, 10.0, error) &&
+           validateFiniteRange(mode, QStringLiteral("sample_interval"), sampleInterval, 1e-6, 60.0, error) &&
+           validateFiniteRange(mode, QStringLiteral("run_time"), runTime, 1e-6, 86400.0, error) &&
+           validateIntRange(mode, QStringLiteral("quiet_time"), quietTime, 0, 86400, error) &&
+           validateIntRange(mode, QStringLiteral("scales_during_run"), scalesDuringRun, 0, 1000000, error);
+}
+
+QVariantMap cvFromConfigureMessage(const Workstation::ConfigureMessage &cfg)
+{
+    QVariantMap out;
+    if (!cfg.has_cv())
+        return out;
+    const Workstation::Cv &cv = cfg.cv();
+    out.insert(QStringLiteral("init_e"), cv.init_e());
+    out.insert(QStringLiteral("final_e"), cv.final_e());
+    out.insert(QStringLiteral("high_e"), cv.high_e());
+    out.insert(QStringLiteral("low_e"), cv.low_e());
+    out.insert(QStringLiteral("scan_dir"), fromScanDir(cv.scan_dir()));
+    out.insert(QStringLiteral("scan_rate"), cv.scan_rate());
+    out.insert(QStringLiteral("segments"), static_cast<int>(cv.segments()));
+    out.insert(QStringLiteral("sample_interval"), cv.sample_interval());
+    out.insert(QStringLiteral("quiet_time"), static_cast<int>(cv.quiet_time()));
+    out.insert(QStringLiteral("sensitivity"), fromSensitivity(cv.sensitivity()));
+    out.insert(QStringLiteral("auto_sensitivity"), cv.auto_sensitivity());
+    out.insert(QStringLiteral("enable_final_e"), cv.enable_final_e());
+    out.insert(QStringLiteral("aux_signal"), cv.aux_signal());
+    return out;
+}
+
+bool almostEqual(const QVariant &a, const QVariant &b, double eps = 1e-6)
+{
+    bool oka = false;
+    bool okb = false;
+    const double da = a.toDouble(&oka);
+    const double db = b.toDouble(&okb);
+    if (oka && okb)
+        return qAbs(da - db) <= eps;
+    return QString::fromUtf8(QJsonDocument::fromVariant(a).toJson(QJsonDocument::Compact))
+        == QString::fromUtf8(QJsonDocument::fromVariant(b).toJson(QJsonDocument::Compact));
+}
+
+void sendApplyCvResultToPrimary(const QString &setReqId, const QVariantMap &actual, const QVariantList &diffs, bool ok)
+{
+    QLocalSocket socket;
+    socket.connectToServer(QStringLiteral("mshost_daemon"));
+    if (!socket.waitForConnected(3000))
+        return;
+
+    QJsonObject payload;
+    payload.insert(QStringLiteral("command"), QStringLiteral("applyCvConfigResult"));
+    payload.insert(QStringLiteral("process"), QStringLiteral("mshost-primary"));
+    payload.insert(QStringLiteral("requestId"), setReqId);
+    payload.insert(QStringLiteral("ok"), ok);
+    payload.insert(QStringLiteral("actualParams"), QJsonObject::fromVariantMap(actual));
+    payload.insert(QStringLiteral("diffs"), QJsonArray::fromVariantList(diffs));
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("fromProcess"), 2); // Device
+    obj.insert(QStringLiteral("toProcess"), 1);   // Daemon
+    obj.insert(QStringLiteral("messageType"), 3); // ControlCommand
+    obj.insert(QStringLiteral("payload"), payload);
+
+    const QByteArray data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    QByteArray packet;
+    QDataStream stream(&packet, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << static_cast<quint32>(data.size());
+    packet.append(data);
+    socket.write(packet);
+    socket.flush();
+    socket.waitForBytesWritten(1500);
+    socket.disconnectFromServer();
+}
+#endif
 } // namespace
 
 EquipmentConnection::EquipmentConnection(QObject *parent)
@@ -458,8 +836,29 @@ bool EquipmentConnection::workstationSupported() const
 
 void EquipmentConnection::onWorkstationRequestFinished(const QString &id, bool ok, const QString &msg)
 {
+    const QString rawCmd = m_wsRawRequestById.take(id);
+    if (!rawCmd.isEmpty()) {
+        emit workstationTrace(QStringLiteral("RawRequest[%1]: %2").arg(id.left(8), rawCmd));
+    }
     emit workstationTrace(QStringLiteral("%1 [%2] %3")
                               .arg(ok ? QStringLiteral("OK") : QStringLiteral("FAIL"), id.left(8), msg));
+    emit workstationTrace(QStringLiteral("RawResponse[%1]: ok=%2 result=%3")
+                              .arg(id.left(8))
+                              .arg(ok ? QStringLiteral("true") : QStringLiteral("false"))
+                              .arg(msg));
+
+    if (ok && m_wsExpectedCvBySetReqId.contains(id) && m_workstation) {
+        const QString getId = m_workstation->getConfigure(3000);
+        if (!getId.isEmpty()) {
+            m_wsSetReqIdByGetReqId.insert(getId, id);
+            emit workstationTrace(QStringLiteral("→ Auto GetConfigure after set id=%1 getId=%2")
+                                      .arg(id.left(8), getId.left(8)));
+        }
+    }
+    if (ok && m_wsSetReqIdByGetReqId.contains(id)) {
+        const QString setReqId = m_wsSetReqIdByGetReqId.take(id);
+        m_wsAwaitingConfigureSetReqIds.enqueue(setReqId);
+    }
 }
 
 void EquipmentConnection::onWorkstationVersionReceived(const Workstation::VersionResponseMessage &v)
@@ -494,6 +893,41 @@ void EquipmentConnection::onWorkstationStatusUpdated(const Workstation::StatusRe
     emit workstationTrace(QStringLiteral("Status: state=%1 mode=%2").arg(s.state()).arg(s.mode()));
 }
 
+void EquipmentConnection::onWorkstationConfigureReceived(const Workstation::ConfigureMessage &cfg)
+{
+    if (!cfg.has_mode() || cfg.mode() != Workstation::MODE_CV || !cfg.has_cv()) {
+        emit workstationTrace(QStringLiteral("GetConfigureResponse: mode=%1 (skip non-CV compare)").arg(cfg.mode()));
+        return;
+    }
+    if (m_wsAwaitingConfigureSetReqIds.isEmpty()) {
+        emit workstationTrace(QStringLiteral("GetConfigureResponse(CV): no pending set request"));
+        return;
+    }
+    const QString setReqId = m_wsAwaitingConfigureSetReqIds.dequeue();
+    const QVariantMap expected = m_wsExpectedCvBySetReqId.take(setReqId);
+    const QVariantMap actual = cvFromConfigureMessage(cfg);
+    QVariantList diffs;
+
+    for (auto it = actual.begin(); it != actual.end(); ++it) {
+        const QString key = it.key();
+        const QVariant ev = expected.value(key);
+        const QVariant av = it.value();
+        if (!expected.contains(key) || almostEqual(ev, av))
+            continue;
+        QVariantMap d;
+        d.insert(QStringLiteral("key"), key);
+        d.insert(QStringLiteral("expected"), ev);
+        d.insert(QStringLiteral("actual"), av);
+        diffs.push_back(d);
+        emit workstationTrace(QStringLiteral("CV diff[%1] expected=%2 actual=%3")
+                                  .arg(key, ev.toString(), av.toString()));
+    }
+    if (diffs.isEmpty())
+        emit workstationTrace(QStringLiteral("CV compare[%1]: no diff, UI will use GetConfigureResponse")
+                                  .arg(setReqId.left(8)));
+    sendApplyCvResultToPrimary(setReqId, actual, diffs, true);
+}
+
 void EquipmentConnection::bindWorkstationSignals(WorkstationService *ws)
 {
     // 不可对 lambda 使用 Qt::UniqueConnection（调试版会 qt_assert）；须在成员函数内对私有槽取 PMF
@@ -521,6 +955,10 @@ void EquipmentConnection::bindWorkstationSignals(WorkstationService *ws)
                         &EquipmentConnection::onWorkstationStatusUpdated);
     QObject::connect(ws, &WorkstationService::statusUpdated, this,
                      &EquipmentConnection::onWorkstationStatusUpdated, Qt::UniqueConnection);
+    QObject::disconnect(ws, &WorkstationService::configureReceived, this,
+                        &EquipmentConnection::onWorkstationConfigureReceived);
+    QObject::connect(ws, &WorkstationService::configureReceived, this,
+                     &EquipmentConnection::onWorkstationConfigureReceived, Qt::UniqueConnection);
 }
 
 void EquipmentConnection::emitWorkstationSessionTraceAfterOpen()
@@ -555,6 +993,9 @@ void EquipmentConnection::setupWorkstationSession()
         m_workstation = std::make_unique<WorkstationService>(this);
     bindWorkstationSignals(m_workstation.get());
     m_workstation->setTransport(m_loader->transport());
+#if defined(MS_EC_WORKSTATION_PROTO_ENABLED)
+    applyWorkstationLinkOptions(m_workstation.get(), m_loader);
+#endif
     if (!m_workstation->openSession())
         emit workstationTrace(tr("Workstation: openSession 失败"));
     else
@@ -579,6 +1020,9 @@ void EquipmentConnection::workstationAttachSession()
         m_workstation = std::make_unique<WorkstationService>(this);
     bindWorkstationSignals(m_workstation.get());
     m_workstation->setTransport(m_loader->transport());
+#if defined(MS_EC_WORKSTATION_PROTO_ENABLED)
+    applyWorkstationLinkOptions(m_workstation.get(), m_loader);
+#endif
     if (!m_workstation->openSession())
         emit workstationTrace(tr("Workstation: 重新附着失败"));
     else
@@ -608,6 +1052,9 @@ bool EquipmentConnection::workstationReconnectTransport()
         m_workstation = std::make_unique<WorkstationService>(this);
     bindWorkstationSignals(m_workstation.get());
     m_workstation->setTransport(m_loader->transport());
+#if defined(MS_EC_WORKSTATION_PROTO_ENABLED)
+    applyWorkstationLinkOptions(m_workstation.get(), m_loader);
+#endif
     const bool ok = m_workstation->openSession();
     if (ok) {
         emit workstationTrace(tr("传输已重连"));
@@ -680,6 +1127,231 @@ QString EquipmentConnection::workstationGetConfigure(int timeoutMs)
     return id;
 }
 
+QString EquipmentConnection::workstationApplyCvConfig(const QVariantMap &cvParams, int timeoutMs)
+{
+    if (!m_workstation)
+        return {};
+
+    QString error;
+    if (!validateCvParams(cvParams, &error)) {
+        emit workstationTrace(QStringLiteral("✗ %1").arg(error));
+        return {};
+    }
+
+    Workstation::ConfigureMessage cfg;
+    prepareConfigureForMode(&cfg, Workstation::MODE_CV);
+
+    const double initE = pickDouble(cvParams, {QStringLiteral("init_e")}, 0.0);
+    const double finalE = pickDouble(cvParams, {QStringLiteral("final_e")}, 0.8);
+    const double highE = pickDouble(cvParams, {QStringLiteral("high_e")}, qMax(initE, finalE));
+    const double lowE = pickDouble(cvParams, {QStringLiteral("low_e")}, qMin(initE, finalE));
+    const int segments = pickInt(cvParams, {QStringLiteral("segments"), QStringLiteral("cycles")}, 2);
+
+    Workstation::Cv *cv = cfg.mutable_cv();
+    cv->set_init_e(static_cast<float>(initE));
+    cv->set_final_e(static_cast<float>(finalE));
+    cv->set_high_e(static_cast<float>(highE));
+    cv->set_low_e(static_cast<float>(lowE));
+    cv->set_scan_dir(toScanDir(pickString(cvParams, {QStringLiteral("scan_dir")}, QStringLiteral("POS"))));
+    cv->set_scan_rate(static_cast<float>(pickDouble(cvParams, {QStringLiteral("scan_rate")}, 0.05)));
+    cv->set_segments(static_cast<quint32>(qMax(1, segments)));
+    cv->set_sample_interval(
+        static_cast<float>(pickDouble(cvParams, {QStringLiteral("sample_interval")}, 0.001)));
+    cv->set_quiet_time(
+        static_cast<quint32>(qMax(0, pickInt(cvParams, {QStringLiteral("quiet_time")}, 2))));
+    cv->set_sensitivity(
+        toSensitivity(pickString(cvParams, {QStringLiteral("sensitivity"), QStringLiteral("current_range")},
+                                 QStringLiteral("SENS_100UA_V"))));
+    cv->set_auto_sensitivity(pickBool(cvParams, {QStringLiteral("auto_sensitivity")}, false));
+    cv->set_enable_final_e(pickBool(cvParams, {QStringLiteral("enable_final_e")}, false));
+    cv->set_aux_signal(pickBool(cvParams, {QStringLiteral("aux_signal")}, false));
+
+    Workstation::Message req;
+    req.set_type(Workstation::TypeSetConfigureRequest);
+    *req.mutable_configure() = cfg;
+
+    QVariantMap expected;
+    expected.insert(QStringLiteral("init_e"), initE);
+    expected.insert(QStringLiteral("final_e"), finalE);
+    expected.insert(QStringLiteral("high_e"), highE);
+    expected.insert(QStringLiteral("low_e"), lowE);
+    expected.insert(QStringLiteral("scan_dir"),
+                    fromScanDir(toScanDir(pickString(cvParams, {QStringLiteral("scan_dir")}, QStringLiteral("POS")))));
+    expected.insert(QStringLiteral("scan_rate"), pickDouble(cvParams, {QStringLiteral("scan_rate")}, 0.05));
+    expected.insert(QStringLiteral("segments"), qMax(1, segments));
+    expected.insert(QStringLiteral("sample_interval"),
+                    pickDouble(cvParams, {QStringLiteral("sample_interval")}, 0.001));
+    expected.insert(QStringLiteral("quiet_time"),
+                    qMax(0, pickInt(cvParams, {QStringLiteral("quiet_time")}, 2)));
+    expected.insert(QStringLiteral("sensitivity"),
+                    fromSensitivity(toSensitivity(
+                        pickString(cvParams, {QStringLiteral("sensitivity"), QStringLiteral("current_range")},
+                                   QStringLiteral("SENS_100UA_V")))));
+    expected.insert(QStringLiteral("auto_sensitivity"),
+                    pickBool(cvParams, {QStringLiteral("auto_sensitivity")}, false));
+    expected.insert(QStringLiteral("enable_final_e"),
+                    pickBool(cvParams, {QStringLiteral("enable_final_e")}, false));
+    expected.insert(QStringLiteral("aux_signal"),
+                    pickBool(cvParams, {QStringLiteral("aux_signal")}, false));
+
+    const QString id = m_workstation->applyConfigure(cfg, timeoutMs);
+    if (!id.isEmpty()) {
+        m_wsRawRequestById.insert(id, QString::fromStdString(req.ShortDebugString()));
+        m_wsExpectedCvBySetReqId.insert(id, expected);
+    }
+    emit workstationTrace(tr("→ Apply CV configure id=%1 init=%2 final=%3 seg=%4")
+                              .arg(id.left(8))
+                              .arg(initE, 0, 'f', 3)
+                              .arg(finalE, 0, 'f', 3)
+                              .arg(qMax(1, segments)));
+    return id;
+}
+
+QString EquipmentConnection::workstationApplyLsvConfig(const QVariantMap &lsvParams, int timeoutMs)
+{
+    if (!m_workstation)
+        return {};
+
+    QString error;
+    if (!validateLsvParams(lsvParams, &error)) {
+        emit workstationTrace(QStringLiteral("✗ %1").arg(error));
+        return {};
+    }
+
+    Workstation::ConfigureMessage cfg;
+    prepareConfigureForMode(&cfg, Workstation::MODE_LSV);
+
+    const double initE = pickDouble(lsvParams, {QStringLiteral("init_e")}, 0.0);
+    const double finalE = pickDouble(lsvParams, {QStringLiteral("final_e")}, 0.8);
+    const double scanRate = pickDouble(lsvParams, {QStringLiteral("scan_rate")}, 0.05);
+    const double sampleInterval = pickDouble(lsvParams, {QStringLiteral("sample_interval")}, 0.001);
+    const int quietTime = pickInt(lsvParams, {QStringLiteral("quiet_time")}, 2);
+
+    Workstation::Lsv *lsv = cfg.mutable_lsv();
+    lsv->set_init_e(static_cast<float>(initE));
+    lsv->set_final_e(static_cast<float>(finalE));
+    lsv->set_scan_rate(static_cast<float>(scanRate));
+    lsv->set_sample_interval(static_cast<float>(sampleInterval));
+    lsv->set_quiet_time(static_cast<quint32>(quietTime));
+    lsv->set_sensitivity(
+        toSensitivity(pickString(lsvParams, {QStringLiteral("sensitivity"), QStringLiteral("current_range")},
+                                 QStringLiteral("SENS_100UA_V"))));
+    lsv->set_auto_sensitivity(pickBool(lsvParams, {QStringLiteral("auto_sensitivity")}, false));
+    lsv->set_aux_signal(pickBool(lsvParams, {QStringLiteral("aux_signal")}, false));
+
+    Workstation::Message req;
+    req.set_type(Workstation::TypeSetConfigureRequest);
+    *req.mutable_configure() = cfg;
+    const QString id = m_workstation->applyConfigure(cfg, timeoutMs);
+    if (!id.isEmpty())
+        m_wsRawRequestById.insert(id, QString::fromStdString(req.ShortDebugString()));
+
+    emit workstationTrace(tr("→ Apply LSV configure id=%1 init=%2 final=%3")
+                              .arg(id.left(8))
+                              .arg(initE, 0, 'f', 3)
+                              .arg(finalE, 0, 'f', 3));
+    return id;
+}
+
+QString EquipmentConnection::workstationApplyCaConfig(const QVariantMap &caParams, int timeoutMs)
+{
+    if (!m_workstation)
+        return {};
+
+    QString error;
+    if (!validateCaParams(caParams, &error)) {
+        emit workstationTrace(QStringLiteral("✗ %1").arg(error));
+        return {};
+    }
+
+    Workstation::ConfigureMessage cfg;
+    prepareConfigureForMode(&cfg, Workstation::MODE_CA);
+
+    const double initE = pickDouble(caParams, {QStringLiteral("init_e")}, 0.0);
+    const double highE = pickDouble(caParams, {QStringLiteral("high_e")}, 0.1);
+    const double lowE = pickDouble(caParams, {QStringLiteral("low_e")}, -0.1);
+    const double pulseWidth = pickDouble(caParams, {QStringLiteral("pulse_width")}, 0.1);
+    const double sampleInterval = pickDouble(caParams, {QStringLiteral("sample_interval"), QStringLiteral("sample_itvl")},
+                                             0.001);
+    const int numOfSteps = pickInt(caParams, {QStringLiteral("num_of_steps")}, 1);
+    const int quietTime = pickInt(caParams, {QStringLiteral("quiet_time")}, 2);
+
+    Workstation::Ca *ca = cfg.mutable_ca();
+    ca->set_init_e(static_cast<float>(initE));
+    ca->set_high_e(static_cast<float>(highE));
+    ca->set_low_e(static_cast<float>(lowE));
+    ca->set_init_dir(toScanDir(pickString(caParams, {QStringLiteral("init_dir")}, QStringLiteral("POS"))));
+    ca->set_num_of_steps(static_cast<quint32>(numOfSteps));
+    ca->set_pulse_width(static_cast<float>(pulseWidth));
+    ca->set_sample_interval(static_cast<float>(sampleInterval));
+    ca->set_quiet_time(static_cast<quint32>(quietTime));
+    ca->set_sensitivity(
+        toSensitivity(pickString(caParams, {QStringLiteral("sensitivity"), QStringLiteral("current_range")},
+                                 QStringLiteral("SENS_100UA_V"))));
+    ca->set_aux_signal(pickBool(caParams, {QStringLiteral("aux_signal")}, false));
+
+    Workstation::Message req;
+    req.set_type(Workstation::TypeSetConfigureRequest);
+    *req.mutable_configure() = cfg;
+    const QString id = m_workstation->applyConfigure(cfg, timeoutMs);
+    if (!id.isEmpty())
+        m_wsRawRequestById.insert(id, QString::fromStdString(req.ShortDebugString()));
+
+    emit workstationTrace(tr("→ Apply CA configure id=%1 init=%2 high=%3 low=%4 steps=%5")
+                              .arg(id.left(8))
+                              .arg(initE, 0, 'f', 3)
+                              .arg(highE, 0, 'f', 3)
+                              .arg(lowE, 0, 'f', 3)
+                              .arg(numOfSteps));
+    return id;
+}
+
+QString EquipmentConnection::workstationApplyItConfig(const QVariantMap &itParams, int timeoutMs)
+{
+    if (!m_workstation)
+        return {};
+
+    QString error;
+    if (!validateItParams(itParams, &error)) {
+        emit workstationTrace(QStringLiteral("✗ %1").arg(error));
+        return {};
+    }
+
+    Workstation::ConfigureMessage cfg;
+    prepareConfigureForMode(&cfg, Workstation::MODE_IT);
+
+    const double initE = pickDouble(itParams, {QStringLiteral("init_e")}, 0.0);
+    const double sampleInterval = pickDouble(itParams, {QStringLiteral("sample_interval"), QStringLiteral("sample_itvl")},
+                                             0.1);
+    const double runTime = pickDouble(itParams, {QStringLiteral("run_time")}, 60.0);
+    const int quietTime = pickInt(itParams, {QStringLiteral("quiet_time")}, 2);
+    const int scalesDuringRun = pickInt(itParams, {QStringLiteral("scales_during_run")}, 1);
+
+    Workstation::It *it = cfg.mutable_it();
+    it->set_init_e(static_cast<float>(initE));
+    it->set_sample_interval(static_cast<float>(sampleInterval));
+    it->set_run_time(static_cast<float>(runTime));
+    it->set_quiet_time(static_cast<quint32>(quietTime));
+    it->set_scales_during_run(static_cast<quint32>(scalesDuringRun));
+    it->set_sensitivity(
+        toSensitivity(pickString(itParams, {QStringLiteral("sensitivity"), QStringLiteral("current_range")},
+                                 QStringLiteral("SENS_100UA_V"))));
+    it->set_aux_signal(pickBool(itParams, {QStringLiteral("aux_signal")}, false));
+
+    Workstation::Message req;
+    req.set_type(Workstation::TypeSetConfigureRequest);
+    *req.mutable_configure() = cfg;
+    const QString id = m_workstation->applyConfigure(cfg, timeoutMs);
+    if (!id.isEmpty())
+        m_wsRawRequestById.insert(id, QString::fromStdString(req.ShortDebugString()));
+
+    emit workstationTrace(tr("→ Apply IT configure id=%1 init=%2 run=%3s")
+                              .arg(id.left(8))
+                              .arg(initE, 0, 'f', 3)
+                              .arg(runTime, 0, 'f', 3));
+    return id;
+}
+
 void EquipmentConnection::workstationStressStart(int intervalMs, int iterations)
 {
     m_wsStressRemaining = iterations;
@@ -729,6 +1401,22 @@ QString EquipmentConnection::workstationReadData(int, int, int)
     return {};
 }
 QString EquipmentConnection::workstationGetConfigure(int)
+{
+    return {};
+}
+QString EquipmentConnection::workstationApplyCvConfig(const QVariantMap &, int)
+{
+    return {};
+}
+QString EquipmentConnection::workstationApplyLsvConfig(const QVariantMap &, int)
+{
+    return {};
+}
+QString EquipmentConnection::workstationApplyCaConfig(const QVariantMap &, int)
+{
+    return {};
+}
+QString EquipmentConnection::workstationApplyItConfig(const QVariantMap &, int)
 {
     return {};
 }

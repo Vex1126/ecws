@@ -6,9 +6,12 @@
 #include "architecture/IProtocolCodec.h"
 #include "can/CANFrame.h"
 #include <QtCore/QByteArray>
+#include <QtCore/QHash>
 #include <QtCore/QJsonObject>
 #include <QtCore/QObject>
+#include <QtCore/QQueue>
 #include <QtCore/QTimer>
+#include <QtCore/QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 
@@ -88,6 +91,12 @@ public:
     Q_INVOKABLE QString workstationRunCommand(const QString &command, int timeoutMs = 5000);
     Q_INVOKABLE QString workstationReadData(int start, int length, int timeoutMs = 3000);
     Q_INVOKABLE QString workstationGetConfigure(int timeoutMs = 3000);
+    /// 直接下发 CV 配置（参数键推荐来自 method_management.generateMethodParams 的 values）
+    Q_INVOKABLE QString workstationApplyCvConfig(const QVariantMap &cvParams, int timeoutMs = 3000);
+    /// 高频模式便捷接口：LSV/CA/IT（含参数校验与统一错误输出）
+    Q_INVOKABLE QString workstationApplyLsvConfig(const QVariantMap &lsvParams, int timeoutMs = 3000);
+    Q_INVOKABLE QString workstationApplyCaConfig(const QVariantMap &caParams, int timeoutMs = 3000);
+    Q_INVOKABLE QString workstationApplyItConfig(const QVariantMap &itParams, int timeoutMs = 3000);
 
     /// 长时间稳定性：周期性 requestVersion；iterations≤0 表示直到 workstationStressStop()
     Q_INVOKABLE void workstationStressStart(int intervalMs = 2000, int iterations = 0);
@@ -166,10 +175,15 @@ private:
     std::unique_ptr<WorkstationService> m_workstation;
     QTimer m_wsStressTimer;
     int m_wsStressRemaining = 0;
+    QHash<QString, QString> m_wsRawRequestById;
+    QHash<QString, QVariantMap> m_wsExpectedCvBySetReqId;
+    QHash<QString, QString> m_wsSetReqIdByGetReqId;
+    QQueue<QString> m_wsAwaitingConfigureSetReqIds;
     void setupWorkstationSession();
     void teardownWorkstationSession();
     void bindWorkstationSignals(WorkstationService *ws);
     void emitWorkstationSessionTraceAfterOpen();
+    void onWorkstationConfigureReceived(const Workstation::ConfigureMessage &cfg);
 #endif
 };
 

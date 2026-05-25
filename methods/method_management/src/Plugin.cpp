@@ -35,6 +35,16 @@ QVariantMap MethodManagementPlugin::validateConfig(int methodId, const QVariantM
     return m_db->validateMethodConfig(methodId, inputValues);
 }
 
+QVariantMap MethodManagementPlugin::generateMethodParams(int methodId, const QVariantMap &inputValues) const
+{
+    if (!m_db) {
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("errors"),
+                            QVariantList{QVariantMap{{QStringLiteral("message"), QStringLiteral("数据库未初始化")}}}}};
+    }
+    return m_db->generateMethodParams(methodId, inputValues);
+}
+
 bool MethodManagementPlugin::initDatabase()
 {
     if (!m_db)

@@ -11,6 +11,7 @@ Item {
         id: methodPlugin
     }
 
+
     ModulePanel {
         anchors.fill: parent
         title: qsTr("方法管理")
@@ -258,7 +259,9 @@ Item {
                         color: "#D32F2F"
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
-                        text: validationText
+                        text: [validationText, dispatchText].filter(function (s) {
+                            return s && s.length > 0
+                        }).join("\n")
                     }
 
                     RowLayout {
@@ -268,6 +271,10 @@ Item {
                         Button {
                             text: qsTr("校验参数")
                             onClicked: root.runValidation()
+                        }
+                        Button {
+                            text: qsTr("一键下发CV")
+                            onClicked: root.dispatchCv()
                         }
                     }
                 }
@@ -281,6 +288,23 @@ Item {
     property var selectedMethod: null
     property var paramValues: ({})
     property string validationText: ""
+    property string dispatchText: ""
+    property var equipmentConn: null
+    property int lastCvResultSeq: -1
+
+    function findObjectByName(rootObj, wantedName) {
+        if (!rootObj)
+            return null
+        if (rootObj.objectName !== undefined && String(rootObj.objectName) === wantedName)
+            return rootObj
+        var kids = rootObj.children || []
+        for (var i = 0; i < kids.length; ++i) {
+            var f = findObjectByName(kids[i], wantedName)
+            if (f)
+                return f
+        }
+        return null
+    }
 
     function valueText(code, defaultValue) {
         var v = paramValues[code]
@@ -326,6 +350,7 @@ Item {
     function reloadParams() {
         paramValues = ({})
         validationText = ""
+        dispatchText = ""
         if (!selectedMethod || !selectedMethod.id) {
             paramsModel = []
             paramGroups = []
@@ -351,7 +376,93 @@ Item {
         validationText = msgs.join("\n")
     }
 
+    function dispatchCv() {
+        dispatchText = ""
+        if (!selectedMethod || !selectedMethod.id) {
+            dispatchText = qsTr("请先选择方法")
+            return
+        }
+        if (String(selectedMethod.methodCode || "").toUpperCase() !== "CV") {
+            dispatchText = qsTr("当前仅支持CV方法一键下发")
+            return
+        }
+
+        var gen = methodPlugin.generateMethodParams(selectedMethod.id, paramValues)
+        if (!gen.ok) {
+            var errs = gen.errors || []
+            var msgs = []
+            for (var i = 0; i < errs.length; ++i)
+                msgs.push("- " + (errs[i].message || "参数生成失败"))
+            dispatchText = qsTr("下发前参数检查失败:\n") + msgs.join("\n")
+            return
+        }
+
+        var reqId = ""
+        if (typeof daemonShell !== "undefined" && daemonShell
+                && daemonShell.requestWorkstationApplyCvConfig) {
+            reqId = daemonShell.requestWorkstationApplyCvConfig(gen.values || {}, 5000)
+        } else {
+            if (!equipmentConn) {
+                var hostRoot = root.Window.window ? root.Window.window.contentItem : null
+                equipmentConn = findObjectByName(hostRoot, "globalEquipmentConn")
+            }
+            if (equipmentConn && equipmentConn.workstationApplyCvConfig)
+                reqId = equipmentConn.workstationApplyCvConfig(gen.values || {}, 5000)
+        }
+        if (!reqId || String(reqId).length === 0) {
+            dispatchText = qsTr("下发失败：设备联通进程未就绪或 IPC 转发失败")
+            return
+        }
+        dispatchText = qsTr("已下发CV配置，请求ID: ") + String(reqId).slice(0, 8) + qsTr("（请在设备联通日志查看执行结果）")
+    }
+
+    function applyCvResultPayload(payloadObj) {
+        if (!payloadObj || payloadObj.command !== "applyCvConfigResult")
+            return
+        var actual = payloadObj.actualParams || {}
+        var diffs = payloadObj.diffs || []
+        for (var k in actual) {
+            if (Object.prototype.hasOwnProperty.call(actual, k))
+                paramValues[k] = actual[k]
+        }
+        var rid = String(payloadObj.requestId || "")
+        if (diffs.length === 0) {
+            dispatchText = qsTr("回读完成[%1]：无差异，UI已按GetConfigureResponse更新").arg(rid.slice(0, 8))
+            return
+        }
+        var msg = [qsTr("回读完成[%1]：发现%2项差异，UI已按GetConfigureResponse更新")
+                    .arg(rid.slice(0, 8)).arg(diffs.length)]
+        for (var i = 0; i < diffs.length; ++i) {
+            var d = diffs[i] || {}
+            msg.push("- " + String(d.key || "") + ": " + String(d.expected) + " -> " + String(d.actual))
+        }
+        dispatchText = msg.join("\n")
+    }
+
+    Connections {
+        target: root.Window.window ? root.Window.window : null
+        function onWorkstationCvResultSeqChanged() {
+            if (!root.Window.window)
+                return
+            var seq = root.Window.window.workstationCvResultSeq
+            if (seq === lastCvResultSeq)
+                return
+            lastCvResultSeq = seq
+            var txt = root.Window.window.workstationCvResultJson || ""
+            if (!txt || txt.length === 0)
+                return
+            try {
+                var obj = JSON.parse(txt)
+                applyCvResultPayload(obj)
+            } catch (e) {
+                dispatchText = qsTr("回读结果解析失败: ") + String(e)
+            }
+        }
+    }
+
     Component.onCompleted: {
+        var hostRoot = root.Window.window ? root.Window.window.contentItem : null
+        equipmentConn = findObjectByName(hostRoot, "globalEquipmentConn")
         methodsModel = methodPlugin.methodList()
         if (methodsModel.length > 0) {
             methodListView.currentIndex = 0

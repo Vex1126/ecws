@@ -38,6 +38,9 @@ public:
     /// 允许 plugins 为空（仅建立 CAN/TCP，用于 Workstation 联调无子插件）
     bool allowEmptyPlugins() const { return m_allowEmptyPlugins; }
 
+    /// equipment.json `can.host`（TCP 客户端模式下的远端地址；与 pyWorkshop Workstation 的 `address` 参数对齐）
+    QString tcpRemoteHost() const { return m_canTcpHost; }
+
     /// 关闭再打开底层 transport（断线重连 / 清单 C）
     bool reconnectTransport();
 

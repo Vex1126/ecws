@@ -44,6 +44,14 @@ installer/packages/com.mshost.core/data/
 
 ### Docs ###
 /docs/
+workstation/
+logs/
 
 ### test ###
 /test/
+
+build-local/
+build-win-Debug/
+build-win-Release/
+__pycache__/
+*.pyc

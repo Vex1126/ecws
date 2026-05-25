@@ -168,6 +168,34 @@ QString WorkstationService::applyConfigure(const Workstation::ConfigureMessage &
     return enqueueRequest(req, {Workstation::TypeResponse}, timeoutMs, true);
 }
 
+void WorkstationService::setLinkTakeoverEnabled(bool enabled)
+{
+    m_linkTakeoverEnabled = enabled;
+}
+
+void WorkstationService::setLinkIdentityAddress(const QString &address)
+{
+    m_linkIdentityAddress = address;
+}
+
+void WorkstationService::sendLinkConnectRequest(const QString &activeHostAddress)
+{
+    if (!m_transport || !m_transport->isOpen())
+        return;
+
+    Workstation::Message req;
+    req.set_type(Workstation::LinkConnectRequest);
+    req.mutable_ipaddress()->set_address(activeHostAddress.toStdString());
+
+    const QByteArray packet = m_protocol.packMessage(req);
+    if (packet.isEmpty()) {
+        emit logReceived(2, QStringLiteral("LinkConnectRequest: 打包失败"));
+        return;
+    }
+    m_transport->write(packet);
+    emit logReceived(1, QStringLiteral("→ LinkConnectRequest 目标=%1").arg(activeHostAddress));
+}
+
 QString WorkstationService::enqueueRequest(const Workstation::Message &message,
                                           const QList<Workstation::MessageType> &expectedTypes, int timeoutMs,
                                           bool waitUntilCompleted)
@@ -282,10 +310,27 @@ void WorkstationService::dispatchIncomingMessage(const Workstation::Message &mes
                                  .arg(QString::fromStdString(message.ShortDebugString())));
         break;
     }
+    case Workstation::LinkHostResponse: {
+        // 对齐 Workstation.py：若当前主控地址与本地 identity 不同且允许抢占，则向该地址发 LinkConnectRequest。
+        if (!message.has_ipaddress())
+            break;
+        const QString activeHost = QString::fromStdString(message.ipaddress().address());
+        emit logReceived(1, QStringLiteral("LinkHostResponse: active=%1 identity=%2")
+                                 .arg(activeHost, m_linkIdentityAddress));
+        if (!m_linkTakeoverEnabled)
+            break;
+        if (activeHost == m_linkIdentityAddress)
+            break;
+        sendLinkConnectRequest(activeHost);
+        break;
+    }
     case Workstation::TypeDataResponse:
         emit dataReceived(message.dataresponse());
         break;
     case Workstation::TypeGetConfigureResponse:
+        // 完整解码结果（type + configure 等 oneof 字段），便于对照下位机回读
+        emit logReceived(1, QStringLiteral("TypeGetConfigureResponse(full): %1")
+                                 .arg(QString::fromStdString(message.ShortDebugString())));
         emit configureReceived(message.configure());
         break;
     default:

@@ -20,6 +20,7 @@ public:
     Q_INVOKABLE QVariantList methodList() const;
     Q_INVOKABLE QVariantList methodParams(int methodId) const;
     Q_INVOKABLE QVariantMap validateConfig(int methodId, const QVariantMap &inputValues) const;
+    Q_INVOKABLE QVariantMap generateMethodParams(int methodId, const QVariantMap &inputValues) const;
 
 private:
     bool initDatabase();

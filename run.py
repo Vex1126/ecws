@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# ============================================================================
+# 文件名：run.py
+# 功能：仓库根独立运行入口。先调用 scripts/build.py 的本机构建链，再启动应用。
+# 用法：
+#   python run.py                # 增量构建后直接启动应用
+#   python run.py [args...]      # 透传额外参数给 ew_app
+# 关键环境变量：
+#   QTDIR / Qt5_DIR / CMAKE_PREFIX_PATH  Qt5 安装路径（与 scripts/build.py 一致）
+#   PH_METER_BUILD                       构建目录（默认 = repo/build-<plat>-<Type>）
+#   PH_METER_BUILD_TYPE                  Debug | Release | RelWithDebInfo（默认 Debug）
+#   PH_METER_JOBS                        并行 jobs（默认 nproc）
+#   PH_METER_SKIP_LINT                   1 时跳过构建前 lint
+#   PH_METER_FULLSCREEN                  1/true/yes/on 时强制全屏
+# 退出码：0 = 成功；1 = 构建或运行失败；2 = 调用方式错误
+# 替代品：python scripts/build.py run（已拆分）
+# 日期：2026-04-21
+# ============================================================================
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+
+SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from _common import load_local_env  # noqa: E402
+
+
+def _load_scripts_build() -> Any:
+    """Load ``scripts/build.py`` by path so we never import stdlib / PyPI ``build``."""
+    path = SCRIPTS_DIR / "build.py"
+    if not path.is_file():
+        raise FileNotFoundError(str(path))
+    module_name = "ew_col_qt_scripts_build"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load build driver from {path}")
+    module = importlib.util.module_from_spec(spec)
+    # Required so dataclasses / typing under exec_module see a real sys.modules entry (e.g. Py 3.14).
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+build_module = _load_scripts_build()
+
+
+HELP_TEXT = """\
+run.py - Build then launch ew_app from the repo root
+
+Usage:
+  python run.py                Incremental build, then launch the app
+  python run.py [args...]      Forward extra args to ew_app
+
+Key environment variables:
+  QTDIR / Qt5_DIR        Qt5 install root or Qt5 CMake config dir
+  PH_METER_BUILD         Build dir (default matches scripts/build.py)
+  PH_METER_BUILD_TYPE    Debug | Release | RelWithDebInfo (default: Debug)
+  PH_METER_JOBS          Parallel jobs (default: nproc / NUMBER_OF_PROCESSORS)
+  PH_METER_SKIP_LINT     Set to 1 to skip lint before build
+  PH_METER_FULLSCREEN    Read by the app at runtime: 1/true/yes/on => fullscreen +
+                         frameless. Otherwise the app default is 1280x800 windowed,
+                         unless lscpu reports an ARM Cortex CPU.
+"""
+
+
+def main(argv: Sequence[str]) -> int:
+    if argv:
+        cmd_arg = argv[0]
+        if cmd_arg in ("-h", "--help") or cmd_arg.lower() == "help":
+            print(HELP_TEXT)
+            return 0
+
+    load_local_env()
+    cfg = build_module.BuildConfig.from_env()
+    cfg.print_summary("run")
+
+    rc = build_module.cmd_build(cfg, None)
+    if rc != 0:
+        return rc
+    return build_module.do_run(cfg, argv)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        print("\ninterrupted by user (Ctrl+C)", file=sys.stderr, flush=True)
+        raise SystemExit(130)
