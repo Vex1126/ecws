@@ -44,6 +44,8 @@ installer/packages/com.mshost.core/data/
 
 ### Docs ###
 /docs/
+doc/
+
 workstation/
 logs/
 
@@ -53,5 +55,7 @@ logs/
 build-local/
 build-win-Debug/
 build-win-Release/
+build-mingw65-Debug/
 __pycache__/
 *.pyc
+

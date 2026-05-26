@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ============================================================================
 # 文件名：build.py
-# 功能：本机 CMake 配置与构建 ew_app；供仓库根 run.py 与命令行调用。
+# 功能：本机 CMake 配置与构建 daemon；供仓库根 run.py 与命令行调用。
 # 日期：2026-05-08
 # ============================================================================
 from __future__ import annotations
@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Sequence
 
 
-EW_APP_TARGET = "ew_app"
+DEFAULT_CMAKE_TARGET = "daemon"
+DEFAULT_RUNTIME_BASENAME = "host-daemon"
+LEGACY_RUNTIME_BASENAME = "ew_app"
 _GENERATOR_PROBE_CACHE: dict[str, bool] = {}
 
 
@@ -53,6 +55,16 @@ def _default_generator() -> str:
     if shutil.which("ninja"):
         return "Ninja"
     return "Unix Makefiles"
+
+
+def _build_target_name() -> str:
+    raw = os.environ.get("PH_METER_TARGET", "").strip()
+    return raw or DEFAULT_CMAKE_TARGET
+
+
+def _runtime_basename() -> str:
+    raw = os.environ.get("PH_METER_RUN_EXE", "").strip()
+    return raw or DEFAULT_RUNTIME_BASENAME
 
 
 def _default_windows_generator() -> str:
@@ -96,6 +108,12 @@ def _generator_works(generator: str) -> bool:
     if cached is not None:
         return cached
     try:
+        env = os.environ.copy()
+        if os.name == "nt":
+            mingw_bin = _discover_qt_mingw_bin()
+            if mingw_bin is not None:
+                old_path = env.get("PATH", "")
+                env["PATH"] = os.pathsep.join([str(mingw_bin), old_path]) if old_path else str(mingw_bin)
         with tempfile.TemporaryDirectory(prefix="cmake-generator-probe-") as temp_dir:
             root = Path(temp_dir)
             src = root / "src"
@@ -110,6 +128,7 @@ def _generator_works(generator: str) -> bool:
             (src / "main.cpp").write_text("int main() { return 0; }\n", encoding="utf-8")
             result = subprocess.run(
                 ["cmake", "-S", str(src), "-B", str(build), "-G", generator],
+                env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
@@ -119,6 +138,89 @@ def _generator_works(generator: str) -> bool:
     except OSError:
         _GENERATOR_PROBE_CACHE[generator] = False
         return False
+
+
+def _cache_value(build_dir: Path, key: str) -> str:
+    cache = build_dir / "CMakeCache.txt"
+    if not cache.is_file():
+        return ""
+    prefix = f"{key}:"
+    try:
+        for line in cache.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not line.startswith(prefix):
+                continue
+            if "=" not in line:
+                continue
+            return line.split("=", 1)[1].strip()
+    except OSError:
+        return ""
+    return ""
+
+
+def _discover_qt_mingw_bin() -> Path | None:
+    tools_root = Path("C:/Qt/Tools")
+    if not tools_root.is_dir():
+        return None
+    candidates = sorted(tools_root.glob("mingw*_64/bin"), reverse=True)
+    for bin_dir in candidates:
+        if (bin_dir / "c++.exe").is_file() and (bin_dir / "mingw32-make.exe").is_file():
+            return bin_dir
+    return None
+
+
+def _build_env(cfg: BuildConfig) -> dict[str, str]:
+    env = os.environ.copy()
+    if os.name != "nt":
+        return env
+
+    path_entries: list[str] = []
+
+    def push(path_text: str) -> None:
+        if not path_text:
+            return
+        p = Path(path_text.strip())
+        if not p.is_absolute():
+            return
+        if p.is_file():
+            p = p.parent
+        if p.is_dir():
+            path_entries.append(str(p))
+
+    # Prefer toolchain paths from CMake cache if available.
+    push(_cache_value(cfg.build_dir, "CMAKE_CXX_COMPILER"))
+    push(_cache_value(cfg.build_dir, "CMAKE_C_COMPILER"))
+    push(_cache_value(cfg.build_dir, "CMAKE_MAKE_PROGRAM"))
+    qt6_dir = _cache_value(cfg.build_dir, "Qt6_DIR")
+    if qt6_dir:
+        push(str((Path(qt6_dir) / ".." / ".." / "bin").resolve()))
+    qt5_dir = _cache_value(cfg.build_dir, "Qt5_DIR")
+    if qt5_dir:
+        push(str((Path(qt5_dir) / ".." / ".." / "bin").resolve()))
+    for prefix in _cache_value(cfg.build_dir, "CMAKE_PREFIX_PATH").split(os.pathsep):
+        if not prefix.strip():
+            continue
+        p = Path(prefix.strip())
+        push(str((p / "bin").resolve()))
+
+    # Fallback for fresh configure where cache doesn't exist yet.
+    if "mingw" in cfg.generator.lower():
+        mingw_bin = _discover_qt_mingw_bin()
+        if mingw_bin is not None:
+            path_entries.append(str(mingw_bin))
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for entry in path_entries:
+        norm = os.path.normcase(os.path.normpath(entry))
+        if norm in seen:
+            continue
+        seen.add(norm)
+        deduped.append(entry)
+
+    if deduped:
+        old_path = env.get("PATH", "")
+        env["PATH"] = os.pathsep.join([*deduped, old_path]) if old_path else os.pathsep.join(deduped)
+    return env
 
 
 @dataclass(frozen=True)
@@ -176,9 +278,9 @@ class BuildConfig:
             print(f"[{label}] Qt5_DIR={qt5_dir}")
 
 
-def _run(cmd: Sequence[str], *, cwd: Path) -> int:
+def _run(cmd: Sequence[str], *, cwd: Path, env: dict[str, str] | None = None) -> int:
     print("+", " ".join(cmd), flush=True)
-    completed = subprocess.run(list(cmd), cwd=str(cwd))
+    completed = subprocess.run(list(cmd), cwd=str(cwd), env=env)
     return int(completed.returncode)
 
 
@@ -228,7 +330,7 @@ def _configure_cmake(cfg: BuildConfig) -> int:
     prefix = os.environ.get("CMAKE_PREFIX_PATH", "").strip()
     if prefix and not qt_dir:
         cmd.append(f"-DCMAKE_PREFIX_PATH={prefix}")
-    return _run(cmd, cwd=cfg.repo_root)
+    return _run(cmd, cwd=cfg.repo_root, env=_build_env(cfg))
 
 
 def _cached_generator(build_dir: Path) -> str:
@@ -271,6 +373,7 @@ def cmd_build(cfg: BuildConfig, _forward: Sequence[str] | None) -> int:
     rc = _configure_cmake(cfg)
     if rc != 0:
         return rc
+    build_target = _build_target_name()
     build_cmd = [
         "cmake",
         "--build",
@@ -278,19 +381,29 @@ def cmd_build(cfg: BuildConfig, _forward: Sequence[str] | None) -> int:
         "--parallel",
         str(cfg.jobs),
         "--target",
-        EW_APP_TARGET,
+        build_target,
     ]
-    return _run(build_cmd, cwd=cfg.repo_root)
+    return _run(build_cmd, cwd=cfg.repo_root, env=_build_env(cfg))
 
 
-def _find_ew_app(cfg: BuildConfig) -> Path | None:
+def _find_runtime_executable(cfg: BuildConfig) -> Path | None:
     ext = ".exe" if os.name == "nt" else ""
-    rel = Path("src") / "app" / f"{EW_APP_TARGET}{ext}"
+    runtime_name = _runtime_basename()
+    build_target = _build_target_name()
+    rel = Path("src") / "app" / f"{runtime_name}{ext}"
     candidates = [
+        cfg.build_dir / "bin" / f"{runtime_name}{ext}",
+        cfg.build_dir / "bin" / f"{build_target}{ext}",
         cfg.build_dir / rel,
-        cfg.build_dir / "src" / "app" / "Debug" / f"{EW_APP_TARGET}{ext}",
-        cfg.build_dir / "src" / "app" / "Release" / f"{EW_APP_TARGET}{ext}",
-        cfg.build_dir / "src" / "app" / "RelWithDebInfo" / f"{EW_APP_TARGET}{ext}",
+        cfg.build_dir / "src" / "app" / "Debug" / f"{runtime_name}{ext}",
+        cfg.build_dir / "src" / "app" / "Release" / f"{runtime_name}{ext}",
+        cfg.build_dir / "src" / "app" / "RelWithDebInfo" / f"{runtime_name}{ext}",
+        # Legacy fallback for older branches still using ew_app.
+        cfg.build_dir / "bin" / f"{LEGACY_RUNTIME_BASENAME}{ext}",
+        cfg.build_dir / "src" / "app" / f"{LEGACY_RUNTIME_BASENAME}{ext}",
+        cfg.build_dir / "src" / "app" / "Debug" / f"{LEGACY_RUNTIME_BASENAME}{ext}",
+        cfg.build_dir / "src" / "app" / "Release" / f"{LEGACY_RUNTIME_BASENAME}{ext}",
+        cfg.build_dir / "src" / "app" / "RelWithDebInfo" / f"{LEGACY_RUNTIME_BASENAME}{ext}",
     ]
     for path in candidates:
         if path.is_file():
@@ -298,15 +411,57 @@ def _find_ew_app(cfg: BuildConfig) -> Path | None:
     return None
 
 
+def _runtime_env(cfg: BuildConfig, exe: Path) -> dict[str, str]:
+    env = _build_env(cfg)
+    path_sep = os.pathsep
+    entries: list[str] = [str(exe.parent)]
+
+    def _append_path(raw: str) -> None:
+        text = raw.strip()
+        if not text:
+            return
+        p = Path(text)
+        if p.name.lower() == "bin" and p.is_dir():
+            entries.append(str(p))
+            return
+        bin_dir = p / "bin"
+        if bin_dir.is_dir():
+            entries.append(str(bin_dir))
+
+    for key in ("QTDIR", "Qt6_DIR", "Qt5_DIR"):
+        _append_path(env.get(key, ""))
+    for item in env.get("CMAKE_PREFIX_PATH", "").split(path_sep):
+        _append_path(item)
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for item in entries:
+        key = os.path.normcase(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    if deduped:
+        old_path = env.get("PATH", "")
+        env["PATH"] = path_sep.join([*deduped, old_path]) if old_path else path_sep.join(deduped)
+    return env
+
+
 def do_run(cfg: BuildConfig, argv: Sequence[str]) -> int:
-    exe = _find_ew_app(cfg)
+    exe = _find_runtime_executable(cfg)
     if exe is None:
-        print(f"error: {EW_APP_TARGET} not found under {cfg.build_dir}", file=sys.stderr)
+        runtime_name = _runtime_basename()
+        build_target = _build_target_name()
+        print(
+            f"error: runtime executable not found under {cfg.build_dir} "
+            f"(target={build_target}, exe={runtime_name})",
+            file=sys.stderr,
+        )
         return 1
     cmd = [str(exe), *list(argv)]
     print("+", " ".join(cmd), flush=True)
     try:
-        completed = subprocess.run(cmd, cwd=str(exe.parent))
+        completed = subprocess.run(cmd, cwd=str(exe.parent), env=_runtime_env(cfg, exe))
     except KeyboardInterrupt:
         print("\ninterrupted by user (Ctrl+C)", file=sys.stderr, flush=True)
         return 130
@@ -326,9 +481,13 @@ def _cli(argv: list[str]) -> int:
     if sub in ("-h", "--help", "help"):
         print(
             "Usage:\n"
-            "  python scripts/build.py           Configure (if needed) and build ew_app\n"
+            "  python scripts/build.py           Configure (if needed) and build daemon\n"
             "  python scripts/build.py configure Force CMake configure\n"
-            "  python scripts/build.py run       Build then run ew_app (extra args forwarded)\n"
+            "  python scripts/build.py run       Build then run host-daemon (extra args forwarded)\n"
+            "\n"
+            "Optional env overrides:\n"
+            "  PH_METER_TARGET   CMake target name (default: daemon)\n"
+            "  PH_METER_RUN_EXE  Runtime executable basename (default: host-daemon)\n"
         )
         return 0
     if sub == "configure":

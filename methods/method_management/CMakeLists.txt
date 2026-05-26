@@ -24,6 +24,9 @@ target_link_libraries(method_management PRIVATE
 )
 target_include_directories(method_management PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(method_management PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
+# Windows + MinGW 环境下，gcc 前端预定义探测（moc_predefs.h）可能因工具链动态库加载失败而中断。
+# 关闭该探测可避免 AutoMoc 在此阶段失败，不影响本模块正常 MOC 生成。
+set_property(TARGET method_management PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 
 qt_add_qml_module(method_management
     URI Ms.MethodManagement
@@ -33,6 +36,10 @@ qt_add_qml_module(method_management
         qml/MainView.qml
         qml/components/ModulePanel.qml
 )
+
+if(TARGET method_managementplugin)
+    set_property(TARGET method_managementplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+endif()
 
 add_custom_command(TARGET method_managementplugin POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

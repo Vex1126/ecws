@@ -4,14 +4,16 @@
 # 功能：仓库根独立运行入口。先调用 scripts/build.py 的本机构建链，再启动应用。
 # 用法：
 #   python run.py                # 增量构建后直接启动应用
-#   python run.py [args...]      # 透传额外参数给 ew_app
+#   python run.py [args...]      # 透传额外参数给 host-daemon
 # 关键环境变量：
-#   QTDIR / Qt5_DIR / CMAKE_PREFIX_PATH  Qt5 安装路径（与 scripts/build.py 一致）
+#   QTDIR / Qt6_DIR / Qt5_DIR / CMAKE_PREFIX_PATH  Qt 安装路径（与 scripts/build.py 一致）
 #   PH_METER_BUILD                       构建目录（默认 = repo/build-<plat>-<Type>）
 #   PH_METER_BUILD_TYPE                  Debug | Release | RelWithDebInfo（默认 Debug）
 #   PH_METER_JOBS                        并行 jobs（默认 nproc）
 #   PH_METER_SKIP_LINT                   1 时跳过构建前 lint
 #   PH_METER_FULLSCREEN                  1/true/yes/on 时强制全屏
+#   PH_METER_TARGET                      CMake 目标名（默认 daemon）
+#   PH_METER_RUN_EXE                     运行文件名（默认 host-daemon）
 # 退出码：0 = 成功；1 = 构建或运行失败；2 = 调用方式错误
 # 替代品：python scripts/build.py run（已拆分）
 # 日期：2026-04-21
@@ -50,18 +52,21 @@ build_module = _load_scripts_build()
 
 
 HELP_TEXT = """\
-run.py - Build then launch ew_app from the repo root
+run.py - Build then launch host-daemon from the repo root
 
 Usage:
   python run.py                Incremental build, then launch the app
-  python run.py [args...]      Forward extra args to ew_app
+  python run.py [args...]      Forward extra args to host-daemon
 
 Key environment variables:
-  QTDIR / Qt5_DIR        Qt5 install root or Qt5 CMake config dir
+  QTDIR / Qt6_DIR / Qt5_DIR
+                         Qt install root or Qt CMake config dir
   PH_METER_BUILD         Build dir (default matches scripts/build.py)
   PH_METER_BUILD_TYPE    Debug | Release | RelWithDebInfo (default: Debug)
   PH_METER_JOBS          Parallel jobs (default: nproc / NUMBER_OF_PROCESSORS)
   PH_METER_SKIP_LINT     Set to 1 to skip lint before build
+  PH_METER_TARGET        CMake target name (default: daemon)
+  PH_METER_RUN_EXE       Runtime executable basename (default: host-daemon)
   PH_METER_FULLSCREEN    Read by the app at runtime: 1/true/yes/on => fullscreen +
                          frameless. Otherwise the app default is 1280x800 windowed,
                          unless lscpu reports an ARM Cortex CPU.

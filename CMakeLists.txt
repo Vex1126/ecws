@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(ec-host LANGUAGES CXX)
 
 option(MS_EC_FORCE_CONDA_DEPS "Force /opt/anaconda3 dependency roots" OFF)
+option(MS_EC_ENABLE_LICENSE_CLIENT "Build qt-license-client module" ON)
 
 # 在 Apple arm64 上构建时，优先使用 Homebrew 的 arm64 依赖；屏蔽 conda 的 x86_64 libs
 # 避免 protobuf/absl 的 INTERFACE 依赖污染，最终出现 Undefined symbols for architecture arm64。
@@ -30,16 +31,27 @@ find_package(Qt6 6.5 QUIET COMPONENTS LinguistTools)
 # Qt 6.5+ CMake policies: silence QTP0001/QTP0004 dev warnings for all qt_add_qml_module calls.
 if(COMMAND qt_policy)
     qt_policy(SET QTP0001 NEW)
-    qt_policy(SET QTP0004 NEW)
+    # QTP0004 is introduced in newer Qt6; guard it so Qt 6.5.x can configure.
+    if(Qt6Core_VERSION VERSION_GREATER_EQUAL "6.8.0")
+        qt_policy(SET QTP0004 NEW)
+    endif()
 endif()
 
 # ============================================
 # qt_commons（与本仓库同根的 qt_commons/ 子目录）
 # ============================================
 add_subdirectory(qt_commons/qt-log)
+add_subdirectory(qt_commons/qml-benchtop)
 add_subdirectory(qt_commons/qt-base)
 add_subdirectory(qt_commons/qt-daemon)
-add_subdirectory(qt_commons/qt-license-client)
+if(MS_EC_ENABLE_LICENSE_CLIENT)
+    find_package(OpenSSL QUIET)
+    if(OpenSSL_FOUND)
+        add_subdirectory(qt_commons/qt-license-client)
+    else()
+        message(WARNING "OpenSSL not found; skipping qt-license-client")
+    endif()
+endif()
 add_subdirectory(qt_commons/qt-algorithms)
 
 # 仪器设备
@@ -47,6 +59,9 @@ add_subdirectory(instruments/equipment_connection)
 
 # 方法
 add_subdirectory(methods/method_management)
+
+# 主项目 primary 入口（解耦 qtbase|Main，改为 Ms.PrimaryUI|MainView）
+add_subdirectory(src/modules/primary_ui)
 
 # 数据处理
 add_subdirectory(dataprocess/data_processing)
@@ -70,6 +85,7 @@ if(TARGET Qt6::lupdate)
         "${CMAKE_SOURCE_DIR}/methods/**/*.qml"
         "${CMAKE_SOURCE_DIR}/acquire/**/*.qml"
         "${CMAKE_SOURCE_DIR}/dataprocess/**/*.qml"
+        "${CMAKE_SOURCE_DIR}/src/modules/**/*.qml"
         "${CMAKE_SOURCE_DIR}/projects/**/*.qml"
         "${CMAKE_SOURCE_DIR}/report/**/*.qml"
     )
@@ -95,7 +111,23 @@ endif()
 if(TARGET daemon AND TARGET equipment_connectionplugin)
     add_dependencies(daemon equipment_connectionplugin)
 endif()
-# data 子进程启动时 loadFromModule(MsQa|MsQaMainPage)，需 bin/MsQa 与插件已部署
-if(TARGET daemon AND TARGET ms-qualitativeplugin)
-    add_dependencies(daemon ms-qualitativeplugin)
+# primary 子进程加载 qtbase/Main.qml 时会 import 这些模块；仅构建 daemon 时也必须先构建并部署插件
+if(TARGET daemon AND TARGET ec_controlplugin)
+    add_dependencies(daemon ec_controlplugin)
+endif()
+if(TARGET daemon AND TARGET ec_graphplugin)
+    add_dependencies(daemon ec_graphplugin)
+endif()
+if(TARGET daemon AND TARGET ec_data_processingplugin)
+    add_dependencies(daemon ec_data_processingplugin)
+endif()
+if(TARGET daemon AND TARGET method_managementplugin)
+    add_dependencies(daemon method_managementplugin)
+endif()
+if(TARGET daemon AND TARGET primary_uiplugin)
+    add_dependencies(daemon primary_uiplugin)
+endif()
+# primary 子进程会 import QmlBenchtop；仅构建 daemon 时也要先构建并部署该 QML 模块
+if(TARGET daemon AND TARGET qmlbenchtopplugin)
+    add_dependencies(daemon qmlbenchtopplugin)
 endif()
