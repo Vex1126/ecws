@@ -49,6 +49,20 @@ cmake --build build
 
 每个模块会生成对应的 DLL（Windows）或 .so（Linux）文件。
 
+## `qt_commons` 依赖与分支
+
+主工程依赖的公共包位于 `qt_commons/`。以下为当前开发环境中的分支绑定信息（更新时间：2026-05-26）：
+
+| 包名 | 用途 | 是否已在主工程接入 | 当前分支 | 跟踪远端 |
+|---|---|---|---|---|
+| `qt-log` | 日志基础能力 | 是 | `main` | `origin/main` |
+| `qml-benchtop` | 通用 QML 组件库 | 是 | `dev_xy` | `origin/dev_xy` |
+| `qt-base` | 基础 UI/框架模块 | 是 | `dev_lhb` | `origin/dev_lhb` |
+| `qt-daemon` | 守护与子进程调度 | 是 | `dev_lhb` | `origin/dev_lhb` |
+| `qt-license-client` | 许可证客户端（按 OpenSSL 条件启用） | 条件接入 | `main` | `origin/main` |
+| `qt-algorithms` | 算法公共模块 | 是 | `main` | `origin/main` |
+| `qt-ime` | 输入法相关能力（当前顶层未接入） | 否 | `main` | `origin/main` |
+
 ## 目录结构
 
 ```
