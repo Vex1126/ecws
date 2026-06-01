@@ -7,9 +7,9 @@
 #   python run.py [args...]      # 透传额外参数给 host-daemon
 # 关键环境变量：
 #   QTDIR / Qt6_DIR / Qt5_DIR / CMAKE_PREFIX_PATH  Qt 安装路径（与 scripts/build.py 一致）
-#   PH_METER_BUILD                       构建目录（默认 = repo/build-<plat>-<Type>）
+#   PROJECT_BUILD                        构建目录（默认 = repo/build-<plat>-<Type>）
 #   PH_METER_BUILD_TYPE                  Debug | Release | RelWithDebInfo（默认 Debug）
-#   PH_METER_JOBS                        并行 jobs（默认 nproc）
+#   PROJECT_JOBS                         并行 jobs（默认 nproc）
 #   PH_METER_SKIP_LINT                   1 时跳过构建前 lint
 #   PH_METER_FULLSCREEN                  1/true/yes/on 时强制全屏
 #   PH_METER_TARGET                      CMake 目标名（默认 daemon）
@@ -21,7 +21,10 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -57,37 +60,73 @@ run.py - Build then launch host-daemon from the repo root
 Usage:
   python run.py                Incremental build, then launch the app
   python run.py [args...]      Forward extra args to host-daemon
+  python run.py --cleanup-stale-lock [args...]
+                            Kill stale host-daemon processes and remove lock
+                            before launch (alias: --force-master)
 
 Key environment variables:
   QTDIR / Qt6_DIR / Qt5_DIR
                          Qt install root or Qt CMake config dir
-  PH_METER_BUILD         Build dir (default matches scripts/build.py)
+  PROJECT_BUILD          Build dir (default matches scripts/build.py)
   PH_METER_BUILD_TYPE    Debug | Release | RelWithDebInfo (default: Debug)
-  PH_METER_JOBS          Parallel jobs (default: nproc / NUMBER_OF_PROCESSORS)
+  PROJECT_JOBS           Parallel jobs (default: nproc / NUMBER_OF_PROCESSORS)
   PH_METER_SKIP_LINT     Set to 1 to skip lint before build
   PH_METER_TARGET        CMake target name (default: daemon)
   PH_METER_RUN_EXE       Runtime executable basename (default: host-daemon)
   PH_METER_FULLSCREEN    Read by the app at runtime: 1/true/yes/on => fullscreen +
                          frameless. Otherwise the app default is 1280x800 windowed,
                          unless lscpu reports an ARM Cortex CPU.
+
+Run options (handled by run.py, not forwarded):
+  --cleanup-stale-lock, --force-master
+                         Cleanup host-daemon lock/processes before launch.
 """
 
 
+def _cleanup_stale_master_lock() -> None:
+    """Best-effort cleanup so current run can become master and show UI."""
+    proc_name = "host-daemon.exe" if os.name == "nt" else "host-daemon"
+    kill_cmd = ["taskkill", "/IM", proc_name, "/F"] if os.name == "nt" else ["pkill", "-f", proc_name]
+    subprocess.run(kill_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+    lock_path = Path(tempfile.gettempdir()) / "mshost_daemon.lock"
+    try:
+        if lock_path.exists():
+            lock_path.unlink()
+            print(f"[run] removed stale lock: {lock_path}")
+    except OSError as exc:
+        print(f"[run] warning: failed to remove lock {lock_path}: {exc}", file=sys.stderr)
+
+
+def _extract_run_options(argv: Sequence[str]) -> tuple[list[str], bool]:
+    cleanup = False
+    forwarded: list[str] = []
+    for arg in argv:
+        if arg in ("--cleanup-stale-lock", "--force-master"):
+            cleanup = True
+            continue
+        forwarded.append(arg)
+    return forwarded, cleanup
+
+
 def main(argv: Sequence[str]) -> int:
-    if argv:
-        cmd_arg = argv[0]
+    run_argv, cleanup_first = _extract_run_options(argv)
+    if run_argv:
+        cmd_arg = run_argv[0]
         if cmd_arg in ("-h", "--help") or cmd_arg.lower() == "help":
             print(HELP_TEXT)
             return 0
 
     load_local_env()
+    if cleanup_first:
+        _cleanup_stale_master_lock()
     cfg = build_module.BuildConfig.from_env()
     cfg.print_summary("run")
 
     rc = build_module.cmd_build(cfg, None)
     if rc != 0:
         return rc
-    return build_module.do_run(cfg, argv)
+    return build_module.do_run(cfg, run_argv)
 
 
 if __name__ == "__main__":

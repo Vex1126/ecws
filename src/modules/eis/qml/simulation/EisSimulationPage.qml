@@ -1,0 +1,529 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import qtbase
+import Ms.EIS 1.0
+import "../components" as EisComp
+
+Item {
+    id: root
+
+    property var theme: null
+    property var dataRows: []
+    property var simulationRows: []
+    property var dataSetSummaries: []
+    property var simulationSummaries: []
+    property string activeDataSetUuid: ""
+    property var activeSimulationResult: ({})
+    property var defaultSettings: ({})
+    property bool busy: false
+
+    signal performSimulationRequested(var settings)
+    signal dataSetSelected(string uuid)
+
+    property var simulationSettings: ({
+        cdc: "R(RQ)(RQ)",
+        min_frequency: 0.01,
+        max_frequency: 10000,
+        num_per_decade: 10
+    })
+
+    property bool _syncingSettingsFields: false
+
+    function defaultSimulationSettings() {
+        return {
+            cdc: defaultSettings.cdc || "R(RQ)(RQ)",
+            min_frequency: defaultSettings.min_frequency !== undefined ? defaultSettings.min_frequency : 0.01,
+            max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 10000,
+            num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 10
+        }
+    }
+
+    function syncSettingsFields() {
+        _syncingSettingsFields = true
+        cdcField.text = simulationSettings.cdc || ""
+        maxFreqField.text = String(simulationSettings.max_frequency)
+        minFreqField.text = String(simulationSettings.min_frequency)
+        pointsSpinBox.value = simulationSettings.num_per_decade
+        _syncingSettingsFields = false
+    }
+
+    Component.onCompleted: {
+        simulationSettings = defaultSimulationSettings()
+        syncSettingsFields()
+    }
+
+    function dataSetComboLabels() {
+        var out = []
+        for (var i = 0; i < dataSetSummaries.length; ++i) {
+            var d = dataSetSummaries[i]
+            out.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
+        }
+        return out
+    }
+
+    function simulationComboLabels() {
+        var out = []
+        for (var i = 0; i < simulationSummaries.length; ++i) {
+            var s = simulationSummaries[i]
+            var cdc = s && s.cdc ? s.cdc : ""
+            var ts = s && s.timestamp ? String(s.timestamp) : ""
+            out.push(cdc.length > 0 ? cdc + " (" + ts + ")" : qsTr("仿真结果"))
+        }
+        return out
+    }
+
+    function activeDatasetIndex() {
+        for (var i = 0; i < dataSetSummaries.length; ++i) {
+            if (dataSetSummaries[i].uuid === activeDataSetUuid)
+                return i
+        }
+        return dataSetSummaries.length > 0 ? 0 : -1
+    }
+
+    function formatNum(n, digits) {
+        if (n === undefined || n === null || isNaN(Number(n)))
+            return "-"
+        var x = Number(n)
+        if (Math.abs(x) >= 1000 || (Math.abs(x) > 0 && Math.abs(x) < 0.01))
+            return x.toExponential(2)
+        return x.toFixed(digits !== undefined ? digits : 4)
+    }
+
+    function parameterTableRows() {
+        var rows = []
+        var params = activeSimulationResult.parameters
+        if (params) {
+            var elemKeys = Object.keys(params)
+            for (var e = 0; e < elemKeys.length; ++e) {
+                var elem = elemKeys[e]
+                var elemMap = params[elem]
+                if (!elemMap)
+                    continue
+                var symKeys = Object.keys(elemMap)
+                for (var s = 0; s < symKeys.length; ++s) {
+                    var sym = symKeys[s]
+                    var p = elemMap[sym]
+                    if (!p)
+                        continue
+                    rows.push({
+                        element: elem,
+                        parameter: sym,
+                        value: formatNum(p.value, 4) + (p.unit ? " " + p.unit : "")
+                    })
+                }
+            }
+            return rows
+        }
+        return [
+            { element: "R_s", parameter: "R", value: "100 Ω" },
+            { element: "R_ct", parameter: "R", value: "250 Ω" },
+            { element: "CPE", parameter: "T", value: "1.20e-5 F·s^(α-1)" },
+            { element: "CPE", parameter: "P", value: "0.87" }
+        ]
+    }
+
+    function settingsSummaryRows() {
+        var sim = activeSimulationResult
+        var s = sim && sim.settings ? sim.settings : simulationSettings
+        return [
+            { label: qsTr("电路"), value: s.cdc || simulationSettings.cdc },
+            { label: qsTr("最高频率"), value: formatNum(s.max_frequency !== undefined ? s.max_frequency : simulationSettings.max_frequency, 4) + " Hz" },
+            { label: qsTr("最低频率"), value: formatNum(s.min_frequency !== undefined ? s.min_frequency : simulationSettings.min_frequency, 4) + " Hz" },
+            { label: qsTr("每十倍频程点数"), value: String(s.num_per_decade !== undefined ? s.num_per_decade : simulationSettings.num_per_decade) }
+        ]
+    }
+
+    component LightField: TextField {
+        Layout.fillWidth: true
+        color: Theme.textPrimary
+        placeholderTextColor: Theme.textDisabled
+        background: Rectangle {
+            radius: 4
+            color: "#FFFFFF"
+            border.color: "#D1D9E5"
+        }
+    }
+
+    component SectionCard: Rectangle {
+        id: card
+        property string title: ""
+        default property alias content: cardBody.data
+        Layout.fillWidth: true
+        implicitHeight: cardBody.implicitHeight + 40
+        radius: Theme.radiusSmall
+        color: "#F8FAFD"
+        border.color: "#E2E8F0"
+        border.width: 1
+
+        ColumnLayout {
+            id: cardBody
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 10
+
+            Label {
+                visible: card.title.length > 0
+                text: card.title
+                color: Theme.textPrimary
+                font.pixelSize: 13
+                font.weight: Font.Medium
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.inesaHomeContentBg
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 20
+
+            Rectangle {
+                Layout.preferredWidth: 400
+                Layout.minimumWidth: 360
+                Layout.fillHeight: true
+                radius: Theme.radiusMedium
+                color: "#FFFFFF"
+                border.color: "#DCE3EB"
+                border.width: 1
+
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                    ColumnLayout {
+                        width: parent.width - 24
+                        spacing: 12
+
+                        SectionCard {
+                            title: qsTr("仿真设置")
+
+                            GridLayout {
+                                columns: 2
+                                columnSpacing: 10
+                                rowSpacing: 10
+                                Layout.fillWidth: true
+
+                                Label { text: qsTr("电路"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                LightField {
+                                    id: cdcField
+                                    placeholderText: qsTr("例如 R(RQ)(RQ)")
+                                    onTextChanged: {
+                                        if (root._syncingSettingsFields || text === root.simulationSettings.cdc)
+                                            return
+                                        root.simulationSettings = Object.assign({}, root.simulationSettings, { cdc: text })
+                                    }
+                                }
+
+                                Label { text: qsTr("最高频率 (Hz)"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                LightField {
+                                    id: maxFreqField
+                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                    onTextChanged: {
+                                        if (root._syncingSettingsFields)
+                                            return
+                                        var v = parseFloat(text)
+                                        if (isNaN(v))
+                                            v = 10000
+                                        if (v === root.simulationSettings.max_frequency)
+                                            return
+                                        root.simulationSettings = Object.assign({}, root.simulationSettings,
+                                            { max_frequency: v })
+                                    }
+                                }
+
+                                Label { text: qsTr("最低频率 (Hz)"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                LightField {
+                                    id: minFreqField
+                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                    onTextChanged: {
+                                        if (root._syncingSettingsFields)
+                                            return
+                                        var v = parseFloat(text)
+                                        if (isNaN(v))
+                                            v = 0.01
+                                        if (v === root.simulationSettings.min_frequency)
+                                            return
+                                        root.simulationSettings = Object.assign({}, root.simulationSettings,
+                                            { min_frequency: v })
+                                    }
+                                }
+
+                                Label { text: qsTr("每十倍频程点数"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                SpinBox {
+                                    id: pointsSpinBox
+                                    Layout.fillWidth: true
+                                    from: 1
+                                    to: 100
+                                    onValueChanged: {
+                                        if (root._syncingSettingsFields || value === root.simulationSettings.num_per_decade)
+                                            return
+                                        root.simulationSettings = Object.assign({}, root.simulationSettings,
+                                            { num_per_decade: value })
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("执行")
+                                    implicitHeight: 32
+                                    enabled: !root.busy
+                                    onClicked: root.performSimulationRequested(root.simulationSettings)
+                                }
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("重置")
+                                    implicitHeight: 32
+                                    onClicked: {
+                                        root.simulationSettings = root.defaultSimulationSettings()
+                                        root.syncSettingsFields()
+                                    }
+                                }
+                            }
+                        }
+
+                        SectionCard {
+                            title: qsTr("数据与结果")
+
+                            GridLayout {
+                                columns: 2
+                                columnSpacing: 10
+                                rowSpacing: 10
+                                Layout.fillWidth: true
+
+                                Label { text: qsTr("数据集"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    model: root.dataSetComboLabels()
+                                    currentIndex: Math.max(0, root.activeDatasetIndex())
+                                    onActivated: {
+                                        if (currentIndex >= 0 && currentIndex < root.dataSetSummaries.length)
+                                            root.dataSetSelected(root.dataSetSummaries[currentIndex].uuid)
+                                    }
+                                }
+
+                                Label { text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    model: root.simulationComboLabels()
+                                    enabled: root.simulationSummaries.length > 0
+                                }
+                            }
+                        }
+
+                        SectionCard {
+                            title: qsTr("参数")
+                            implicitHeight: Math.max(120, paramHeader.height + paramList.contentHeight + 36)
+
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+
+                                Rectangle {
+                                    id: paramHeader
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 32
+                                    color: "#EEF2F6"
+                                    border.color: "#D5DEE8"
+                                    border.width: 1
+                                    radius: 4
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 8
+
+                                        Label { Layout.preferredWidth: 72; text: qsTr("元件"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
+                                        Label { Layout.preferredWidth: 56; text: qsTr("参数"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
+                                        Label { Layout.fillWidth: true; text: qsTr("数值"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
+                                    }
+                                }
+
+                                ListView {
+                                    id: paramList
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(180, Math.max(40, count * 30))
+                                    clip: true
+                                    model: root.parameterTableRows()
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        width: paramList.width
+                                        height: 30
+                                        color: index % 2 === 0 ? "#FFFFFF" : "#F8FAFD"
+                                        border.color: "#E8EDF3"
+                                        border.width: 1
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            spacing: 8
+
+                                            Label { Layout.preferredWidth: 72; text: modelData.element; font.pixelSize: 12; color: Theme.textPrimary; elide: Text.ElideRight }
+                                            Label { Layout.preferredWidth: 56; text: modelData.parameter; font.pixelSize: 12; color: Theme.textPrimary }
+                                            Label { Layout.fillWidth: true; text: modelData.value; font.pixelSize: 12; color: Theme.textPrimary }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SectionCard {
+                            title: qsTr("设置摘要")
+
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+
+                                Rectangle {
+                                    id: settingsHeader
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 32
+                                    color: "#EEF2F6"
+                                    border.color: "#D5DEE8"
+                                    border.width: 1
+                                    radius: 4
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        Label { Layout.preferredWidth: 140; text: qsTr("标签"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
+                                        Label { Layout.fillWidth: true; text: qsTr("数值"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
+                                    }
+                                }
+
+                                ListView {
+                                    id: settingsList
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(140, Math.max(40, count * 28))
+                                    clip: true
+                                    model: root.settingsSummaryRows()
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        width: settingsList.width
+                                        height: 28
+                                        color: index % 2 === 0 ? "#FFFFFF" : "#F8FAFD"
+                                        border.color: "#E8EDF3"
+                                        border.width: 1
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            Label { Layout.preferredWidth: 140; text: modelData.label; font.pixelSize: 12; color: Theme.textSecondary }
+                                            Label { Layout.fillWidth: true; text: modelData.value; font.pixelSize: 12; color: Theme.textPrimary; elide: Text.ElideRight }
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Layout.topMargin: 4
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("应用设置")
+                                    implicitHeight: 30
+                                    enabled: Object.keys(root.activeSimulationResult).length > 0
+                                }
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("加载为数据集")
+                                    implicitHeight: 30
+                                    enabled: root.simulationRows.length > 0
+                                }
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: 4 }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 12
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 220
+                    Layout.minimumHeight: 160
+                    radius: Theme.radiusMedium
+                    color: "#FFFFFF"
+                    border.color: "#DCE3EB"
+                    border.width: 1
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+
+                        Label {
+                            text: qsTr("仿真电路")
+                            color: Theme.textPrimary
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: Theme.radiusSmall
+                            color: "#F8FAFD"
+                            border.color: "#E2E8F0"
+                            border.width: 1
+
+                            Label {
+                                anchors.centerIn: parent
+                                width: parent.width - 24
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                text: root.simulationSettings.cdc.length > 0
+                                      ? root.simulationSettings.cdc
+                                      : qsTr("输入 CDC 后在此预览等效电路")
+                                color: Theme.textSecondary
+                                font.pixelSize: 14
+                                font.family: "Consolas, monospace"
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: Theme.radiusMedium
+                    color: "#FFFFFF"
+                    border.color: "#DCE3EB"
+                    border.width: 1
+
+                    EisComp.EisPlotPanel {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        theme: root.theme
+                        rows: root.dataRows
+                        overlayRows: root.simulationRows
+                        overlayLegend: qsTr("仿真")
+                    }
+                }
+            }
+        }
+    }
+}

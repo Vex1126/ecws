@@ -59,3 +59,4 @@ build-mingw65-Debug/
 __pycache__/
 *.pyc
 
+.local.env

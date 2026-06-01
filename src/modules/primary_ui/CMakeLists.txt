@@ -7,8 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick)
 
 add_library(primary_ui SHARED
-    src/Plugin.cpp
-    src/Plugin.h
+    cpp/Plugin.cpp
+    cpp/Plugin.h
 )
 
 target_link_libraries(primary_ui PRIVATE
@@ -17,7 +17,7 @@ target_link_libraries(primary_ui PRIVATE
     Qt6::Quick
 )
 
-target_include_directories(primary_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(primary_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
 set_target_properties(primary_ui PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(primary_ui
@@ -26,5 +26,25 @@ qt_add_qml_module(primary_ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/PrimaryUI"
     QML_FILES
         qml/MainView.qml
+        qml/LoginView.qml
+        qml/dialogs/EcExitConfirmDialog.qml
+        qml/home/EcHomeContent.qml
+        qml/home/ec/EcHomeSidebarSection.qml
+        qml/home/ec/EcHomeTitleSection.qml
+        qml/home/ec/EcTopNavbar.qml
+        qml/home/ec/EcUserMenu.qml
+        qml/home/ec/EcUserMenuRow.qml
+        qml/home/ec/EcHomeModuleCard.qml
+        qml/home/ec/EcHomeModuleGroup.qml
+        qml/home/ec/EcHomeModuleGridSection.qml
+        qml/home/ec/EcHomeDevicePanel.qml
+        qml/home/ec/EcHomeRecentExperimentsPanel.qml
+        qml/home/ec/EcEisModuleHost.qml
+        qml/home/ec/EcEisWorkspaceShell.qml
+        qml/home/ec/EcLoadingSpinner.qml
+        qml/pages/device/EcDeviceSectionCard.qml
+        qml/pages/device/EcDeviceManagementSidebar.qml
+        qml/pages/device/EcDeviceManagementDetail.qml
+        qml/pages/device/EcDeviceManagementPage.qml
 )
 

@@ -60,6 +60,9 @@ add_subdirectory(instruments/equipment_connection)
 # 方法
 add_subdirectory(methods/method_management)
 
+# EIS 拟合与仿真
+add_subdirectory(src/modules/eis)
+
 # 主项目 primary 入口（解耦 qtbase|Main，改为 Ms.PrimaryUI|MainView）
 add_subdirectory(src/modules/primary_ui)
 
@@ -127,7 +130,27 @@ endif()
 if(TARGET daemon AND TARGET primary_uiplugin)
     add_dependencies(daemon primary_uiplugin)
 endif()
+if(TARGET daemon AND TARGET eisplugin)
+    add_dependencies(daemon eisplugin)
+endif()
 # primary 子进程会 import QmlBenchtop；仅构建 daemon 时也要先构建并部署该 QML 模块
 if(TARGET daemon AND TARGET qmlbenchtopplugin)
     add_dependencies(daemon qmlbenchtopplugin)
+endif()
+
+# ec-host 品牌配置：覆盖 qt-base 默认 config/brand-config.json（运行时 primary-host 从 bin/config 读取）
+if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
+    add_custom_target(deploy_ec_brand_config ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/config"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/config/brand-config.json"
+            "${CMAKE_BINARY_DIR}/bin/config/brand-config.json"
+        COMMENT "Deploy ec-host brand-config.json to bin/config"
+    )
+    if(TARGET qt-base-core)
+        add_dependencies(deploy_ec_brand_config qt-base-core)
+    endif()
+    if(TARGET daemon)
+        add_dependencies(daemon deploy_ec_brand_config)
+    endif()
 endif()

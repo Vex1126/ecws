@@ -1,0 +1,31 @@
+{
+    "app": {
+        "name": "电化学工作站",
+        "version": "V3.2.1",
+        "company": "上海仪电科学仪器股份有限公司"
+    },
+    "welcome": {
+        "title": "电化学工作站",
+        "subtitle": "Electrochemical Workstation",
+        "versionText": "V3.2.1",
+        "backgroundColor": "#2979C2",
+        "show": true,
+        "duration": 3000,
+        "icon": ""
+    },
+    "colors": {
+        "primary": "#3498db",
+        "secondary": "#2ecc71",
+        "accent": "#e74c3c",
+        "background": "#eabc88",
+        "text": "#333333"
+    },
+    "copyright": "© 2026 INESA Scientific Instrument Co., Ltd. All rights reserved.",
+    "login": {
+        "titleZh": "电化学工作站",
+        "titleEn": "Electrochemical Workstation",
+        "footerLeft": "本系统操作将被审计记录 | 仅限授权人员使用",
+        "footerRight": "V3.2.1 | 2026 上海仪电科学仪器股份有限公司",
+        "icon": ""
+    }
+}

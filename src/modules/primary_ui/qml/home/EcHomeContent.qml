@@ -1,0 +1,259 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import qtbase
+import Ms.PrimaryUI 1.0
+import "ec" as Ec
+import QmlBenchtop 1.0
+
+Item {
+    id: root
+
+    signal featureAction(string actionId)
+    property var deviceRows: []
+    property var recentExperimentRows: []
+    property bool sidebarCollapsed: false
+    property string currentCenterPage: "home"
+    readonly property int onlineDeviceCount: {
+        var count = 0
+        for (var i = 0; i < deviceRows.length; ++i) {
+            if (String(deviceRows[i].status) === "online")
+                count++
+        }
+        return count
+    }
+    readonly property int totalActiveChannels: {
+        var total = 0
+        for (var i = 0; i < deviceRows.length; ++i)
+            total += Number(deviceRows[i].active_channels || 0)
+        return total
+    }
+
+    function reloadDashboardData() {
+        if (typeof databaseManager === "undefined" || !databaseManager)
+            return
+        if (typeof databaseManager.queryEcHomeDevices === "function")
+            deviceRows = databaseManager.queryEcHomeDevices(4)
+        if (typeof databaseManager.queryEcHomeRecentExperiments === "function")
+            recentExperimentRows = databaseManager.queryEcHomeRecentExperiments(5)
+    }
+
+    function centerPageForAction(actionId) {
+        switch (actionId) {
+        case "mgmt_config": return "device_mgmt"
+        case "nav_user": return "user_mgmt"
+        case "mgmt_system": return "settings"
+        case "nav_log": return "log"
+        case "mgmt_backup": return "settings"
+        case "nav_audit": return "audit"
+        case "nav_ops_debug": return "ops_debug"
+        case "content_help": return "about"
+        case "proc_eis_fitting": return "eis_workspace"
+        default: return ""
+        }
+    }
+
+    function handleHomeAction(actionId) {
+        var page = centerPageForAction(actionId)
+        if (page.length > 0) {
+            currentCenterPage = page
+            return
+        }
+        featureAction(actionId)
+    }
+
+    function returnToLoginScreen() {
+        var w = ApplicationWindow.window
+        if (w && typeof w.returnToLoginScreen === "function")
+            w.returnToLoginScreen()
+    }
+
+    Connections {
+        target: typeof databaseManager !== "undefined" ? databaseManager : null
+        function onSessionChanged() {
+            root.reloadDashboardData()
+        }
+    }
+
+    Timer {
+        interval: 15000
+        repeat: true
+        running: true
+        onTriggered: root.reloadDashboardData()
+    }
+
+    Component.onCompleted: root.reloadDashboardData()
+
+    /** 全应用 Ms.EIS 缺失时仅告警一次（不影响首页与其它模块） */
+    property bool _eisModuleWarnEmitted: false
+    function warnEisModuleOnce(message) {
+        if (_eisModuleWarnEmitted)
+            return
+        _eisModuleWarnEmitted = true
+        console.warn("[Ms.EIS]", message)
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Ec.EcTopNavbar {
+            Layout.fillWidth: true
+            onNavigateHomeRequested: {
+                root.currentCenterPage = "home"
+                sidebarSection.activeIndex = -1
+            }
+            onSettingsClicked: root.featureAction("mgmt_system")
+            onAccountSettingsClicked: root.featureAction("content_change_password")
+            onLogoutClicked: root.returnToLoginScreen()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            Ec.EcHomeSidebarSection {
+                id: sidebarSection
+                Layout.fillHeight: true
+                Layout.preferredWidth: sidebarCollapsed ? 64 : 224
+                onlineDevices: root.onlineDeviceCount
+                totalDevices: root.deviceRows.length
+                activeChannels: root.totalActiveChannels
+                onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
+                collapsed: root.sidebarCollapsed
+                onToggleRequested: root.sidebarCollapsed = !root.sidebarCollapsed
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.inesaHomeContentBg
+
+                Loader {
+                    anchors.fill: parent
+                    sourceComponent: {
+                        switch (root.currentCenterPage) {
+                        case "device_mgmt": return deviceMgmtComponent
+                        case "user_mgmt": return userMgmtComponent
+                        case "settings": return settingsComponent
+                        case "log": return logComponent
+                        case "audit": return auditComponent
+                        case "ops_debug": return opsDebugComponent
+                        case "about": return aboutComponent
+                        case "eis_workspace": return eisWorkspaceComponent
+                        default: return dashboardComponent
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: deviceMgmtComponent
+
+        EcDeviceManagementPage {
+            anchors.fill: parent
+            onFeatureAction: function(actionId) { root.featureAction(actionId) }
+        }
+    }
+
+    Component {
+        id: userMgmtComponent
+
+        UserManagementView {
+            anchors.fill: parent
+            dragRoot: (ApplicationWindow.window && ApplicationWindow.window.contentItem)
+                ? ApplicationWindow.window.contentItem : null
+        }
+    }
+
+    Component {
+        id: settingsComponent
+        SystemSettingsView { anchors.fill: parent }
+    }
+
+    Component {
+        id: logComponent
+        SystemLogsView { anchors.fill: parent }
+    }
+
+    Component {
+        id: auditComponent
+        SecurityAuditView { anchors.fill: parent }
+    }
+
+    Component {
+        id: opsDebugComponent
+        OpsDebugView { anchors.fill: parent }
+    }
+
+    Component {
+        id: aboutComponent
+        AboutView { anchors.fill: parent }
+    }
+
+    Component {
+        id: eisWorkspaceComponent
+        Ec.EcEisModuleHost {
+            anchors.fill: parent
+            warnOnce: root.warnEisModuleOnce
+        }
+    }
+
+    Component {
+        id: dashboardComponent
+
+        Flickable {
+            id: bodyFlick
+            anchors.fill: parent
+            anchors.margins: 24
+            clip: true
+            contentWidth: width
+            contentHeight: bodyColumn.implicitHeight + 24
+            boundsBehavior: Flickable.StopAtBounds
+
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+            }
+
+            Column {
+                id: bodyColumn
+                width: bodyFlick.width
+                spacing: 24
+
+                Ec.EcHomeTitleSection {
+                    width: parent.width
+                }
+
+                Ec.EcHomeModuleGridSection {
+                    width: parent.width
+                    onFeatureAction: function(actionId) { root.handleHomeAction(actionId) }
+                }
+
+                RowLayout {
+                    width: parent.width
+                    spacing: 24
+
+                    Ec.EcHomeDevicePanel {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        devices: root.deviceRows
+                        onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
+                    }
+
+                    Ec.EcHomeRecentExperimentsPanel {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        records: root.recentExperimentRows
+                        onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
+                    }
+                }
+            }
+        }
+    }
+}
+

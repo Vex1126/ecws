@@ -245,14 +245,14 @@ class BuildConfig:
         if build_type not in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
             build_type = "Debug"
 
-        if os.environ.get("PH_METER_BUILD", "").strip():
-            build_dir = Path(os.environ["PH_METER_BUILD"]).expanduser()
+        if os.environ.get("PROJECT_BUILD", "").strip():
+            build_dir = Path(os.environ["PROJECT_BUILD"]).expanduser()
             if not build_dir.is_absolute():
                 build_dir = (repo_root / build_dir).resolve()
         else:
             build_dir = (repo_root / f"build-{_platform_slug()}-{build_type}").resolve()
 
-        jobs_raw = os.environ.get("PH_METER_JOBS", "").strip()
+        jobs_raw = os.environ.get("PROJECT_JOBS", "").strip()
         jobs = int(jobs_raw) if jobs_raw.isdigit() else _default_jobs()
 
         skip_lint = cls._parse_bool(os.environ.get("PH_METER_SKIP_LINT", ""))
