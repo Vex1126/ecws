@@ -12,12 +12,265 @@ Rectangle {
     property string overlayLegend: qsTr("拟合")
     property bool showFrequency: true
     property bool includeResidualsTab: false
+    /** DearEIS DataSetsTab: always show spectrum when rows exist; fitting uses plotDataReady gate. */
+    property bool dataSetMode: false
     property bool plotDataReady: false
+    property string emptyPlotMessage: qsTr("执行拟合后显示图表")
     property int currentTabIndex: 0
+    /** Cap points painted per series (fitting overlay can be thousands of freqs). */
+    property int maxPlotPoints: 500
+
+    readonly property bool hasPlotData: dataSetMode ? (rows.length > 0) : plotDataReady
+
+    /** When true, skip Canvas repaints (fitting busy / panel teardown). */
+    property bool suspendPaint: false
+
+    property bool _paintScheduled: false
+    property bool _inPaint: false
+    property bool _heavyPaintLogged: false
+
+    function extendPlotRange(series, kind, residualMode) {
+        var minX = 1e99, maxX = -1e99, minY1 = 1e99, maxY1 = -1e99, minY2 = 1e99, maxY2 = -1e99
+        for (var i = 0; i < series.length; ++i) {
+            var px, py1, py2
+            if (residualMode) {
+                px = safeLog10(series[i].freq)
+                py1 = Number(series[i].resMod || 0)
+                py2 = Number(series[i].resRe || 0)
+            } else if (kind === "bode") {
+                px = safeLog10(series[i].freq)
+                py1 = Number(series[i].mod || 0)
+                py2 = Number(series[i].negPhase || 0)
+            } else if (kind === "impedance") {
+                px = safeLog10(series[i].freq)
+                py1 = Number(series[i].re || 0)
+                py2 = Number(series[i].negIm || 0)
+            } else {
+                px = Number(series[i].re || 0)
+                py1 = Number(series[i].negIm || 0)
+                py2 = py1
+            }
+            minX = Math.min(minX, px)
+            maxX = Math.max(maxX, px)
+            minY1 = Math.min(minY1, py1)
+            maxY1 = Math.max(maxY1, py1)
+            minY2 = Math.min(minY2, py2)
+            maxY2 = Math.max(maxY2, py2)
+        }
+        return { minX: minX, maxX: maxX, minY1: minY1, maxY1: maxY1, minY2: minY2, maxY2: maxY2 }
+    }
+
+    function drawSeriesXY(ctx, xs, ys, strokeColor, fillColor, drawLine) {
+        if (!xs.length)
+            return
+        ctx.strokeStyle = strokeColor
+        ctx.fillStyle = fillColor
+        ctx.lineWidth = 1.5
+        if (drawLine !== false) {
+            ctx.beginPath()
+            ctx.moveTo(xs[0], ys[0])
+            for (var pi = 1; pi < xs.length; ++pi)
+                ctx.lineTo(xs[pi], ys[pi])
+            ctx.stroke()
+        }
+        for (var di = 0; di < xs.length; ++di) {
+            ctx.beginPath()
+            ctx.arc(xs[di], ys[di], 2.8, 0, Math.PI * 2)
+            ctx.fill()
+        }
+    }
+
+    function mergePlotRange(a, b) {
+        if (!b || b.minX > 1e90)
+            return a
+        if (!a || a.minX > 1e90)
+            return b
+        return {
+            minX: Math.min(a.minX, b.minX),
+            maxX: Math.max(a.maxX, b.maxX),
+            minY1: Math.min(a.minY1, b.minY1),
+            maxY1: Math.max(a.maxY1, b.maxY1),
+            minY2: Math.min(a.minY2, b.minY2),
+            maxY2: Math.max(a.maxY2, b.maxY2)
+        }
+    }
+
+    function seriesXY(series, kind, residualMode, padL, w, padT, h,
+                      minX, maxX, minY1, maxY1, minY2, maxY2, useY2) {
+        var xs = [], ys = []
+        var xSpan = maxX - minX
+        var y1Span = maxY1 - minY1
+        var y2Span = maxY2 - minY2
+        for (var i = 0; i < series.length; ++i) {
+            var vx, vy
+            if (residualMode) {
+                vx = safeLog10(series[i].freq)
+                vy = useY2 ? Number(series[i].resRe || 0) : Number(series[i].resMod || 0)
+            } else if (kind === "bode") {
+                vx = safeLog10(series[i].freq)
+                vy = useY2 ? Number(series[i].negPhase || 0) : Number(series[i].mod || 0)
+            } else if (kind === "impedance") {
+                vx = safeLog10(series[i].freq)
+                vy = useY2 ? Number(series[i].negIm || 0) : Number(series[i].re || 0)
+            } else {
+                vx = Number(series[i].re || 0)
+                vy = Number(series[i].negIm || 0)
+            }
+            xs.push(padL + (vx - minX) / xSpan * w)
+            if (useY2)
+                ys.push(padT + (maxY2 - vy) / y2Span * h)
+            else
+                ys.push(padT + (maxY1 - vy) / y1Span * h)
+        }
+        return { xs: xs, ys: ys }
+    }
+
+    function executePlotPaint(canvas) {
+        if (root.suspendPaint || root._inPaint)
+            return
+        root._inPaint = true
+        var ctx = canvas.getContext("2d")
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        var kind = tabKind()
+        var padL = 56, padR = kind === "bode" ? 48 : 20, padT = 28, padB = 44
+        var w = canvas.width - padL - padR
+        var h = canvas.height - padT - padB
+        if (w <= 0 || h <= 0) {
+            root._inPaint = false
+            return
+        }
+        ctx.strokeStyle = "#E5EAF1"
+        ctx.lineWidth = 1
+        for (var gx = 0; gx <= 5; ++gx) {
+            var gridX = padL + gx / 5 * w
+            ctx.beginPath()
+            ctx.moveTo(gridX, padT)
+            ctx.lineTo(gridX, padT + h)
+            ctx.stroke()
+        }
+        for (var gy = 0; gy <= 5; ++gy) {
+            var gridY = padT + gy / 5 * h
+            ctx.beginPath()
+            ctx.moveTo(padL, gridY)
+            ctx.lineTo(padL + w, gridY)
+            ctx.stroke()
+        }
+        ctx.fillStyle = "#6B7280"
+        ctx.font = "11px sans-serif"
+        var xLabel = kind === "nyquist" ? "Re(Z) (Ω)" : "f (Hz)"
+        var yLabel = kind === "nyquist" ? "-Im(Z) (Ω)"
+                    : (kind === "bode" ? "Mod(Z) (Ω)" : (kind === "residuals" ? "|ΔZ| (Ω)" : "Re(Z) (Ω)"))
+        ctx.fillText(xLabel, padL + w / 2 - 24, canvas.height - 8)
+        ctx.save()
+        ctx.translate(12, padT + h / 2)
+        ctx.rotate(-Math.PI / 2)
+        ctx.fillText(yLabel, -34, 0)
+        ctx.restore()
+        if (!hasPlotData) {
+            ctx.fillStyle = Theme.textDisabled
+            ctx.font = "12px sans-serif"
+            ctx.textAlign = "center"
+            ctx.textBaseline = "middle"
+            ctx.fillText(emptyPlotMessage, padL + w / 2, padT + h / 2)
+            root._inPaint = false
+            return
+        }
+        var pts = visiblePointsSortedByFreq()
+        var overlayPts = visiblePointsSortedByFreq(overlayRows)
+        var resPts = kind === "residuals" ? residualPoints() : []
+        if (!pts.length && !overlayPts.length && !resPts.length) {
+            root._inPaint = false
+            return
+        }
+        var r = { minX: 1e99, maxX: -1e99, minY1: 1e99, maxY1: -1e99, minY2: 1e99, maxY2: -1e99 }
+        if (kind === "residuals") {
+            if (resPts.length)
+                r = extendPlotRange(resPts, kind, true)
+        } else {
+            if (pts.length)
+                r = mergePlotRange(r, extendPlotRange(pts, kind, false))
+            if (overlayPts.length)
+                r = mergePlotRange(r, extendPlotRange(overlayPts, kind, false))
+        }
+        var minX = r.minX, maxX = r.maxX, minY1 = r.minY1, maxY1 = r.maxY1, minY2 = r.minY2, maxY2 = r.maxY2
+        if (minX === maxX) { minX -= 1; maxX += 1 }
+        if (minY1 === maxY1) { minY1 -= 1; maxY1 += 1 }
+        if (minY2 === maxY2) { minY2 -= 1; maxY2 += 1 }
+        if (kind === "residuals" && resPts.length > 0) {
+            var s0 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+            drawSeriesXY(ctx, s0.xs, s0.ys, "#1996C6", "#1996C6", true)
+            var s1 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
+            drawSeriesXY(ctx, s1.xs, s1.ys, "#C76A34", "#C76A34", true)
+        } else if (kind === "bode") {
+            var b0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+            drawSeriesXY(ctx, b0.xs, b0.ys, "#1996C6", "#1996C6", true)
+            var b1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
+            drawSeriesXY(ctx, b1.xs, b1.ys, "#C76A34", "#C76A34", true)
+        } else if (kind === "impedance") {
+            var i0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+            drawSeriesXY(ctx, i0.xs, i0.ys, "#1996C6", "#1996C6", true)
+            var i1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
+            drawSeriesXY(ctx, i1.xs, i1.ys, "#C76A34", "#C76A34", true)
+        } else {
+            if (pts.length > 0) {
+                var n0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+                drawSeriesXY(ctx, n0.xs, n0.ys, "#1996C6", "#1996C6", true)
+            }
+            if (overlayPts.length > 0) {
+                var n1 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+                drawSeriesXY(ctx, n1.xs, n1.ys, "#C76A34", "#C76A34", true)
+            }
+        }
+        if (kind === "bode") {
+            ctx.save()
+            ctx.translate(canvas.width - 10, padT + h / 2)
+            ctx.rotate(Math.PI / 2)
+            ctx.fillText("-Phase(Z) (°)", -44, 0)
+            ctx.restore()
+        } else if (kind === "impedance") {
+            ctx.save()
+            ctx.translate(canvas.width - 10, padT + h / 2)
+            ctx.rotate(Math.PI / 2)
+            ctx.fillText("-Im(Z) (Ω)", -44, 0)
+            ctx.restore()
+        }
+        var legend1 = kind === "nyquist" ? qsTr("数据")
+                   : (kind === "bode" ? "Mod" : (kind === "residuals" ? "|ΔZ|" : "Re"))
+        var legend2 = kind === "nyquist" && overlayPts.length > 0 ? overlayLegend
+                   : (kind === "bode" ? "Phase" : (kind === "impedance" ? "Im" : (kind === "residuals" ? "Re(ΔZ)" : "")))
+        ctx.fillStyle = "#1996C6"
+        ctx.fillRect(padL + w / 2 - 46, 6, 10, 10)
+        ctx.fillStyle = "#6B7280"
+        ctx.fillText(legend1, padL + w / 2 - 30, 16)
+        if (legend2.length > 0) {
+            ctx.fillStyle = "#C76A34"
+            ctx.fillRect(padL + w / 2 + 20, 6, 10, 10)
+            ctx.fillStyle = "#6B7280"
+            ctx.fillText(legend2, padL + w / 2 + 36, 16)
+        }
+        root._inPaint = false
+    }
+
+    function schedulePaint() {
+        if (root.suspendPaint || !root.hasPlotData)
+            return
+        paintCoalesceTimer.restart()
+    }
+
+    Timer {
+        id: paintCoalesceTimer
+        interval: 32
+        repeat: false
+        onTriggered: {
+            if (root.suspendPaint || !root.hasPlotData)
+                return
+            plotCanvas.requestPaint()
+        }
+    }
 
     readonly property var plotTabs: includeResidualsTab
-        ? ["Nyquist", "Bode", qsTr("实部与虚部"), qsTr("残差")]
-        : ["Nyquist", "Bode", qsTr("实部与虚部")]
+        ? ["Nyquist", "Bode", qsTr("Real & imag."), qsTr("残差")]
+        : ["Nyquist", "Bode", qsTr("Real & imag.")]
 
     function tabKind() {
         if (currentTabIndex === 0)
@@ -37,15 +290,14 @@ Rectangle {
         var out = []
         if (!data.length || !fit.length)
             return out
+        var fitByFreq = {}
+        for (var j = 0; j < fit.length; ++j) {
+            var fk = String(Number(fit[j].freq || 0))
+            fitByFreq[fk] = fit[j]
+        }
         for (var i = 0; i < data.length; ++i) {
             var df = data[i]
-            var ff = null
-            for (var j = 0; j < fit.length; ++j) {
-                if (Math.abs(Number(fit[j].freq) - Number(df.freq)) < 1e-6) {
-                    ff = fit[j]
-                    break
-                }
-            }
+            var ff = fitByFreq[String(Number(df.freq || 0))]
             if (!ff)
                 continue
             var dr = Number(df.re || 0) - Number(ff.re || 0)
@@ -76,6 +328,14 @@ Rectangle {
         pts.sort(function(a, b) {
             return Number(a.freq || 0) - Number(b.freq || 0)
         })
+        var cap = root.maxPlotPoints
+        if (cap > 0 && pts.length > cap) {
+            var slim = []
+            var step = pts.length / cap
+            for (var j = 0; j < pts.length && slim.length < cap; j += Math.max(1, Math.floor(step)))
+                slim.push(pts[j])
+            return slim
+        }
         return pts
     }
 
@@ -111,215 +371,26 @@ Rectangle {
                 antialiasing: true
 
                 onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    var kind = root.tabKind()
-
-                    var padL = 56, padR = kind === "bode" ? 48 : 20, padT = 28, padB = 44
-                    var w = width - padL - padR
-                    var h = height - padT - padB
-                    if (w <= 0 || h <= 0)
+                    if (root.suspendPaint)
                         return
-
-                    ctx.strokeStyle = "#E5EAF1"
-                    ctx.lineWidth = 1
-                    for (var gx = 0; gx <= 5; ++gx) {
-                        var gridX = padL + gx / 5 * w
-                        ctx.beginPath()
-                        ctx.moveTo(gridX, padT)
-                        ctx.lineTo(gridX, padT + h)
-                        ctx.stroke()
+                    if (!root._heavyPaintLogged) {
+                        root._heavyPaintLogged = true
+                        console.warn("[EIS heavy] plotPanel onPaint enter")
                     }
-                    for (var gy = 0; gy <= 5; ++gy) {
-                        var gridY = padT + gy / 5 * h
-                        ctx.beginPath()
-                        ctx.moveTo(padL, gridY)
-                        ctx.lineTo(padL + w, gridY)
-                        ctx.stroke()
-                    }
-
-                    ctx.fillStyle = "#6B7280"
-                    ctx.font = "11px sans-serif"
-                    var xLabel = kind === "nyquist" ? "Re(Z) (Ω)" : "f (Hz)"
-                    var yLabel = kind === "nyquist" ? "-Im(Z) (Ω)"
-                                : (kind === "bode" ? "Mod(Z) (Ω)"
-                                : (kind === "residuals" ? "|ΔZ| (Ω)" : "Re(Z) (Ω)"))
-                    ctx.fillText(xLabel, padL + w / 2 - 24, height - 8)
-                    ctx.save()
-                    ctx.translate(12, padT + h / 2)
-                    ctx.rotate(-Math.PI / 2)
-                    ctx.fillText(yLabel, -34, 0)
-                    ctx.restore()
-
-                    if (!root.plotDataReady) {
-                        ctx.fillStyle = Theme.textDisabled
-                        ctx.font = "12px sans-serif"
-                        ctx.textAlign = "center"
-                        ctx.textBaseline = "middle"
-                        ctx.fillText(qsTr("执行拟合后显示图表"), padL + w / 2, padT + h / 2)
-                        return
-                    }
-
-                    var pts = root.visiblePointsSortedByFreq()
-                    var overlayPts = root.visiblePointsSortedByFreq(root.overlayRows)
-                    var resPts = kind === "residuals" ? root.residualPoints() : []
-                    if (!pts.length && !overlayPts.length && !resPts.length)
-                        return
-
-                    var minX = 1e99, maxX = -1e99
-                    var minY1 = 1e99, maxY1 = -1e99
-                    var minY2 = 1e99, maxY2 = -1e99
-
-                    function extendRange(series, residualMode) {
-                        for (var i = 0; i < series.length; ++i) {
-                            var px, py1, py2
-                            if (residualMode) {
-                                px = root.safeLog10(series[i].freq)
-                                py1 = Number(series[i].resMod || 0)
-                                py2 = Number(series[i].resRe || 0)
-                            } else if (kind === "bode") {
-                                px = root.safeLog10(series[i].freq)
-                                py1 = Number(series[i].mod || 0)
-                                py2 = Number(series[i].negPhase || 0)
-                            } else if (kind === "impedance") {
-                                px = root.safeLog10(series[i].freq)
-                                py1 = Number(series[i].re || 0)
-                                py2 = Number(series[i].negIm || 0)
-                            } else {
-                                px = Number(series[i].re || 0)
-                                py1 = Number(series[i].negIm || 0)
-                                py2 = py1
-                            }
-                            minX = Math.min(minX, px)
-                            maxX = Math.max(maxX, px)
-                            minY1 = Math.min(minY1, py1)
-                            maxY1 = Math.max(maxY1, py1)
-                            minY2 = Math.min(minY2, py2)
-                            maxY2 = Math.max(maxY2, py2)
-                        }
-                    }
-                    if (kind === "residuals") {
-                        extendRange(resPts, true)
-                    } else {
-                        extendRange(pts, false)
-                        extendRange(overlayPts, false)
-                    }
-                    if (minX === maxX) { minX -= 1; maxX += 1 }
-                    if (minY1 === maxY1) { minY1 -= 1; maxY1 += 1 }
-                    if (minY2 === maxY2) { minY2 -= 1; maxY2 += 1 }
-
-                    function mapX(v) { return padL + (v - minX) / (maxX - minX) * w }
-                    function mapY1(v) { return padT + (maxY1 - v) / (maxY1 - minY1) * h }
-                    function mapY2(v) { return padT + (maxY2 - v) / (maxY2 - minY2) * h }
-
-                    function drawSeries(series, strokeColor, fillColor, getX, getY) {
-                        if (!series || !series.length)
-                            return
-                        ctx.strokeStyle = strokeColor
-                        ctx.fillStyle = fillColor
-                        ctx.lineWidth = 1.5
-                        ctx.beginPath()
-                        for (var pi = 0; pi < series.length; ++pi) {
-                            var x2 = getX(pi)
-                            var y2 = getY(pi)
-                            if (pi === 0)
-                                ctx.moveTo(x2, y2)
-                            else
-                                ctx.lineTo(x2, y2)
-                        }
-                        ctx.stroke()
-                        for (var di = 0; di < series.length; ++di) {
-                            var xd = getX(di)
-                            var yd = getY(di)
-                            ctx.beginPath()
-                            ctx.arc(xd, yd, 2.8, 0, Math.PI * 2)
-                            ctx.fill()
-                        }
-                    }
-
-                    if (kind === "residuals" && resPts.length > 0) {
-                        drawSeries(resPts, "#1996C6", "#1996C6",
-                                   function(idx) { return mapX(root.safeLog10(resPts[idx].freq)) },
-                                   function(idx) { return mapY1(Number(resPts[idx].resMod || 0)) })
-                        drawSeries(resPts, "#C76A34", "#C76A34",
-                                   function(idx) { return mapX(root.safeLog10(resPts[idx].freq)) },
-                                   function(idx) { return mapY2(Number(resPts[idx].resRe || 0)) })
-                    } else if (kind === "bode") {
-                        drawSeries(pts, "#1996C6", "#1996C6",
-                                   function(idx) { return mapX(root.safeLog10(pts[idx].freq)) },
-                                   function(idx) { return mapY1(Number(pts[idx].mod || 0)) })
-                        drawSeries(pts, "#C76A34", "#C76A34",
-                                   function(idx) { return mapX(root.safeLog10(pts[idx].freq)) },
-                                   function(idx) { return mapY2(Number(pts[idx].negPhase || 0)) })
-                    } else if (kind === "impedance") {
-                        drawSeries(pts, "#1996C6", "#1996C6",
-                                   function(idx) { return mapX(root.safeLog10(pts[idx].freq)) },
-                                   function(idx) { return mapY1(Number(pts[idx].re || 0)) })
-                        drawSeries(pts, "#C76A34", "#C76A34",
-                                   function(idx) { return mapX(root.safeLog10(pts[idx].freq)) },
-                                   function(idx) { return mapY2(Number(pts[idx].negIm || 0)) })
-                    } else {
-                        if (pts.length > 0) {
-                            drawSeries(pts, "#1996C6", "#1996C6",
-                                       function(idx) { return mapX(Number(pts[idx].re || 0)) },
-                                       function(idx) { return mapY1(Number(pts[idx].negIm || 0)) })
-                        }
-                        if (overlayPts.length > 0) {
-                            drawSeries(overlayPts, "#C76A34", "#C76A34",
-                                       function(idx) { return mapX(Number(overlayPts[idx].re || 0)) },
-                                       function(idx) { return mapY1(Number(overlayPts[idx].negIm || 0)) })
-                        }
-                    }
-
-                    if (kind === "bode") {
-                        ctx.save()
-                        ctx.translate(width - 10, padT + h / 2)
-                        ctx.rotate(Math.PI / 2)
-                        ctx.fillText("-Phase(Z) (°)", -44, 0)
-                        ctx.restore()
-                    } else if (kind === "impedance" || kind === "residuals") {
-                        ctx.save()
-                        ctx.translate(width - 10, padT + h / 2)
-                        ctx.rotate(Math.PI / 2)
-                        ctx.fillText(kind === "residuals" ? "Re(ΔZ) (Ω)" : "-Im(Z) (Ω)", -44, 0)
-                        ctx.restore()
-                    }
-
-                    var legend1 = kind === "nyquist" ? qsTr("数据")
-                               : (kind === "bode" ? "Mod" : (kind === "residuals" ? "|ΔZ|" : "Re"))
-                    var legend2 = kind === "nyquist" && overlayPts.length > 0 ? root.overlayLegend
-                               : (kind === "bode" ? "Phase"
-                               : (kind === "impedance" ? "Im" : (kind === "residuals" ? "Re(ΔZ)" : "")))
-
-                    ctx.fillStyle = "#1996C6"
-                    ctx.fillRect(padL + w / 2 - 46, 6, 10, 10)
-                    ctx.fillStyle = "#6B7280"
-                    ctx.fillText(legend1, padL + w / 2 - 30, 16)
-                    if (legend2.length > 0) {
-                        ctx.fillStyle = "#C76A34"
-                        ctx.fillRect(padL + w / 2 + 20, 6, 10, 10)
-                        ctx.fillStyle = "#6B7280"
-                        ctx.fillText(legend2, padL + w / 2 + 36, 16)
-                    }
+                    root.executePlotPaint(plotCanvas)
                 }
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
                 Connections {
                     target: root
-                    function onRowsChanged() {
-                        if (root.plotDataReady)
-                            plotCanvas.requestPaint()
-                    }
-                    function onOverlayRowsChanged() {
-                        if (root.plotDataReady)
-                            plotCanvas.requestPaint()
-                    }
-                    function onPlotDataReadyChanged() { plotCanvas.requestPaint() }
+                    function onRowsChanged() { root.schedulePaint() }
+                    function onOverlayRowsChanged() { root.schedulePaint() }
+                    function onHasPlotDataChanged() { root.schedulePaint() }
+                    function onPlotDataReadyChanged() { root.schedulePaint() }
+                    function onDataSetModeChanged() { root.schedulePaint() }
                 }
                 Connections {
                     target: root
-                    function onCurrentTabIndexChanged() { plotCanvas.requestPaint() }
+                    function onCurrentTabIndexChanged() { root.schedulePaint() }
                 }
             }
         }

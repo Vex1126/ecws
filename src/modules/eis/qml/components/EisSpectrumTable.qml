@@ -11,12 +11,16 @@ Rectangle {
 
     signal pointMaskToggled(int rowIndex, bool hidden)
 
-    /** Display-only formatting; underlying row values in modelData are unchanged. */
+    /** DearEIS format_number(significants=4) — display only. */
     function formatNumber(value) {
         var n = Number(value)
         if (!isFinite(n))
             return ""
-        return n.toFixed(3)
+        if (n === 0)
+            return "0"
+        var exp = Math.floor(Math.log10(Math.abs(n)))
+        var scale = Math.pow(10, 3 - exp)
+        return (Math.round(n * scale) / scale).toString()
     }
 
     color: "#FFFFFF"
@@ -24,7 +28,7 @@ Rectangle {
     border.width: 1
 
     readonly property var columns: [
-        { key: "hidden", title: qsTr("隐藏"), width: 48 },
+        { key: "hidden", title: qsTr("Mask"), width: 48 },
         { key: "index", title: qsTr("索引"), width: 52 },
         { key: "freq", title: qsTr("f (Hz)"), width: 88 },
         { key: "re", title: qsTr("Re(Z) (Ω)"), width: 96 },

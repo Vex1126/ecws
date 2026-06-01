@@ -1,7 +1,10 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.EIS 1.0
 import "../components" as EisComp
 
 /**
@@ -20,11 +23,15 @@ Item {
     property string activeDataSetUuid: ""
     property string activeFitUuid: ""
     property var activeFitResult: ({})
+    property var parameterRowsCache: []
+    property int fitOutputRevision: 0
     property var defaultSettings: ({})
     property string fitStatistics: ""
     property bool busy: false
 
     signal performFitRequested(var settings)
+    signal refreshFitResultsRequested()
+    signal prepareHeavyPlotsRequested()
     signal editCircuitRequested()
     signal dataSetSelected(string uuid)
     signal fitResultSelected(string uuid)
@@ -64,18 +71,87 @@ Item {
     property int fitComboIndex: 0
     property int outputComboIndex: 0
     property bool _refreshingCombos: false
-    property bool circuitPanelReady: false
+    /** Right panel: circuit Loader first, plot Loader second (avoid one-shot ColumnLayout stack overflow). */
+    /** DEBUG: false = skip EisCircuitPreview/Canvas (isolate primary-host stack overflow). */
+    readonly property bool enableCircuitPreview: false
+    property bool heavyResultsEnabled: false
+    property bool heavyPlotLoaderActive: false
     property bool plotDataReady: false
-    property bool _outputStateRefreshScheduled: false
+    property var plotOverlayRows: []
+    property bool showResidualsTab: false
+    property var _pendingPerformFitSettings: null
+    /** Blocks fitting UI without EisService.busy (busyChanged crashes primary-host during performFit). */
+    property bool localFitBusy: false
+    readonly property bool uiBlocked: root.localFitBusy || root.busy
+
+    onUiBlockedChanged: {
+        if (root.uiBlocked) {
+            root._frozenParameterRows = root.parameterRows
+            root._frozenStatisticsRows = root.statisticsRows
+            root._frozenSettingsRows = root.settingsRows
+        } else {
+            root._frozenParameterRows = null
+            root._frozenStatisticsRows = null
+            root._frozenSettingsRows = null
+        }
+    }
+    /** Stable array for EisPlotPanel — never bind rows: cappedRowsForPlot() inline (binding loop). */
+    property var plotDataRowsCached: []
+    readonly property int maxPlotPoints: 400
     property int methodComboIndexCached: 0
     property int weightComboIndexCached: 0
     property string circuitPreviewCdcText: "R(RQ)(RQ)"
     property var parameterRows: []
     property var statisticsRows: []
     property var settingsRows: []
+    /** While fitting, freeze table bindings to avoid 3× Repeater refresh storms. */
+    property var _frozenParameterRows: null
+    property var _frozenStatisticsRows: null
+    property var _frozenSettingsRows: null
 
     readonly property bool hasFitResult: activeFitUuid.length > 0
-        && activeFitResult && Object.keys(activeFitResult).length > 0
+
+    function cappedRowsForPlot(src) {
+        var list = src || []
+        var maxPts = root.maxPlotPoints
+        if (list.length <= maxPts)
+            return list
+        var out = []
+        var step = list.length / maxPts
+        for (var i = 0; i < list.length && out.length < maxPts; i += Math.max(1, Math.floor(step)))
+            out.push(list[i])
+        return out
+    }
+
+    function refreshPlotRowCaches() {
+        root.plotDataRowsCached = root.cappedRowsForPlot(root.dataRows)
+    }
+
+    function heavyLog(msg) {
+        console.warn("[EIS heavy]", msg)
+    }
+
+    function beginShowHeavyPlots() {
+        heavyLog("1 begin — dataRows=" + (root.dataRows ? root.dataRows.length : 0)
+                 + " fitRows=" + (root.fitRows ? root.fitRows.length : 0)
+                 + " cdc=" + root.circuitPreviewCdcText)
+        heavyEnableDeferTimer.stop()
+        heavyPlotLoaderTimer.stop()
+        heavyOverlayTimer.stop()
+        heavyResidualsTimer.stop()
+        heavyLog("2 clearing heavy state")
+        root.heavyResultsEnabled = false
+        root.heavyPlotLoaderActive = false
+        root.plotOverlayRows = []
+        root.plotDataReady = false
+        root.showResidualsTab = false
+        heavyLog("3 prepareHeavyPlotsRequested (overlay cache async in workspace)")
+        root.prepareHeavyPlotsRequested()
+        root.refreshPlotRowCaches()
+        heavyLog("4 schedule heavyEnableDeferTimer 200ms")
+        heavyEnableDeferTimer.restart()
+        heavyLog("5 begin done")
+    }
 
     function defaultFitSettings() {
         return {
@@ -128,8 +204,10 @@ Item {
     }
 
     function statisticsTableRows() {
+        if (activeFitUuid.length === 0)
+            return []
         var fit = activeFitResult
-        if (!fit || Object.keys(fit).length === 0)
+        if (!fit)
             return []
         return [
             { label: qsTr("log χ² (pseudo)"), value: formatNum(Math.log10(Math.max(fit.pseudo_chisqr || 1e-12, 1e-12)), 3) },
@@ -168,7 +246,7 @@ Item {
     }
 
     function refreshResultTables() {
-        parameterRows = parameterTableRows()
+        parameterRows = parameterRowsCache.length > 0 ? parameterRowsCache : parameterTableRows()
         statisticsRows = statisticsTableRows()
         settingsRows = settingsTableRows()
     }
@@ -180,36 +258,149 @@ Item {
             circuitPreviewCdcText = fitSettings.cdc || ""
     }
 
-    function applyFitOutputState() {
-        if (_outputStateRefreshScheduled)
-            return
-        _outputStateRefreshScheduled = true
-        Qt.callLater(function() {
-            root._outputStateRefreshScheduled = false
-            root.refreshComboModels()
-            root.refreshResultTables()
-            root.updateCircuitPreviewCdcText()
-            root.plotDataReady = root.hasFitResult
-            if (root.hasFitResult) {
-                Qt.callLater(function() { root.circuitPanelReady = true })
-            } else {
-                root.circuitPanelReady = false
+    function syncFitComboIndexOnly() {
+        _refreshingCombos = true
+        var summaries = dataSetSummaries || []
+        var fits = fitSummaries || []
+        for (var di = 0; di < summaries.length; ++di) {
+            if (summaries[di].uuid === activeDataSetUuid) {
+                dataSetComboIndex = di
+                break
             }
-        })
+        }
+        for (var fi = 0; fi < fits.length; ++fi) {
+            if (fits[fi].uuid === activeFitUuid) {
+                fitComboIndex = fi
+                break
+            }
+        }
+        _refreshingCombos = false
+    }
+
+    property int _fitUiStep: 0
+
+    function rebuildFitComboLabelsOnly() {
+        var summaries = dataSetSummaries || []
+        var fits = fitSummaries || []
+        var dsLabels = []
+        for (var i = 0; i < summaries.length; ++i) {
+            var d = summaries[i]
+            dsLabels.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
+        }
+        var fitLabels = []
+        for (var j = 0; j < fits.length; ++j) {
+            var f = fits[j]
+            var cdc = f && f.cdc ? String(f.cdc) : ""
+            var ts = f && f.timestamp ? String(f.timestamp) : ""
+            if (cdc.length > 0)
+                fitLabels.push(ts.length > 0 ? cdc + " (" + ts + ")" : cdc)
+            else
+                fitLabels.push(qsTr("拟合结果"))
+        }
+        dataSetComboModel = dsLabels
+        fitComboModel = fitLabels
+        syncFitComboIndexOnly()
+    }
+
+    function applyFitOutputFromRevision() {
+        root._fitUiStep = 0
+        fitUiApplyTimer.restart()
+    }
+
+    Timer {
+        id: fitUiApplyTimer
+        interval: 180
+        repeat: true
+        onTriggered: {
+            if (root._fitUiStep === 0) {
+                if (root.enableCircuitPreview)
+                    root.updateCircuitPreviewCdcText()
+                root.rebuildFitComboLabelsOnly()
+                root._fitUiStep = 1
+            } else if (root._fitUiStep === 1) {
+                parameterRows = parameterRowsCache.length > 0 ? parameterRowsCache : []
+                root._fitUiStep = 2
+            } else if (root._fitUiStep === 2) {
+                statisticsRows = statisticsTableRows()
+                root._fitUiStep = 3
+            } else {
+                settingsRows = settingsTableRows()
+                root._fitUiStep = 0
+                stop()
+            }
+        }
+    }
+
+    Timer {
+        id: heavyEnableDeferTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            root.heavyLog("6 heavyEnableDeferTimer — heavyResultsEnabled=true"
+                         + " circuit=" + root.enableCircuitPreview)
+            root.heavyResultsEnabled = true
+            if (!root.enableCircuitPreview)
+                heavyPlotLoaderTimer.restart()
+        }
+    }
+
+    Timer {
+        id: heavyPlotLoaderTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (!root.heavyResultsEnabled || !root.hasFitResult) {
+                root.heavyLog("7 heavyPlotLoaderTimer skipped enabled=" + root.heavyResultsEnabled)
+                return
+            }
+            root.heavyLog("8 heavyPlotLoaderTimer — plotDataReady + heavyPlotLoaderActive")
+            root.plotDataReady = true
+            root.heavyPlotLoaderActive = true
+        }
+    }
+
+    Timer {
+        id: heavyOverlayTimer
+        interval: 600
+        repeat: false
+        onTriggered: {
+            if (!root.heavyResultsEnabled || !root.heavyPlotLoaderActive) {
+                root.heavyLog("9 heavyOverlayTimer skipped")
+                return
+            }
+            var n = root.fitRows ? root.fitRows.length : 0
+            root.heavyLog("10 heavyOverlayTimer — assign plotOverlayRows from fitRows n=" + n)
+            root.plotOverlayRows = root.cappedRowsForPlot(root.fitRows)
+            root.heavyLog("11 heavyOverlayTimer done overlay n=" + root.plotOverlayRows.length)
+        }
+    }
+
+    Timer {
+        id: heavyResidualsTimer
+        interval: 900
+        repeat: false
+        onTriggered: {
+            if (root.heavyResultsEnabled && root.heavyPlotLoaderActive) {
+                root.heavyLog("12 heavyResidualsTimer — showResidualsTab=true")
+                root.showResidualsTab = true
+            }
+        }
     }
 
     function refreshComboModels() {
         _refreshingCombos = true
+        var summaries = dataSetSummaries || []
+        var fits = fitSummaries || []
         var dsLabels = []
-        for (var i = 0; i < dataSetSummaries.length; ++i) {
-            var d = dataSetSummaries[i]
+        for (var i = 0; i < summaries.length; ++i) {
+            var d = summaries[i]
             dsLabels.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
         }
         dataSetComboModel = dsLabels
 
         var fitLabels = []
-        for (var j = 0; j < fitSummaries.length; ++j) {
-            var f = fitSummaries[j]
+        for (var j = 0; j < fits.length; ++j) {
+            var f = fits[j]
             var cdc = f && f.cdc ? String(f.cdc) : ""
             var ts = f && f.timestamp ? String(f.timestamp) : ""
             if (cdc.length > 0)
@@ -219,14 +410,14 @@ Item {
         }
         fitComboModel = fitLabels
 
-        for (var di = 0; di < dataSetSummaries.length; ++di) {
-            if (dataSetSummaries[di].uuid === activeDataSetUuid) {
+        for (var di = 0; di < summaries.length; ++di) {
+            if (summaries[di].uuid === activeDataSetUuid) {
                 dataSetComboIndex = di
                 break
             }
         }
-        for (var fi = 0; fi < fitSummaries.length; ++fi) {
-            if (fitSummaries[fi].uuid === activeFitUuid) {
+        for (var fi = 0; fi < fits.length; ++fi) {
+            if (fits[fi].uuid === activeFitUuid) {
                 fitComboIndex = fi
                 break
             }
@@ -265,13 +456,127 @@ Item {
         timeoutSpinBox.value = Math.max(0, Number(fitSettings.timeout) || 0)
         syncMethodWeightIndices()
         refreshComboModels()
-        applyFitOutputState()
+        root.refreshPlotRowCaches()
+        if (root.hasFitResult)
+            fitRevisionUiTimer.restart()
     })
 
-    onDataSetSummariesChanged: refreshComboModels()
-    onFitSummariesChanged: applyFitOutputState()
-    onActiveFitUuidChanged: applyFitOutputState()
-    onActiveFitResultChanged: applyFitOutputState()
+    onFitOutputRevisionChanged: {
+        if (root.fitOutputRevision > 0)
+            fitRevisionUiTimer.restart()
+    }
+
+    function stopHeavyPanelTimers() {
+        heavyEnableDeferTimer.stop()
+        heavyPlotLoaderTimer.stop()
+        heavyOverlayTimer.stop()
+        heavyResidualsTimer.stop()
+        heavyTeardownUnloadTimer.stop()
+    }
+
+    /** Plot Loader off on next frame (avoid destroying Canvas during onPaint). */
+    /** Same path as Execute button (for EC_EIS_AUTOTEST). */
+    function triggerExecuteFit() {
+        root.heavyLog("Autotest execute fit")
+        root.localFitBusy = true
+        root._pendingPerformFitSettings = {
+            cdc: root.fitSettings.cdc,
+            method: root.fitSettings.method,
+            weight: root.fitSettings.weight,
+            max_nfev: root.fitSettings.max_nfev,
+            timeout: root.fitSettings.timeout
+        }
+        performFitDeferTimer.stop()
+        if (root.heavyPlotLoaderActive || root.heavyResultsEnabled)
+            root.teardownHeavyPanel()
+        else
+            root.stopHeavyPanelTimers()
+        if (root.heavyPlotLoaderActive || root.heavyResultsEnabled)
+            performFitDeferTimer.restart()
+        else
+            Qt.callLater(function() {
+                var s = root._pendingPerformFitSettings
+                root._pendingPerformFitSettings = null
+                if (s)
+                    root.performFitRequested(s)
+            })
+    }
+
+    function teardownHeavyPanel() {
+        root.stopHeavyPanelTimers()
+        root.plotDataReady = false
+        root.plotOverlayRows = []
+        root.showResidualsTab = false
+        root.heavyPlotLoaderActive = false
+        if (root.heavyResultsEnabled)
+            heavyTeardownUnloadTimer.restart()
+        else
+            root.heavyResultsEnabled = false
+    }
+
+    Timer {
+        id: heavyTeardownUnloadTimer
+        interval: 80
+        repeat: false
+        onTriggered: {
+            root.heavyLog("heavyTeardownUnloadTimer — heavyResultsEnabled=false")
+            root.heavyResultsEnabled = false
+        }
+    }
+
+    /** After heavy Canvas Loader is off (~80ms), wait extra margin before C++ fit (dataset tab has no Loader teardown). */
+    Timer {
+        id: performFitDeferTimer
+        interval: 280
+        repeat: false
+        onTriggered: {
+            if (!root._pendingPerformFitSettings)
+                return
+            var settings = root._pendingPerformFitSettings
+            root._pendingPerformFitSettings = null
+            root.performFitRequested(settings)
+        }
+    }
+
+    onBusyChanged: {
+        if (root.busy)
+            root.stopHeavyPanelTimers()
+    }
+
+    Connections {
+        target: EisService
+        function onFitFinished() {
+            root.localFitBusy = false
+        }
+        function onErrorOccurred() {
+            if (root.localFitBusy)
+                root.localFitBusy = false
+        }
+    }
+
+    onDataRowsChanged: root.refreshPlotRowCaches()
+
+    onHeavyResultsEnabledChanged: {
+        root.heavyLog("heavyResultsEnabled -> " + root.heavyResultsEnabled)
+        if (root.heavyResultsEnabled) {
+            heavyPlotLoaderTimer.restart()
+            heavyOverlayTimer.stop()
+            heavyResidualsTimer.stop()
+        } else {
+            root.stopHeavyPanelTimers()
+            root.heavyPlotLoaderActive = false
+            root.plotDataReady = false
+            root.plotOverlayRows = []
+            root.showResidualsTab = false
+        }
+    }
+
+    Timer {
+        id: fitRevisionUiTimer
+        interval: 200
+        repeat: false
+        onTriggered: root.applyFitOutputFromRevision()
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -397,20 +702,8 @@ Item {
                                     Layout.fillWidth: true
                                     text: qsTr("执行")
                                     implicitHeight: 30
-                                    enabled: !root.busy && root.dataRows.length > 0
-                                    onClicked: {
-                                        // Keep performFit off the button click stack (primary-host stack overflow).
-                                        var settings = {
-                                            cdc: root.fitSettings.cdc,
-                                            method: root.fitSettings.method,
-                                            weight: root.fitSettings.weight,
-                                            max_nfev: root.fitSettings.max_nfev,
-                                            timeout: root.fitSettings.timeout
-                                        }
-                                        Qt.callLater(function() {
-                                            root.performFitRequested(settings)
-                                        })
-                                    }
+                                    enabled: !root.uiBlocked && root.dataRows.length > 0
+                                    onClicked: root.triggerExecuteFit()
                                 }
                                 Button {
                                     Layout.preferredWidth: 72
@@ -522,9 +815,16 @@ Item {
                         EisFitResultsPanel {
                             anchors.fill: parent
                             anchors.margins: 4
-                            parameterRows: root.parameterRows
-                            statisticsRows: root.statisticsRows
-                            settingsRows: root.settingsRows
+                            // Do NOT toggle visible — 3× Repeater teardown on uiBlocked re-entered QML
+                            // and overflowed primary-host stack (dataset tab has no such panel).
+                            enabled: !root.uiBlocked
+                            opacity: root.uiBlocked ? 0.4 : 1
+                            parameterRows: root.uiBlocked && root._frozenParameterRows
+                                ? root._frozenParameterRows : root.parameterRows
+                            statisticsRows: root.uiBlocked && root._frozenStatisticsRows
+                                ? root._frozenStatisticsRows : root.statisticsRows
+                            settingsRows: root.uiBlocked && root._frozenSettingsRows
+                                ? root._frozenSettingsRows : root.settingsRows
                             hasFitResult: root.hasFitResult
                             onApplyFittedAsInitialRequested: root.applyFitSettingsRequested(root.fitSettings)
                             onApplySettingsRequested: {
@@ -532,89 +832,178 @@ Item {
                                 root.applyFitSettingsRequested(root.fitSettings)
                             }
                         }
-                    }
-                }
-            }
-
-            // --- Right: circuit + plots (DearEIS create_plots) ---
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 10
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.circuitPreviewHeight
-                    Layout.minimumHeight: 160
-                    radius: Theme.radiusMedium
-                    color: "#FFFFFF"
-                    border.color: "#DCE3EB"
-                    border.width: 1
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 6
 
                         Label {
-                            text: qsTr("已拟合电路")
-                            color: Theme.textPrimary
+                            anchors.centerIn: parent
+                            width: parent.width - 16
+                            visible: root.uiBlocked
+                            z: 1
+                            text: qsTr("正在拟合…")
+                            color: Theme.textSecondary
                             font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            Loader {
-                                anchors.fill: parent
-                                active: root.circuitPanelReady
-                                sourceComponent: circuitPreviewComponent
-                            }
-
-                            Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 16
-                                visible: !root.circuitPanelReady
-                                text: qsTr("执行拟合后显示电路图")
-                                color: Theme.textDisabled
-                                font.pixelSize: 12
-                                wrapMode: Text.WordWrap
-                                horizontalAlignment: Text.AlignHCenter
-                            }
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
                         }
                     }
                 }
+            }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: Theme.radiusMedium
-                    color: "#FFFFFF"
-                    border.color: "#DCE3EB"
-                    border.width: 1
+            // --- Right: staged Loaders (plot only when enableCircuitPreview=false) ---
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
 
-                    EisComp.EisPlotPanel {
-                        id: fitPlotPanel
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        rows: root.dataRows
-                        overlayRows: root.fitRows
-                        overlayLegend: qsTr("拟合")
-                        includeResidualsTab: true
-                        showFrequency: false
-                        plotDataReady: root.plotDataReady
+                // DISABLED: EisCircuitPreview + Canvas — debug stack overflow (re-enable enableCircuitPreview)
+                /*
+                Loader {
+                    id: heavyCircuitLoader
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: root.heavyResultsEnabled ? root.circuitPreviewHeight + 20 : 0
+                    active: root.enableCircuitPreview && root.heavyResultsEnabled
+                    sourceComponent: fitCircuitOnlyComponent
+                    onStatusChanged: {
+                        if (status === Loader.Null)
+                            root.heavyLog("circuitLoader status=Null")
+                        else if (status === Loader.Ready)
+                            root.heavyLog("circuitLoader status=Ready")
+                        else if (status === Loader.Loading)
+                            root.heavyLog("circuitLoader status=Loading")
+                        else if (status === Loader.Error)
+                            root.heavyLog("circuitLoader status=Error")
+                    }
+                    onLoaded: root.heavyLog("circuitLoader onLoaded")
+                }
+                */
+
+                Loader {
+                    id: heavyPlotLoader
+                    anchors.top: parent.top
+                    anchors.topMargin: 0
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    active: root.heavyPlotLoaderActive
+                    sourceComponent: fitPlotOnlyComponent
+                    onStatusChanged: {
+                        if (status === Loader.Ready)
+                            root.heavyLog("plotLoader status=Ready")
+                        else if (status === Loader.Loading)
+                            root.heavyLog("plotLoader status=Loading")
+                        else if (status === Loader.Error)
+                            root.heavyLog("plotLoader status=Error")
+                    }
+                    onLoaded: {
+                        root.heavyLog("plotLoader onLoaded — schedule overlay/residual timers")
+                        heavyOverlayTimer.restart()
+                        heavyResidualsTimer.restart()
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 32, 360)
+                    spacing: 12
+                    visible: !root.heavyResultsEnabled
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.uiBlocked ? qsTr("正在拟合…")
+                            : (root.hasFitResult
+                                ? (root.enableCircuitPreview
+                                    ? qsTr("拟合完成。点击下方分步加载电路图与 Nyquist/Bode。")
+                                    : qsTr("拟合完成。点击下方加载 Nyquist/Bode 图。"))
+                                : (root.enableCircuitPreview
+                                    ? qsTr("执行拟合后显示电路图与 Nyquist/Bode 图")
+                                    : qsTr("执行拟合后显示 Nyquist/Bode 图")))
+                        color: root.uiBlocked ? Theme.textSecondary : Theme.textDisabled
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: root.hasFitResult && !root.uiBlocked
+                        text: root.enableCircuitPreview ? qsTr("显示图表与电路") : qsTr("显示图表")
+                        onClicked: {
+                            root.heavyLog("0 button clicked — defer beginShowHeavyPlots")
+                            Qt.callLater(root.beginShowHeavyPlots)
+                        }
                     }
                 }
             }
         }
     }
 
+    /*
+    // DISABLED: circuit preview (EisCircuitPreview / C++ fromCdc / Canvas paint)
     Component {
-        id: circuitPreviewComponent
-        EisComp.EisCircuitPreview {
-            cdc: root.circuitPreviewCdcText
+        id: fitCircuitOnlyComponent
+        Rectangle {
+            radius: Theme.radiusMedium
+            color: "#FFFFFF"
+            border.color: "#DCE3EB"
+            border.width: 1
+            implicitHeight: root.circuitPreviewHeight
+            implicitWidth: parent ? parent.width : 320
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 6
+
+                Label {
+                    text: qsTr("已拟合电路")
+                    color: Theme.textPrimary
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                }
+
+                EisComp.EisCircuitPreview {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    cdc: root.circuitPreviewCdcText
+                    Component.onCompleted: root.heavyLog("circuitPreview Component.onCompleted cdc=" + cdc)
+                }
+            }
         }
     }
+    */
+
+    Component {
+        id: fitPlotOnlyComponent
+        Rectangle {
+            radius: Theme.radiusMedium
+            color: "#FFFFFF"
+            border.color: "#DCE3EB"
+            border.width: 1
+            implicitWidth: parent ? parent.width : 320
+            implicitHeight: parent ? parent.height : 240
+
+            EisComp.EisPlotPanel {
+                id: heavyPlotPanel
+                anchors.fill: parent
+                anchors.margins: 8
+                rows: root.plotDataRowsCached
+                overlayRows: root.plotOverlayRows
+                overlayLegend: qsTr("拟合")
+                includeResidualsTab: root.showResidualsTab
+                showFrequency: false
+                plotDataReady: root.plotDataReady
+                suspendPaint: root.uiBlocked
+                maxPlotPoints: root.maxPlotPoints
+                Component.onCompleted: {
+                    root.heavyLog("plotPanel Component.onCompleted rows=" + rows.length
+                                 + " overlay=" + overlayRows.length + " ready=" + plotDataReady)
+                }
+                onPlotDataReadyChanged: {
+                    if (plotDataReady)
+                        root.heavyLog("plotPanel plotDataReady=true")
+                }
+            }
+        }
+    }
+
 }

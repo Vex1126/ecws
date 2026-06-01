@@ -23,10 +23,36 @@ Item {
             previewCanvas.requestPaint()
             return
         }
-        var layout = EisService.circuitPreviewFromCdc(cdc)
-        graph = layout && typeof layout === "object" ? layout : {}
-        _lastCdc = cdc
-        previewCanvas.requestPaint()
+        if (EisService.circuitPreviewCdc === cdc) {
+            var cached = EisService.circuitPreviewLayout
+            if (cached && cached.nodes && cached.nodes.length > 0) {
+                console.warn("[EIS heavy] circuitPreview use cached layout nodes=", cached.nodes.length)
+                graph = cached
+                _lastCdc = cdc
+                previewCanvas.requestPaint()
+                return
+            }
+        }
+        circuitCppDefer.cdc = cdc
+        circuitCppDefer.restart()
+    }
+
+    Timer {
+        id: circuitCppDefer
+        interval: 50
+        repeat: false
+        property string cdc: ""
+        onTriggered: {
+            if (!cdc || cdc.length === 0)
+                return
+            console.warn("[EIS heavy] circuitPreview fallback C++ begin cdc=", cdc)
+            var layout = EisService.circuitPreviewFromCdc(cdc)
+            console.warn("[EIS heavy] circuitPreview fallback C++ done nodes=",
+                         (layout && layout.nodes) ? layout.nodes.length : 0)
+            root.graph = layout && typeof layout === "object" ? layout : {}
+            root._lastCdc = cdc
+            previewCanvas.requestPaint()
+        }
     }
 
     function scheduleRebuildGraph() {

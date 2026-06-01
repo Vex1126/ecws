@@ -4,7 +4,7 @@ project(eis LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick QuickDialogs2)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick QuickDialogs2 Concurrent)
 
 add_library(eis SHARED
     cpp/EisTypes.cpp
@@ -28,15 +28,19 @@ target_link_libraries(eis PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickDialogs2
+    Qt6::Concurrent
 )
 
 target_include_directories(eis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
-set_target_properties(eis PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
+set_target_properties(eis PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+    WINDOWS_EXPORT_ALL_SYMBOLS ON
+)
 set_property(TARGET eis PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 
-if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(eis PRIVATE -Wa,-mbig-obj)
-endif()
+# -Wa,-mbig-obj is only needed for generated QML cache objects (eisplugin), not libeis cpp sources.
 
 qt_add_qml_module(eis
     URI Ms.EIS
@@ -87,4 +91,61 @@ if(TARGET eisplugin)
             endif()
         endforeach()
     endif()
+endif()
+
+# --- Automated perform-fit regression (no primary-host) ---
+set(_EIS_TEST_CORE_SOURCES
+    cpp/EisTypes.cpp
+    cpp/EisDataSet.cpp
+    cpp/EisEngine.cpp
+    cpp/EisProject.cpp
+    cpp/EisService.cpp
+    cpp/EisCircuitLayout.cpp
+    cpp/EisCsvParser.cpp
+)
+add_executable(eis_perform_fit_selftest
+    tests/eis_perform_fit_selftest.cpp
+    ${_EIS_TEST_CORE_SOURCES}
+)
+set_target_properties(eis_perform_fit_selftest PROPERTIES
+    AUTOMOC ON
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+set_property(TARGET eis_perform_fit_selftest PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+target_link_libraries(eis_perform_fit_selftest PRIVATE Qt6::Core Qt6::Qml Qt6::Concurrent)
+target_include_directories(eis_perform_fit_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
+add_test(NAME eis_perform_fit_selftest COMMAND eis_perform_fit_selftest)
+
+if(TARGET eisplugin)
+    add_executable(eis_fitting_ui_selftest
+        tests/eis_fitting_ui_selftest.cpp
+    )
+    set_target_properties(eis_fitting_ui_selftest PROPERTIES
+        AUTOMOC OFF
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    target_link_libraries(eis_fitting_ui_selftest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+    )
+    target_include_directories(eis_fitting_ui_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
+    add_dependencies(eis_fitting_ui_selftest eisplugin)
+
+    set(_EIS_STUB_QTBASE "${CMAKE_CURRENT_SOURCE_DIR}/tests/stubs")
+    add_custom_command(TARGET eis_fitting_ui_selftest POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${_EIS_STUB_QTBASE}"
+            "${CMAKE_BINARY_DIR}/bin/stubs"
+        COMMENT "Deploy qtbase stub for eis_fitting_ui_selftest"
+    )
+    add_test(NAME eis_fitting_ui_selftest
+        COMMAND eis_fitting_ui_selftest
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    set_tests_properties(eis_fitting_ui_selftest PROPERTIES
+        ENVIRONMENT "EC_EIS_AUTOTEST=1"
+    )
 endif()

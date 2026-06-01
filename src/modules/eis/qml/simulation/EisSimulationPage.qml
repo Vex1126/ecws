@@ -55,8 +55,9 @@ Item {
 
     function dataSetComboLabels() {
         var out = []
-        for (var i = 0; i < dataSetSummaries.length; ++i) {
-            var d = dataSetSummaries[i]
+        var summaries = dataSetSummaries || []
+        for (var i = 0; i < summaries.length; ++i) {
+            var d = summaries[i]
             out.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
         }
         return out
@@ -64,8 +65,9 @@ Item {
 
     function simulationComboLabels() {
         var out = []
-        for (var i = 0; i < simulationSummaries.length; ++i) {
-            var s = simulationSummaries[i]
+        var sims = simulationSummaries || []
+        for (var i = 0; i < sims.length; ++i) {
+            var s = sims[i]
             var cdc = s && s.cdc ? s.cdc : ""
             var ts = s && s.timestamp ? String(s.timestamp) : ""
             out.push(cdc.length > 0 ? cdc + " (" + ts + ")" : qsTr("仿真结果"))
@@ -74,11 +76,12 @@ Item {
     }
 
     function activeDatasetIndex() {
-        for (var i = 0; i < dataSetSummaries.length; ++i) {
-            if (dataSetSummaries[i].uuid === activeDataSetUuid)
+        var summaries = dataSetSummaries || []
+        for (var i = 0; i < summaries.length; ++i) {
+            if (summaries[i].uuid === activeDataSetUuid)
                 return i
         }
-        return dataSetSummaries.length > 0 ? 0 : -1
+        return summaries.length > 0 ? 0 : -1
     }
 
     function formatNum(n, digits) {
@@ -278,7 +281,17 @@ Item {
                                     text: qsTr("执行")
                                     implicitHeight: 32
                                     enabled: !root.busy
-                                    onClicked: root.performSimulationRequested(root.simulationSettings)
+                                    onClicked: {
+                                        var settings = {
+                                            cdc: root.simulationSettings.cdc,
+                                            min_frequency: root.simulationSettings.min_frequency,
+                                            max_frequency: root.simulationSettings.max_frequency,
+                                            num_per_decade: root.simulationSettings.num_per_decade
+                                        }
+                                        Qt.callLater(function() {
+                                            root.performSimulationRequested(settings)
+                                        })
+                                    }
                                 }
                                 Button {
                                     Layout.fillWidth: true
@@ -307,8 +320,9 @@ Item {
                                     model: root.dataSetComboLabels()
                                     currentIndex: Math.max(0, root.activeDatasetIndex())
                                     onActivated: {
-                                        if (currentIndex >= 0 && currentIndex < root.dataSetSummaries.length)
-                                            root.dataSetSelected(root.dataSetSummaries[currentIndex].uuid)
+                                        var summaries = root.dataSetSummaries || []
+                                        if (currentIndex >= 0 && currentIndex < summaries.length)
+                                            root.dataSetSelected(summaries[currentIndex].uuid)
                                     }
                                 }
 
@@ -316,7 +330,7 @@ Item {
                                 ComboBox {
                                     Layout.fillWidth: true
                                     model: root.simulationComboLabels()
-                                    enabled: root.simulationSummaries.length > 0
+                                    enabled: (root.simulationSummaries || []).length > 0
                                 }
                             }
                         }

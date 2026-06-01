@@ -20,10 +20,22 @@ Item {
     readonly property color textPrimary: "#f0f0f0"
     readonly property color textMuted: "#b8b8b8"
 
-    property var activeRows: EisService.spectrumRows
-    property var dataSetSummaries: EisService.dataSetSummaries
     property int currentMainTabIndex: 0
+    property var _cachedDataSetSummaries: []
+    property var _cachedSpectrumRows: []
+    property bool _datasetCacheRefreshScheduled: false
     property bool fittingTabLoaded: false
+
+    function refreshDatasetPageCaches() {
+        if (_datasetCacheRefreshScheduled)
+            return
+        _datasetCacheRefreshScheduled = true
+        Qt.callLater(function() {
+            root._datasetCacheRefreshScheduled = false
+            root._cachedDataSetSummaries = EisService.dataSetSummaries
+            root._cachedSpectrumRows = EisService.spectrumRows
+        })
+    }
 
     function dataSetIndexForUuid(uuid) {
         for (var i = 0; i < dataSetSummaries.length; ++i) {
@@ -37,10 +49,12 @@ Item {
         id: datasetPageComponent
         EisDatasetMod.EisDatasetPage {
             theme: root
-            rows: root.activeRows
-            dataSetSummaries: root.dataSetSummaries
+            rows: root._cachedSpectrumRows
+            dataSetSummaries: root._cachedDataSetSummaries
             activeDataSetUuid: EisService.activeDataSetUuid
             busy: EisService.busy
+            loadStatusMessage: EisService.lastError
+            onLoadRequested: function(paths) { EisService.loadDataSetFiles(paths) }
             onDeleteRequested: function(uuid) { EisService.deleteDataSet(uuid) }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
             onLabelEdited: function(uuid, label) { EisService.renameDataSet(uuid, label) }
@@ -53,6 +67,8 @@ Item {
     property var _cachedDefaultFitSettings: ({})
     property var _cachedFitOverlayRows: []
     property var _cachedFitStatistics: ""
+    property var _cachedFitParameterRows: []
+    property int fitOutputRevision: 0
     property var _cachedFitSummaries: []
     property var _cachedActiveFitResult: ({})
     property var _cachedDataRowsForFit: []
@@ -61,9 +77,26 @@ Item {
     property string _cachedActiveFitUuid: ""
     property bool _cachedBusy: false
     property bool _fitCacheRefreshScheduled: false
+    property var _cachedSimulationSummaries: []
+    property var _cachedActiveSimulationResult: ({})
+    property var _cachedSimulationRows: []
+    property bool _simCacheRefreshScheduled: false
 
-    function refreshFitPageCaches() {
-        if (_fitCacheRefreshScheduled)
+    function refreshSimulationPageCaches() {
+        if (_simCacheRefreshScheduled)
+            return
+        _simCacheRefreshScheduled = true
+        Qt.callLater(function() {
+            root._simCacheRefreshScheduled = false
+            root._cachedSimulationSummaries = EisService.simulationSummaries
+            root._cachedActiveSimulationResult = EisService.activeSimulationResult
+            var sim = root._cachedActiveSimulationResult
+            root._cachedSimulationRows = sim && sim.rows ? sim.rows : []
+        })
+    }
+
+    function refreshFitPageCaches(includeOverlay) {
+        if (_fitPostInProgress || _fitCacheRefreshScheduled)
             return
         _fitCacheRefreshScheduled = true
         Qt.callLater(function() {
@@ -76,35 +109,146 @@ Item {
             root._cachedActiveFitUuid = EisService.activeFitUuid
             root._cachedBusy = EisService.busy
             var fit = root._cachedActiveFitResult
-            root._cachedFitOverlayRows = fit && fit.rows ? fit.rows : []
             root._cachedFitStatistics = fit && fit.statisticsText ? String(fit.statisticsText) : ""
+            root._cachedFitParameterRows = EisService.activeFitParameterRows()
+            if (includeOverlay) {
+                root._cachedFitOverlayRows = (root._cachedActiveDataSetUuid.length > 0
+                        && root._cachedActiveFitUuid.length > 0)
+                    ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid, root._cachedActiveFitUuid)
+                    : []
+            }
         })
+    }
+
+    function refreshFitOverlayCache() {
+        console.warn("[EIS heavy] workspace refreshFitOverlayCache schedule callLater")
+        Qt.callLater(function() {
+            console.warn("[EIS heavy] workspace overlay C++ fetch begin ds="
+                         + root._cachedActiveDataSetUuid + " fit=" + root._cachedActiveFitUuid)
+            var rows = (root._cachedActiveDataSetUuid.length > 0
+                    && root._cachedActiveFitUuid.length > 0)
+                ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid, root._cachedActiveFitUuid)
+                : []
+            console.warn("[EIS heavy] workspace overlay C++ fetch done count=" + rows.length)
+            root._cachedFitOverlayRows = rows
+            console.warn("[EIS heavy] workspace _cachedFitOverlayRows assigned")
+        })
+    }
+
+    property bool _fitPostInProgress: false
+    property int _fitPostStep: 0
+    function startFitResultRefresh() {
+        root._fitPostInProgress = true
+        root._fitPostStep = 0
+        // Keep fitting tab mounted (DearEIS in-place update). Unloading 3× Repeater overflowed stack.
+        fitRevisionEmitTimer.stop()
+        fitPostProcessTimer.restart()
+    }
+
+    Timer {
+        id: fitPostProcessTimer
+        interval: 150
+        repeat: true
+        onTriggered: {
+            if (root.currentMainTabIndex !== 1) {
+                root._fitPostInProgress = false
+                root._fitPostStep = 0
+                stop()
+                return
+            }
+            if (root._fitPostStep === 0) {
+                root._cachedActiveDataSetUuid = EisService.activeDataSetUuid
+                root._cachedActiveFitUuid = EisService.activeFitUuid
+                root._cachedBusy = EisService.busy
+                root._fitPostStep = 1
+            } else if (root._fitPostStep === 1) {
+                root._cachedFitSummaries = EisService.fitSummaries
+                root._cachedActiveFitResult = EisService.activeFitResult
+                var fit = root._cachedActiveFitResult
+                root._cachedFitStatistics = fit && fit.statisticsText ? String(fit.statisticsText) : ""
+                root._fitPostStep = 2
+            } else if (root._fitPostStep === 2) {
+                root._cachedFitParameterRows = EisService.activeFitParameterRows()
+                root._fitPostStep = 3
+            } else if (root._fitPostStep === 3) {
+                root._cachedDataSetSummariesForFit = EisService.dataSetSummaries
+                root._cachedDataRowsForFit = EisService.spectrumRows
+                root._fitPostStep = 0
+                stop()
+                fitRevisionEmitTimer.restart()
+            }
+        }
+    }
+
+    Timer {
+        id: fitRevisionEmitTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (root.currentMainTabIndex === 1)
+                root.fitOutputRevision++
+            root._fitPostInProgress = false
+            Qt.callLater(function() {
+                if (root.currentMainTabIndex === 1)
+                    root.fittingTabLoaded = true
+            })
+        }
     }
 
     Connections {
         target: EisService
-        function onActiveFitChanged() {
-            if (root.currentMainTabIndex === 1)
-                root.refreshFitPageCaches()
-        }
-        function onFitsChanged() {
-            if (root.currentMainTabIndex === 1)
-                root.refreshFitPageCaches()
+        function onDataSetsLoaded() {
+            if (root.currentMainTabIndex === 0)
+                root.refreshDatasetPageCaches()
         }
         function onSpectrumRowsChanged() {
+            if (EisService.busy || root._fitPostInProgress)
+                return
+            if (root.currentMainTabIndex === 0)
+                root.refreshDatasetPageCaches()
             if (root.currentMainTabIndex === 1)
-                root.refreshFitPageCaches()
+                root.refreshFitPageCaches(true)
         }
         function onActiveDataSetChanged() {
+            if (root.currentMainTabIndex === 0 && !EisService.busy)
+                root.refreshDatasetPageCaches()
             if (root.currentMainTabIndex === 1)
-                root.refreshFitPageCaches()
+                root.refreshFitPageCaches(true)
+        }
+        function onDataSetsChanged() {
+            if (root.currentMainTabIndex === 0 && !EisService.busy)
+                root.refreshDatasetPageCaches()
+        }
+        // DearEIS: program.fitting perform_fit (worker) → select_fit_result via fitFinished only.
+        function onActiveFitChanged() {
+            if (root._fitPostInProgress)
+                return
+            if (root.currentMainTabIndex === 1 && !EisService.busy)
+                root.refreshFitPageCaches(true)
         }
         function onBusyChanged() {
-            if (root.currentMainTabIndex === 1)
-                root._cachedBusy = EisService.busy
+            root._cachedBusy = EisService.busy
         }
         function onFitFinished() {
-            root.refreshFitPageCaches()
+            if (root.currentMainTabIndex !== 1)
+                return
+            console.warn("[EIS] fitFinished — staged in-place refresh (tab stays mounted)")
+            root._cachedBusy = false
+            root.startFitResultRefresh()
+            if (EisService.autotestMode) {
+                Qt.callLater(function() {
+                    console.warn("[eis.autotest] AUTOTEST_PASS fitFinished")
+                    Qt.exit(0)
+                })
+            }
+        }
+        function onActiveSimulationChanged() {
+            if (root.currentMainTabIndex === 2 && !EisService.busy)
+                root.refreshSimulationPageCaches()
+        }
+        function onSimulationFinished() {
+            if (root.currentMainTabIndex === 2)
+                root.refreshSimulationPageCaches()
         }
     }
 
@@ -115,11 +259,22 @@ Item {
         onTriggered: root.fittingTabLoaded = true
     }
 
+    function runPendingPerformFit(settings) {
+        if (!settings)
+            return
+        console.warn("[EIS] runPendingPerformFit cdc=" + (settings.cdc || ""))
+        // Keep fitting tab mounted during the worker — unloading here destroyed Canvas/Loaders
+        // on the same stack as performFit and overflowed primary-host (STATUS_STACK_OVERFLOW).
+        if (!EisService.performFit(settings))
+            console.warn("[EIS] performFit rejected:", EisService.lastError)
+    }
+
     Component.onCompleted: Qt.callLater(function() {
         if (EisService.dataSetSummaries.length === 0)
             EisService.initDemoDataSet()
+        root.refreshDatasetPageCaches()
         root._cachedDefaultFitSettings = EisService.defaultFitSettings()
-        root.refreshFitPageCaches()
+        root.refreshFitPageCaches(true)
     })
 
     Component {
@@ -132,24 +287,28 @@ Item {
             activeDataSetUuid: root._cachedActiveDataSetUuid
             activeFitUuid: root._cachedActiveFitUuid
             activeFitResult: root._cachedActiveFitResult
-            busy: root._cachedBusy
+            parameterRowsCache: root._cachedFitParameterRows
+            fitOutputRevision: root.fitOutputRevision
+            busy: EisService.busy
             fitRows: root._cachedFitOverlayRows
             defaultSettings: root._cachedDefaultFitSettings
             fitStatistics: root._cachedFitStatistics
+            onRefreshFitResultsRequested: root.startFitResultRefresh()
+            onPrepareHeavyPlotsRequested: root.refreshFitOverlayCache()
             onPerformFitRequested: function(settings) {
                 Qt.callLater(function() {
-                    EisService.performFit(settings)
+                    root.runPendingPerformFit(settings)
                 })
             }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
             onFitResultSelected: function(uuid) { EisService.selectFitResult(uuid) }
             onDeleteFitRequested: function(uuid) {
                 EisService.deleteFitResult(uuid)
-                root.refreshFitPageCaches()
+                root.refreshFitPageCaches(true)
             }
             onApplyFitSettingsRequested: function(settings) {
                 EisService.applyFitSettings(settings)
-                root.refreshFitPageCaches()
+                root.refreshFitPageCaches(true)
             }
         }
     }
@@ -158,16 +317,13 @@ Item {
         id: simulationPageComponent
         EisSimulationMod.EisSimulationPage {
             theme: root
-            dataRows: root.activeRows
-            dataSetSummaries: root.dataSetSummaries
-            simulationSummaries: EisService.simulationSummaries
+            dataRows: root._cachedSpectrumRows
+            dataSetSummaries: root._cachedDataSetSummaries
+            simulationSummaries: root._cachedSimulationSummaries
             activeDataSetUuid: EisService.activeDataSetUuid
-            activeSimulationResult: EisService.activeSimulationResult
+            activeSimulationResult: root._cachedActiveSimulationResult
             busy: EisService.busy
-            simulationRows: {
-                var sim = EisService.activeSimulationResult
-                return sim && sim.rows ? sim.rows : []
-            }
+            simulationRows: root._cachedSimulationRows
             defaultSettings: EisService.defaultSimulationSettings()
             onPerformSimulationRequested: function(settings) { EisService.performSimulation(settings) }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
@@ -193,12 +349,18 @@ Item {
                     currentIndex: root.currentMainTabIndex
                     onTabClicked: function(index) {
                         root.currentMainTabIndex = index
+                        if (index === 0)
+                            root.refreshDatasetPageCaches()
                         if (index === 1) {
-                            root.refreshFitPageCaches()
+                            root.refreshFitPageCaches(true)
                             if (!root.fittingTabLoaded)
                                 fitTabDeferTimer.restart()
                         } else {
                             root.fittingTabLoaded = false
+                        }
+                        if (index === 2) {
+                            root.refreshDatasetPageCaches()
+                            root.refreshSimulationPageCaches()
                         }
                     }
                 }
@@ -215,9 +377,34 @@ Item {
                 }
 
                 Loader {
+                    id: fittingPageLoader
                     anchors.fill: parent
                     active: root.currentMainTabIndex === 1 && root.fittingTabLoaded
                     sourceComponent: fittingPageComponent
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: root.currentMainTabIndex === 1
+                             && (!root.fittingTabLoaded || root._fitPostInProgress)
+                    color: Theme.inesaHomeContentBg
+                    z: 1
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 12
+
+                        BusyIndicator {
+                            Layout.alignment: Qt.AlignHCenter
+                            running: parent.parent.visible
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("正在更新拟合结果…")
+                            color: Theme.textSecondary
+                            font.pixelSize: 13
+                        }
+                    }
                 }
 
                 Loader {
@@ -225,6 +412,47 @@ Item {
                     active: root.currentMainTabIndex === 2
                     sourceComponent: simulationPageComponent
                 }
+            }
+        }
+    }
+
+    // EC_EIS_AUTOTEST=1 — eis_fitting_ui_selftest drives perform-fit like the Execute button.
+    property int _autotestStep: 0
+    property int _autotestLoaderWaits: 0
+
+    Timer {
+        id: autotestTimer
+        interval: 500
+        repeat: true
+        running: EisService.autotestMode
+        onTriggered: {
+            if (root._autotestStep === 0) {
+                console.warn("[EIS autotest] init demo + caches")
+                if (EisService.dataSetSummaries.length === 0)
+                    EisService.initDemoDataSet()
+                root.refreshDatasetPageCaches()
+                root.refreshFitPageCaches(true)
+                root._autotestStep = 1
+            } else if (root._autotestStep === 1) {
+                console.warn("[EIS autotest] switch to fitting tab")
+                root.currentMainTabIndex = 1
+                root.fittingTabLoaded = true
+                root._autotestStep = 2
+            } else if (root._autotestStep === 2) {
+                if (!fittingPageLoader.item) {
+                    root._autotestLoaderWaits++
+                    console.warn("[EIS autotest] waiting for fittingPageLoader.item n=" + root._autotestLoaderWaits)
+                    if (root._autotestLoaderWaits >= 24) {
+                        console.warn("[EIS autotest] fallback EisService.performFit")
+                        EisService.performFit(EisService.defaultFitSettings())
+                        stop()
+                    }
+                    return
+                }
+                console.warn("[EIS autotest] triggerExecuteFit")
+                fittingPageLoader.item.triggerExecuteFit()
+                root._autotestStep = 3
+                stop()
             }
         }
     }

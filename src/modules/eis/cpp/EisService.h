@@ -3,7 +3,10 @@
 #include "EisEngine.h"
 #include "EisProject.h"
 
+#include <QtCore/QFuture>
+#include <QtCore/QFutureWatcher>
 #include <QtCore/QObject>
+#include <memory>
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -11,6 +14,32 @@
 #include <QJSEngine>
 
 namespace Ms {
+
+/** Result of deareis.api.fit_circuit run off the GUI thread (deareis.program.fitting). */
+struct EisFitJobResult {
+    /** Scalar/metadata only — spectrum rows kept in fitRows to shrink cross-thread copies. */
+    QVariantMap fit;
+    QVariantList fitRows;
+    QString error;
+    /** Precomputed off GUI thread — circuitPreviewFromCdc from QML overflows primary-host stack. */
+    QVariantMap circuitPreviewLayout;
+    QString previewCdc;
+    bool success() const { return !fit.isEmpty(); }
+};
+
+/** Result of deareis.api.simulate_spectrum run off the GUI thread (deareis.program.simulation). */
+struct EisSimulationJobResult {
+    QVariantMap simulation;
+    QString error;
+    bool success() const { return !simulation.isEmpty(); }
+};
+
+/** Result of deareis.api.parse_data run off the GUI thread (deareis.program.data_sets). */
+struct EisLoadDataJobResult {
+    QVector<EisDataSet> parsed;
+    QString error;
+    bool success() const { return !parsed.isEmpty(); }
+};
 
 /**
  * QML facade aligned with DearEIS:
@@ -39,6 +68,10 @@ class EisService : public QObject
     Q_PROPERTY(QVariantMap activeSimulationResult READ activeSimulationResult NOTIFY activeSimulationChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QVariantMap circuitPreviewLayout READ circuitPreviewLayout NOTIFY circuitPreviewLayoutChanged)
+    Q_PROPERTY(QString circuitPreviewCdc READ circuitPreviewCdc NOTIFY circuitPreviewLayoutChanged)
+    /** Set EC_EIS_AUTOTEST=1 for eis_fitting_ui_selftest (automated perform-fit). */
+    Q_PROPERTY(bool autotestMode READ autotestMode CONSTANT)
 
 public:
     explicit EisService(QObject *parent = nullptr);
@@ -58,6 +91,9 @@ public:
     QVariantMap activeSimulationResult() const;
     bool busy() const { return m_busy; }
     QString lastError() const { return m_lastError; }
+    QVariantMap circuitPreviewLayout() const { return m_circuitPreviewLayout; }
+    QString circuitPreviewCdc() const { return m_circuitPreviewCdc; }
+    bool autotestMode() const;
 
     Q_INVOKABLE QStringList cnlsMethodLabels() const;
     Q_INVOKABLE QStringList fitWeightLabels() const;
@@ -84,6 +120,8 @@ public:
     Q_INVOKABLE QVariantList spectrumRowsForDataSet(const QString &uuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForSimulation(const QString &simulationUuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForFit(const QString &dataUuid, const QString &fitUuid) const;
+    /** Precomputed table rows for QML (avoids deep JS walks on fit complete). */
+    Q_INVOKABLE QVariantList activeFitParameterRows() const;
 
     // --- Fitting tab (deareis.program.fitting) ---
     Q_INVOKABLE bool performFit(const QVariantMap &settings, int numProcs = -1);
@@ -98,6 +136,13 @@ public:
     Q_INVOKABLE void applySimulationSettings(const QVariantMap &settings);
     Q_INVOKABLE bool loadSimulationAsDataSet(const QString &simulationUuid, double noisePct = 0);
 
+private slots:
+    void startPerformFitJob();
+    void runPerformFitCompute();
+    void applyPendingPerformFitResult();
+    void onPerformSimulationFinished();
+    void onLoadDataSetFilesFinished();
+
 signals:
     void projectChanged();
     void dataSetsChanged();
@@ -109,14 +154,27 @@ signals:
     void activeSimulationChanged();
     void busyChanged();
     void lastErrorChanged();
-    void fitFinished(const QVariantMap &result);
+    void fitFinished();
+    void circuitPreviewLayoutChanged();
     void simulationFinished(const QVariantMap &result);
+    /** DearEIS load_data_set_files → SELECT_DATA_SET — refresh data sets tab once. */
+    void dataSetsLoaded();
     void errorOccurred(const QString &message);
 
 private:
     void setBusy(bool busy);
     void setLastError(const QString &message);
     void refreshSpectrumRows();
+    /** DearEIS FittingTab.select_fit_result — apply fit to project and notify UI once. */
+    void applyPerformFitResult(const QString &dataSetUuid, const EisFitJobResult &result);
+    /** DearEIS SimulationTab.select_simulation_result — apply sim to project and notify UI once. */
+    void applyPerformSimulationResult(const EisSimulationJobResult &result);
+    void applyLoadDataSetFilesResult(const EisLoadDataJobResult &result);
+    bool isPerformFitRunning() const;
+    bool isPerformSimulationRunning() const;
+    bool isLoadDataSetFilesRunning() const;
+    bool isBackgroundTaskRunning() const;
+    static QVariantMap slimFitMapForQml(const QVariantMap &full);
     static QVariantList rowsFromDataSet(const EisDataSet &ds);
     static EisFitSettingsDto fitSettingsFromMap(const QVariantMap &map);
     static EisSimulationSettingsDto simulationSettingsFromMap(const QVariantMap &map);
@@ -129,7 +187,18 @@ private:
     QVariantMap m_pendingFitSettings;
     QVariantMap m_pendingSimulationSettings;
     bool m_busy = false;
+    QString m_performFitDataSetUuid;
+    QString m_pendingFitApplyDataSetUuid;
+    EisDataSet m_performFitDataCopy;
+    EisFitSettingsDto m_performFitDto;
+    int m_performFitNumProcs = -1;
+    bool m_performFitJobActive = false;
+    std::unique_ptr<EisFitJobResult> m_pendingFitResult;
+    QFutureWatcher<EisSimulationJobResult> m_performSimulationWatcher;
+    QFutureWatcher<EisLoadDataJobResult> m_loadDataWatcher;
     QString m_lastError;
+    QVariantMap m_circuitPreviewLayout;
+    QString m_circuitPreviewCdc;
 };
 
 } // namespace Ms

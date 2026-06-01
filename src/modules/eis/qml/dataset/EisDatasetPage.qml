@@ -3,9 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import qtbase
-import Ms.EIS 1.0
 import "../components" as EisComp
 
+/**
+ * DearEIS DataSetsTab (deareis.gui.data_sets):
+ * - Load → SELECT_DATA_SET_FILES → program load_data_set_files → SELECT_DATA_SET
+ * - Plots: Nyquist, Bode, Real & imag.
+ */
 Item {
     id: root
 
@@ -15,6 +19,7 @@ Item {
     property string activeDataSetUuid: ""
     property bool busy: false
     property string loadStatusMessage: ""
+
     readonly property var currentDataSet: {
         if (activeDatasetIndex < 0 || activeDatasetIndex >= dataSetSummaries.length)
             return null
@@ -48,13 +53,21 @@ Item {
         return String(currentDataSet.path || currentDataSet.filePath || "")
     }
 
-    function dataSetComboLabels() {
-        var out = []
+    property var dataSetComboModel: []
+    property int dataSetComboIndex: 0
+    property bool _refreshingCombos: false
+
+    function refreshComboModel() {
+        _refreshingCombos = true
+        var labels = []
         for (var i = 0; i < dataSetSummaries.length; ++i) {
             var d = dataSetSummaries[i]
-            out.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
+            labels.push((d && (d.label || d.name)) ? (d.label || d.name) : "")
         }
-        return out
+        dataSetComboModel = labels
+        var idx = root.activeDatasetIndex
+        dataSetComboIndex = idx >= 0 ? idx : 0
+        _refreshingCombos = false
     }
 
     /** Qt6 FileDialog.selectedFiles 可能是 url 对象或 file:/// 字符串 */
@@ -76,14 +89,13 @@ Item {
 
     FileDialog {
         id: loadDataDialog
-        title: qsTr("加载阻抗数据")
+        title: qsTr("选择数据文件")
         fileMode: FileDialog.OpenFiles
         nameFilters: [
-            qsTr("阻抗数据 (*.idf *.ids *.csv *.txt *.json)"),
+            qsTr("所有支持的格式 (*)"),
             qsTr("Ivium 数据 (*.idf *.ids)"),
             qsTr("CSV 文件 (*.csv *.txt)"),
-            qsTr("JSON 文件 (*.json)"),
-            qsTr("所有文件 (*)")
+            qsTr("JSON 文件 (*.json)")
         ]
         onAccepted: {
             var paths = []
@@ -95,28 +107,16 @@ Item {
             if (paths.length === 0)
                 return
             root.loadStatusMessage = ""
-            if (EisService.loadDataSetFiles(paths)) {
-                if (EisService.lastError.length > 0)
-                    root.loadStatusMessage = EisService.lastError
-            } else {
-                root.loadStatusMessage = EisService.lastError.length > 0
-                        ? EisService.lastError
-                        : qsTr("无法解析所选文件")
-            }
+            Qt.callLater(function() {
+                root.loadRequested(paths)
+            })
         }
     }
 
-    Connections {
-        target: EisService
-        function onDataSetsChanged() {
-            if (root.loadStatusMessage.length === 0 && root.dataSetSummaries.length > 0)
-                root.loadStatusMessage = ""
-        }
-        function onErrorOccurred(message) {
-            if (message && message.length > 0)
-                root.loadStatusMessage = message
-        }
-    }
+    onDataSetSummariesChanged: refreshComboModel()
+    onActiveDataSetUuidChanged: refreshComboModel()
+
+    Component.onCompleted: refreshComboModel()
 
     Rectangle {
         anchors.fill: parent
@@ -132,18 +132,22 @@ Item {
                 implicitWidth: 8
                 color: "transparent"
 
+                HoverHandler {
+                    id: splitHandleHover
+                }
+
                 Rectangle {
                     anchors.centerIn: parent
                     width: 1
                     height: Math.max(0, parent.height - 48)
-                    color: hovered ? Theme.inesaPrimaryBlue : "#DCE3EB"
+                    color: splitHandleHover.hovered ? Theme.inesaPrimaryBlue : "#DCE3EB"
                 }
             }
 
             Rectangle {
                 id: leftPanel
                 SplitView.minimumWidth: 400
-                SplitView.preferredWidth: 520
+                SplitView.preferredWidth: 600
                 SplitView.fillHeight: true
                 radius: Theme.radiusMedium
                 color: "#FFFFFF"
@@ -157,125 +161,130 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 144
+                        Layout.preferredHeight: root.loadStatusMessage.length > 0 ? 156 : 144
                         radius: Theme.radiusSmall
                         color: "#F8FAFD"
                         border.color: "#E2E8F0"
                         border.width: 1
 
-                        RowLayout {
+                        ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 12
-                            spacing: 12
+                            spacing: 6
 
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 10
+                                spacing: 12
 
-                                GridLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    columns: 2
-                                    columnSpacing: 10
-                                    rowSpacing: 10
+                                    spacing: 10
 
-                                    Label {
-                                        text: qsTr("数据集")
-                                        color: Theme.textSecondary
-                                        font.pixelSize: 12
-                                    }
-                                    ComboBox {
-                                        id: dataSetCombo
+                                    GridLayout {
                                         Layout.fillWidth: true
-                                        model: root.dataSetComboLabels()
-                                        currentIndex: {
-                                            var idx = root.activeDatasetIndex
-                                            return idx >= 0 ? idx : 0
-                                        }
-                                        onActivated: {
-                                            if (currentIndex >= 0 && currentIndex < root.dataSetSummaries.length)
-                                                root.dataSetSelected(root.dataSetSummaries[currentIndex].uuid)
-                                        }
-                                    }
+                                        columns: 2
+                                        columnSpacing: 10
+                                        rowSpacing: 10
 
-                                    Label {
-                                        text: qsTr("标签")
-                                        color: Theme.textSecondary
-                                        font.pixelSize: 12
-                                    }
-                                    TextField {
-                                        id: labelField
-                                        Layout.fillWidth: true
-                                        text: root.datasetLabel
-                                        color: Theme.textPrimary
-                                        placeholderTextColor: Theme.textDisabled
-                                        background: Rectangle {
-                                            radius: 4
-                                            color: "#FFFFFF"
-                                            border.color: "#D1D9E5"
+                                        Label {
+                                            text: qsTr("数据集")
+                                            color: Theme.textSecondary
+                                            font.pixelSize: 12
                                         }
-                                        onEditingFinished: {
-                                            if (root.activeDataSetUuid.length > 0)
-                                                root.labelEdited(root.activeDataSetUuid, text)
+                                        ComboBox {
+                                            Layout.fillWidth: true
+                                            model: root.dataSetComboModel
+                                            currentIndex: root.dataSetComboIndex
+                                            onActivated: {
+                                                if (root._refreshingCombos)
+                                                    return
+                                                root.dataSetComboIndex = currentIndex
+                                                if (currentIndex >= 0 && currentIndex < root.dataSetSummaries.length)
+                                                    root.dataSetSelected(root.dataSetSummaries[currentIndex].uuid)
+                                            }
                                         }
-                                    }
 
-                                    Label {
-                                        text: qsTr("路径")
-                                        color: Theme.textSecondary
-                                        font.pixelSize: 12
-                                    }
-                                    TextField {
-                                        Layout.fillWidth: true
-                                        readOnly: true
-                                        text: root.datasetPath
-                                        color: Theme.textPrimary
-                                        placeholderText: qsTr("未设置")
-                                        placeholderTextColor: Theme.textDisabled
-                                        background: Rectangle {
-                                            radius: 4
-                                            color: "#FFFFFF"
-                                            border.color: "#D1D9E5"
+                                        Label {
+                                            text: qsTr("标签")
+                                            color: Theme.textSecondary
+                                            font.pixelSize: 12
+                                        }
+                                        TextField {
+                                            id: labelField
+                                            Layout.fillWidth: true
+                                            text: root.datasetLabel
+                                            color: Theme.textPrimary
+                                            placeholderTextColor: Theme.textDisabled
+                                            background: Rectangle {
+                                                radius: 4
+                                                color: "#FFFFFF"
+                                                border.color: "#D1D9E5"
+                                            }
+                                            onEditingFinished: {
+                                                if (root.activeDataSetUuid.length > 0)
+                                                    root.labelEdited(root.activeDataSetUuid, text)
+                                            }
+                                        }
+
+                                        Label {
+                                            text: qsTr("路径")
+                                            color: Theme.textSecondary
+                                            font.pixelSize: 12
+                                        }
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            readOnly: true
+                                            text: root.datasetPath
+                                            color: Theme.textPrimary
+                                            placeholderText: qsTr("未设置")
+                                            placeholderTextColor: Theme.textDisabled
+                                            background: Rectangle {
+                                                radius: 4
+                                                color: "#FFFFFF"
+                                                border.color: "#D1D9E5"
+                                            }
                                         }
                                     }
+                                }
+
+                                ColumnLayout {
+                                    Layout.preferredWidth: 130
+                                    Layout.fillHeight: true
+                                    spacing: 8
+
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: qsTr("加载")
+                                        implicitHeight: 30
+                                        enabled: !root.busy
+                                        onClicked: loadDataDialog.open()
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: qsTr("删除")
+                                        implicitHeight: 30
+                                        enabled: root.activeDataSetUuid.length > 0 && !root.busy
+                                        onClicked: root.deleteRequested(root.activeDataSetUuid)
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: qsTr("处理")
+                                        implicitHeight: 30
+                                        enabled: root.activeDataSetUuid.length > 0 && !root.busy
+                                        onClicked: root.processRequested(root.activeDataSetUuid)
+                                    }
+                                    Item { Layout.fillHeight: true }
                                 }
                             }
-                            ColumnLayout {
-                                Layout.preferredWidth: 130
-                                Layout.fillHeight: true
-                                spacing: 8
 
-                                Button {
-                                    Layout.fillWidth: true
-                                    text: qsTr("加载")
-                                    implicitHeight: 30
-                                    enabled: !root.busy
-                                    onClicked: loadDataDialog.open()
-                                }
-                                Button {
-                                    Layout.fillWidth: true
-                                    text: qsTr("删除")
-                                    implicitHeight: 30
-                                    enabled: root.activeDataSetUuid.length > 0
-                                    onClicked: root.deleteRequested(root.activeDataSetUuid)
-                                }
-                                Button {
-                                    Layout.fillWidth: true
-                                    text: qsTr("处理")
-                                    implicitHeight: 30
-                                    enabled: root.activeDataSetUuid.length > 0
-                                    onClicked: root.processRequested(root.activeDataSetUuid)
-                                }
-                                Item { Layout.fillHeight: true }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: root.loadStatusMessage.length > 0
+                                text: root.loadStatusMessage
+                                wrapMode: Text.WordWrap
+                                color: "#B45309"
+                                font.pixelSize: 11
                             }
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            visible: root.loadStatusMessage.length > 0
-                            text: root.loadStatusMessage
-                            wrapMode: Text.WordWrap
-                            color: "#B45309"
-                            font.pixelSize: 11
                         }
                     }
 
@@ -309,10 +318,15 @@ Item {
                 border.width: 1
 
                 EisComp.EisPlotPanel {
+                    id: dataPlotPanel
                     anchors.fill: parent
                     anchors.margins: 12
                     theme: root.theme
                     rows: root.rows
+                    dataSetMode: true
+                    showFrequency: true
+                    includeResidualsTab: false
+                    emptyPlotMessage: qsTr("请加载或选择数据集以显示图表")
                 }
             }
         }

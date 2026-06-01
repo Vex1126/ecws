@@ -6,14 +6,52 @@
 
 #include <QQmlEngine>
 #include <QJSEngine>
+#include <QDebug>
+#include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
+#include <cmath>
 
 namespace Ms {
+
+namespace {
+
+EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &fitDto, int numProcs)
+{
+    QString err;
+    QVariantMap fit = EisEngine::fitCircuit(dataCopy, fitDto, numProcs, &err);
+    EisFitJobResult out;
+    out.error = err;
+    out.fitRows = fit.take(QStringLiteral("rows")).toList();
+    out.fit = fit;
+    if (!out.fit.isEmpty()) {
+        QString cdc = out.fit.value(QStringLiteral("cdc")).toString();
+        if (cdc.isEmpty())
+            cdc = fitDto.cdc;
+        out.previewCdc = cdc;
+        // Layout deferred until user opens circuit preview (fromCdc on performFit stack overflowed).
+    }
+    return out;
+}
+
+QVariantMap fitMapForProject(const EisFitJobResult &result)
+{
+    QVariantMap full = result.fit;
+    if (!result.fitRows.isEmpty())
+        full.insert(QStringLiteral("rows"), result.fitRows);
+    return full;
+}
+
+} // namespace
 
 EisService::EisService(QObject *parent)
     : QObject(parent)
 {
     m_pendingFitSettings = defaultFitSettings();
     m_pendingSimulationSettings = defaultSimulationSettings();
+    connect(&m_performSimulationWatcher, &QFutureWatcher<EisSimulationJobResult>::finished, this,
+            &EisService::onPerformSimulationFinished, Qt::QueuedConnection);
+    connect(&m_loadDataWatcher, &QFutureWatcher<EisLoadDataJobResult>::finished, this,
+            &EisService::onLoadDataSetFilesFinished);
 }
 
 EisService *EisService::create(QQmlEngine *qmlEngine, QJSEngine *jsEngine)
@@ -45,6 +83,11 @@ void EisService::setActiveDataSetUuid(const QString &uuid)
 
 QString EisService::activeFitUuid() const { return m_activeFitUuid; }
 QString EisService::activeSimulationUuid() const { return m_activeSimulationUuid; }
+
+bool EisService::autotestMode() const
+{
+    return qEnvironmentVariableIntValue("EC_EIS_AUTOTEST") != 0;
+}
 
 QVariantList EisService::dataSetSummaries() const
 {
@@ -94,6 +137,56 @@ QVariantList EisService::simulationSummaries() const
     return out;
 }
 
+QVariantMap EisService::slimFitMapForQml(const QVariantMap &full)
+{
+    if (full.isEmpty())
+        return {};
+    static const char *scalarKeys[] = {
+        "uuid",        "timestamp",   "cdc",           "parameters", "settings",
+        "statisticsText", "pseudo_chisqr", "chisqr",   "red_chisqr", "aic",
+        "bic",         "ndata",       "nfree",         "nfev",       "method",
+        "weight",
+    };
+    QVariantMap slim;
+    for (const char *key : scalarKeys) {
+        const QString qkey = QString::fromUtf8(key);
+        if (full.contains(qkey))
+            slim.insert(qkey, full.value(qkey));
+    }
+    return slim;
+}
+
+namespace {
+
+QVariantList parameterRowsFromFitMap(const QVariantMap &fit)
+{
+    QVariantList rows;
+    const QVariantMap params = fit.value(QStringLiteral("parameters")).toMap();
+    const auto elemKeys = params.keys();
+    for (const QString &elem : elemKeys) {
+        const QVariantMap elemMap = params.value(elem).toMap();
+        const auto symKeys = elemMap.keys();
+        for (const QString &sym : symKeys) {
+            const QVariantMap p = elemMap.value(sym).toMap();
+            const double val = p.value(QStringLiteral("value")).toDouble();
+            QString err = QStringLiteral("-");
+            const double stdErr = p.value(QStringLiteral("stderr")).toDouble();
+            if (stdErr != 0.0 && val != 0.0)
+                err = QString::number(std::abs(stdErr / val) * 100.0, 'f', 2);
+
+            QVariantMap row;
+            row.insert(QStringLiteral("element"), elem);
+            row.insert(QStringLiteral("parameter"), sym);
+            row.insert(QStringLiteral("value"), val);
+            row.insert(QStringLiteral("error"), err);
+            rows.append(row);
+        }
+    }
+    return rows;
+}
+
+} // namespace
+
 QVariantMap EisService::activeFitResult() const
 {
     if (m_activeDataSetUuid.isEmpty() || m_activeFitUuid.isEmpty())
@@ -101,9 +194,14 @@ QVariantMap EisService::activeFitResult() const
     for (const QVariant &v : m_project.fitResults(m_activeDataSetUuid)) {
         const QVariantMap fit = v.toMap();
         if (fit.value(QStringLiteral("uuid")).toString() == m_activeFitUuid)
-            return fit;
+            return slimFitMapForQml(fit);
     }
     return {};
+}
+
+QVariantList EisService::activeFitParameterRows() const
+{
+    return parameterRowsFromFitMap(activeFitResult());
 }
 
 QVariantMap EisService::activeSimulationResult() const
@@ -279,27 +377,29 @@ QString uniqueDataSetLabel(QString label, const QVector<EisDataSet> &existing)
 
 } // namespace
 
-bool EisService::loadDataSetFiles(const QStringList &paths)
+bool EisService::isLoadDataSetFilesRunning() const
 {
-    if (paths.isEmpty())
-        return false;
+    return m_loadDataWatcher.isRunning();
+}
 
-    setBusy(true);
-    QString err;
-    const QVector<EisDataSet> parsed = EisEngine::parseDataFiles(paths, &err);
-    setBusy(false);
+bool EisService::isBackgroundTaskRunning() const
+{
+    return isPerformFitRunning() || isPerformSimulationRunning() || isLoadDataSetFilesRunning();
+}
 
-    if (parsed.isEmpty()) {
-        const QString message = err.isEmpty()
+void EisService::applyLoadDataSetFilesResult(const EisLoadDataJobResult &result)
+{
+    if (!result.success()) {
+        const QString message = result.error.isEmpty()
                                     ? QStringLiteral("No data could be parsed from the selected file(s)")
-                                    : err;
+                                    : result.error;
         setLastError(message);
         emit errorOccurred(message);
-        return false;
+        return;
     }
 
     QString lastUuid;
-    for (const EisDataSet &parsedSet : parsed) {
+    for (const EisDataSet &parsedSet : result.parsed) {
         EisDataSet ds = parsedSet;
         ds.label = uniqueDataSetLabel(ds.label, m_project.dataSets());
         m_project.addDataSet(ds);
@@ -310,13 +410,45 @@ bool EisService::loadDataSetFiles(const QStringList &paths)
     if (!lastUuid.isEmpty())
         setActiveDataSetUuid(lastUuid);
 
-    if (!err.isEmpty()) {
-        setLastError(err);
-        emit errorOccurred(err);
+    if (!result.error.isEmpty()) {
+        setLastError(result.error);
+        emit errorOccurred(result.error);
     } else {
         setLastError({});
     }
+    emit dataSetsLoaded();
+}
+
+bool EisService::loadDataSetFiles(const QStringList &paths)
+{
+    if (paths.isEmpty())
+        return false;
+    if (isBackgroundTaskRunning()) {
+        setLastError(QStringLiteral("A background task is already in progress"));
+        return false;
+    }
+    if (m_busy) {
+        setLastError(QStringLiteral("Application is busy"));
+        return false;
+    }
+
+    setBusy(true);
+    setLastError({});
+
+    const QFuture<EisLoadDataJobResult> future = QtConcurrent::run([paths]() -> EisLoadDataJobResult {
+        QString err;
+        const QVector<EisDataSet> parsed = EisEngine::parseDataFiles(paths, &err);
+        return EisLoadDataJobResult{parsed, err};
+    });
+    m_loadDataWatcher.setFuture(future);
     return true;
+}
+
+void EisService::onLoadDataSetFilesFinished()
+{
+    setBusy(false);
+    const EisLoadDataJobResult result = m_loadDataWatcher.result();
+    applyLoadDataSetFilesResult(result);
 }
 
 bool EisService::deleteDataSet(const QString &uuid)
@@ -401,8 +533,71 @@ QVariantList EisService::spectrumRowsForFit(const QString &dataUuid, const QStri
     return {};
 }
 
+bool EisService::isPerformFitRunning() const
+{
+    return m_performFitJobActive;
+}
+
+bool EisService::isPerformSimulationRunning() const
+{
+    return m_performSimulationWatcher.isRunning();
+}
+
+void EisService::applyPerformSimulationResult(const EisSimulationJobResult &result)
+{
+    if (!result.success()) {
+        setLastError(result.error);
+        emit errorOccurred(result.error);
+        return;
+    }
+
+    m_project.addSimulation(result.simulation);
+    setLastError({});
+    m_activeSimulationUuid = result.simulation.value(QStringLiteral("uuid")).toString();
+
+    emit simulationsChanged();
+    emit activeSimulationChanged();
+    emit simulationFinished(result.simulation);
+}
+
+void EisService::applyPerformFitResult(const QString &dataSetUuid, const EisFitJobResult &result)
+{
+    if (!result.success()) {
+        setLastError(result.error);
+        emit errorOccurred(result.error);
+        return;
+    }
+
+    m_project.addFit(dataSetUuid, fitMapForProject(result));
+    setLastError({});
+
+    const QString newFitUuid = result.fit.value(QStringLiteral("uuid")).toString();
+    const bool selectOnActiveDataSet = (m_activeDataSetUuid == dataSetUuid);
+    if (selectOnActiveDataSet)
+        m_activeFitUuid = newFitUuid;
+
+    m_circuitPreviewCdc = result.previewCdc;
+    if (!result.circuitPreviewLayout.isEmpty())
+        m_circuitPreviewLayout = result.circuitPreviewLayout;
+
+    // DearEIS select_fit_result: defer fitFinished so QML is not on performFit/apply stack.
+    // Skip circuitPreviewLayoutChanged — fitting UI loads circuit lazily (stack-safe).
+    QTimer::singleShot(200, this, [this]() {
+        qInfo().noquote() << "[eis.service] emit fitFinished (deferred)";
+        emit fitFinished();
+    });
+}
+
 bool EisService::performFit(const QVariantMap &settings, int numProcs)
 {
+    if (isBackgroundTaskRunning()) {
+        setLastError(QStringLiteral("A background task is already in progress"));
+        return false;
+    }
+    if (m_busy) {
+        setLastError(QStringLiteral("Application is busy"));
+        return false;
+    }
     if (m_activeDataSetUuid.isEmpty()) {
         setLastError(QStringLiteral("No active data set"));
         return false;
@@ -413,22 +608,71 @@ bool EisService::performFit(const QVariantMap &settings, int numProcs)
         return false;
     }
 
-    setBusy(true);
-    QString err;
-    const QVariantMap fit = EisEngine::fitCircuit(*ds, fitSettingsFromMap(settings), numProcs, &err);
-    setBusy(false);
-    if (fit.isEmpty()) {
-        setLastError(err);
-        emit errorOccurred(err);
-        return false;
-    }
-    m_project.addFit(m_activeDataSetUuid, fit);
-    m_activeFitUuid = fit.value(QStringLiteral("uuid")).toString();
-    emit fitsChanged();
-    emit activeFitChanged();
-    emit fitFinished(fit);
+    m_performFitDataCopy = *ds;
+    m_performFitDto = fitSettingsFromMap(settings);
+    m_performFitNumProcs = numProcs;
+    m_performFitDataSetUuid = m_activeDataSetUuid;
     setLastError({});
+
+    // Do NOT setBusy(true) here — busyChanged re-enters the whole EIS QML tree on the same stack.
+    // Fitting tab uses localFitBusy; isBackgroundTaskRunning() uses QFutureWatcher only.
+    // Queued slots (not QTimer lambdas) keep fit payloads off the primary-host stack.
+    QMetaObject::invokeMethod(this, &EisService::startPerformFitJob, Qt::QueuedConnection);
+    qInfo().noquote() << "[eis.service] performFit queued dataSet=" << m_performFitDataSetUuid
+                      << "cdc=" << m_performFitDto.cdc;
     return true;
+}
+
+void EisService::startPerformFitJob()
+{
+    if (m_performFitJobActive) {
+        qWarning().noquote() << "[eis.service] startPerformFitJob skipped (job active)";
+        return;
+    }
+    m_performFitJobActive = true;
+
+    const QString dataSetUuid = m_performFitDataSetUuid;
+    qInfo().noquote() << "[eis.service] performFit started dataSet=" << dataSetUuid
+                      << "cdc=" << m_performFitDto.cdc;
+
+    m_pendingFitApplyDataSetUuid = dataSetUuid;
+    QMetaObject::invokeMethod(this, &EisService::runPerformFitCompute, Qt::QueuedConnection);
+}
+
+void EisService::runPerformFitCompute()
+{
+    qInfo().noquote() << "[eis.service] performFit compute begin";
+    m_pendingFitResult = std::make_unique<EisFitJobResult>(
+        runFitJob(m_performFitDataCopy, m_performFitDto, m_performFitNumProcs));
+    m_performFitJobActive = false;
+    m_performFitDataSetUuid.clear();
+    qInfo().noquote() << "[eis.service] performFit compute done success="
+                      << (m_pendingFitResult && m_pendingFitResult->success());
+    QMetaObject::invokeMethod(this, &EisService::applyPendingPerformFitResult, Qt::QueuedConnection);
+}
+
+void EisService::applyPendingPerformFitResult()
+{
+    if (!m_pendingFitResult) {
+        qWarning().noquote() << "[eis.service] performFit apply skipped (no pending result)";
+        return;
+    }
+    const QString dataSetUuid = m_pendingFitApplyDataSetUuid;
+    m_pendingFitApplyDataSetUuid.clear();
+    if (!m_pendingFitResult->success()) {
+        setLastError(m_pendingFitResult->error);
+        emit errorOccurred(m_pendingFitResult->error);
+        qInfo().noquote() << "[eis.service] performFit failed:" << m_pendingFitResult->error;
+        m_pendingFitResult.reset();
+        return;
+    }
+    EisFitJobResult &enriched = *m_pendingFitResult;
+    if (enriched.previewCdc.isEmpty())
+        enriched.previewCdc = enriched.fit.value(QStringLiteral("cdc")).toString();
+    qInfo().noquote() << "[eis.service] performFit apply begin";
+    applyPerformFitResult(dataSetUuid, enriched);
+    m_pendingFitResult.reset();
+    qInfo().noquote() << "[eis.service] performFit applied on GUI thread";
 }
 
 bool EisService::deleteFitResult(const QString &fitUuid)
@@ -460,22 +704,34 @@ void EisService::applyFitSettings(const QVariantMap &settings)
 
 bool EisService::performSimulation(const QVariantMap &settings)
 {
-    setBusy(true);
-    QString err;
-    const QVariantMap sim = EisEngine::simulateSpectrum(simulationSettingsFromMap(settings), &err);
-    setBusy(false);
-    if (sim.isEmpty()) {
-        setLastError(err);
-        emit errorOccurred(err);
+    if (isBackgroundTaskRunning()) {
+        setLastError(QStringLiteral("A background task is already in progress"));
         return false;
     }
-    m_project.addSimulation(sim);
-    m_activeSimulationUuid = sim.value(QStringLiteral("uuid")).toString();
-    emit simulationsChanged();
-    emit activeSimulationChanged();
-    emit simulationFinished(sim);
+    if (m_busy) {
+        setLastError(QStringLiteral("Application is busy"));
+        return false;
+    }
+
+    const EisSimulationSettingsDto simDto = simulationSettingsFromMap(settings);
+    setBusy(true);
     setLastError({});
+
+    const QFuture<EisSimulationJobResult> future = QtConcurrent::run(
+        [simDto]() -> EisSimulationJobResult {
+            QString err;
+            const QVariantMap sim = EisEngine::simulateSpectrum(simDto, &err);
+            return EisSimulationJobResult{sim, err};
+        });
+    m_performSimulationWatcher.setFuture(future);
     return true;
+}
+
+void EisService::onPerformSimulationFinished()
+{
+    setBusy(false);
+    const EisSimulationJobResult result = m_performSimulationWatcher.result();
+    applyPerformSimulationResult(result);
 }
 
 bool EisService::deleteSimulationResult(const QString &simulationUuid)
