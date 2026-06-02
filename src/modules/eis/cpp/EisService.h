@@ -72,6 +72,8 @@ class EisService : public QObject
     Q_PROPERTY(QString circuitPreviewCdc READ circuitPreviewCdc NOTIFY circuitPreviewLayoutChanged)
     /** Set EC_EIS_AUTOTEST=1 for eis_fitting_ui_selftest (automated perform-fit). */
     Q_PROPERTY(bool autotestMode READ autotestMode CONSTANT)
+    /** Set EC_EIS_INTEGRATION_TEST=1 — production circuit path + real fromCdc (no perform-fit). */
+    Q_PROPERTY(bool integrationTestMode READ integrationTestMode CONSTANT)
 
 public:
     explicit EisService(QObject *parent = nullptr);
@@ -94,6 +96,7 @@ public:
     QVariantMap circuitPreviewLayout() const { return m_circuitPreviewLayout; }
     QString circuitPreviewCdc() const { return m_circuitPreviewCdc; }
     bool autotestMode() const;
+    bool integrationTestMode() const;
 
     Q_INVOKABLE QStringList cnlsMethodLabels() const;
     Q_INVOKABLE QStringList fitWeightLabels() const;
@@ -108,6 +111,10 @@ public:
     Q_INVOKABLE bool validateCdc(const QString &cdc);
     /** DearEIS CircuitPreview.update(circuit) — node graph for QML preview */
     Q_INVOKABLE QVariantMap circuitPreviewFromCdc(const QString &cdc) const;
+    /** Async layout for QML (fromCdc on GUI thread overflows primary-host stack). */
+    Q_INVOKABLE void requestCircuitPreviewLayout(const QString &cdc);
+    /** Queued wrapper — prefer this from QML instead of requestCircuitPreviewLayout. */
+    Q_INVOKABLE void scheduleCircuitPreviewLayout(const QString &cdc);
 
     // --- Data sets tab (deareis.program.data_sets) ---
     Q_INVOKABLE QVariantList parseDataFiles(const QStringList &paths);
@@ -142,6 +149,7 @@ private slots:
     void applyPendingPerformFitResult();
     void onPerformSimulationFinished();
     void onLoadDataSetFilesFinished();
+    void onCircuitPreviewLayoutFinished();
 
 signals:
     void projectChanged();
@@ -196,6 +204,8 @@ private:
     std::unique_ptr<EisFitJobResult> m_pendingFitResult;
     QFutureWatcher<EisSimulationJobResult> m_performSimulationWatcher;
     QFutureWatcher<EisLoadDataJobResult> m_loadDataWatcher;
+    QFutureWatcher<QVariantMap> m_circuitPreviewWatcher;
+    QString m_circuitPreviewRequestCdc;
     QString m_lastError;
     QVariantMap m_circuitPreviewLayout;
     QString m_circuitPreviewCdc;

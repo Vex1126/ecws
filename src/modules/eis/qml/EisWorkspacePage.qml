@@ -53,6 +53,7 @@ Item {
             dataSetSummaries: root._cachedDataSetSummaries
             activeDataSetUuid: EisService.activeDataSetUuid
             busy: EisService.busy
+            plotSuspended: root.currentMainTabIndex !== 0
             loadStatusMessage: EisService.lastError
             onLoadRequested: function(paths) { EisService.loadDataSetFiles(paths) }
             onDeleteRequested: function(uuid) { EisService.deleteDataSet(uuid) }
@@ -236,10 +237,8 @@ Item {
             root._cachedBusy = false
             root.startFitResultRefresh()
             if (EisService.autotestMode) {
-                Qt.callLater(function() {
-                    console.warn("[eis.autotest] AUTOTEST_PASS fitFinished")
-                    Qt.exit(0)
-                })
+                root._autotestAfterFitWaits = 0
+                autotestAfterFitTimer.restart()
             }
         }
         function onActiveSimulationChanged() {
@@ -254,9 +253,55 @@ Item {
 
     Timer {
         id: fitTabDeferTimer
-        interval: 400
+        interval: 600
         repeat: false
-        onTriggered: root.fittingTabLoaded = true
+        onTriggered: {
+            if (root.currentMainTabIndex === 1)
+                root.fittingTabLoaded = true
+        }
+    }
+
+    function fitCircuitCdc() {
+        if (fittingPageLoader.item && fittingPageLoader.item.circuitPreviewCdcText
+                && fittingPageLoader.item.circuitPreviewCdcText.length > 0)
+            return fittingPageLoader.item.circuitPreviewCdcText
+        var settings = EisService.defaultFitSettings()
+        return settings.cdc || "R(RQ)(RQ)"
+    }
+
+    function circuitLayoutNodeCount() {
+        var layout = EisService.circuitPreviewLayout
+        if (!layout || !layout.nodes)
+            return 0
+        return layout.nodes.length
+    }
+
+    function scheduleFitCircuitLayout() {
+        var cdc = fitCircuitCdc()
+        if (cdc.length > 0)
+            EisService.scheduleCircuitPreviewLayout(cdc)
+    }
+
+    Timer {
+        id: fitCircuitDeferTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            if (root.currentMainTabIndex !== 1)
+                return
+            console.warn("[EIS] scheduleFitCircuitLayout cdc=", fitCircuitCdc())
+            scheduleFitCircuitLayout()
+        }
+    }
+
+    Connections {
+        target: EisService
+        function onCircuitPreviewLayoutChanged() {
+            if (root.currentMainTabIndex !== 1)
+                return
+            if (circuitLayoutNodeCount() > 0 && fittingPageLoader.item)
+                fittingPageLoader.item.circuitPanelLoaded = true
+        }
     }
 
     function runPendingPerformFit(settings) {
@@ -353,10 +398,14 @@ Item {
                             root.refreshDatasetPageCaches()
                         if (index === 1) {
                             root.refreshFitPageCaches(true)
+                            if (fittingPageLoader.item)
+                                fittingPageLoader.item.circuitPanelLoaded = false
                             if (!root.fittingTabLoaded)
                                 fitTabDeferTimer.restart()
+                            fitCircuitDeferTimer.restart()
                         } else {
                             root.fittingTabLoaded = false
+                            fitCircuitDeferTimer.stop()
                         }
                         if (index === 2) {
                             root.refreshDatasetPageCaches()
@@ -416,15 +465,50 @@ Item {
         }
     }
 
-    // EC_EIS_AUTOTEST=1 — eis_fitting_ui_selftest drives perform-fit like the Execute button.
+    // EC_EIS_AUTOTEST=1 — circuit layout (async) + fitting tab + performFit.
     property int _autotestStep: 0
     property int _autotestLoaderWaits: 0
+    property int _autotestCircuitWaits: 0
+    property int _autotestAfterFitWaits: 0
+
+    function autotestCircuitCdc() {
+        return fitCircuitCdc()
+    }
+
+    function autotestRequestCircuitLayout() {
+        scheduleFitCircuitLayout()
+    }
+
+    Timer {
+        id: autotestAfterFitTimer
+        interval: 300
+        repeat: true
+        running: false
+        onTriggered: {
+            var nodes = root.circuitLayoutNodeCount()
+            if (nodes > 0) {
+                console.warn("[eis.autotest] AUTOTEST_CIRCUIT_OK afterFit nodes=" + nodes)
+                console.warn("[eis.autotest] AUTOTEST_PASS fitFinished")
+                stop()
+                Qt.exit(0)
+                return
+            }
+            root._autotestAfterFitWaits++
+            if (root._autotestAfterFitWaits === 1 || root._autotestAfterFitWaits % 4 === 0)
+                root.autotestRequestCircuitLayout()
+            if (root._autotestAfterFitWaits >= 40) {
+                console.warn("[eis.autotest] AUTOTEST_FAIL circuit layout after fit (nodes=0)")
+                stop()
+                Qt.exit(1)
+            }
+        }
+    }
 
     Timer {
         id: autotestTimer
         interval: 500
         repeat: true
-        running: EisService.autotestMode
+        running: EisService.autotestMode && !EisService.integrationTestMode
         onTriggered: {
             if (root._autotestStep === 0) {
                 console.warn("[EIS autotest] init demo + caches")
@@ -434,25 +518,99 @@ Item {
                 root.refreshFitPageCaches(true)
                 root._autotestStep = 1
             } else if (root._autotestStep === 1) {
-                console.warn("[EIS autotest] switch to fitting tab")
+                console.warn("[EIS autotest] switch to fitting tab (production circuit path)")
                 root.currentMainTabIndex = 1
-                root.fittingTabLoaded = true
+                if (!root.fittingTabLoaded)
+                    fitTabDeferTimer.restart()
+                fitCircuitDeferTimer.restart()
+                root._autotestLoaderWaits = 0
+                root._autotestCircuitWaits = 0
                 root._autotestStep = 2
             } else if (root._autotestStep === 2) {
                 if (!fittingPageLoader.item) {
                     root._autotestLoaderWaits++
                     console.warn("[EIS autotest] waiting for fittingPageLoader.item n=" + root._autotestLoaderWaits)
                     if (root._autotestLoaderWaits >= 24) {
-                        console.warn("[EIS autotest] fallback EisService.performFit")
-                        EisService.performFit(EisService.defaultFitSettings())
+                        console.warn("[eis.autotest] AUTOTEST_FAIL fitting page loader timeout")
                         stop()
+                        Qt.exit(1)
                     }
                     return
                 }
+                var nodesUi = root.circuitLayoutNodeCount()
+                if (nodesUi > 0 && fittingPageLoader.item.circuitPanelLoaded) {
+                    console.warn("[eis.autotest] AUTOTEST_CIRCUIT_OK beforeFit nodes=" + nodesUi)
+                    root._autotestStep = 3
+                    return
+                }
+                root._autotestCircuitWaits++
+                if (root._autotestCircuitWaits % 3 === 0)
+                    scheduleFitCircuitLayout()
+                if (root._autotestCircuitWaits >= 24) {
+                    console.warn("[eis.autotest] AUTOTEST_FAIL circuit UI (nodes=0)")
+                    stop()
+                    Qt.exit(1)
+                }
+            } else if (root._autotestStep === 3) {
                 console.warn("[EIS autotest] triggerExecuteFit")
                 fittingPageLoader.item.triggerExecuteFit()
-                root._autotestStep = 3
+                root._autotestStep = 4
                 stop()
+            }
+        }
+    }
+
+    // EC_EIS_INTEGRATION_TEST=1 — production circuit path + real fromCdc (no perform-fit).
+    property int _integrationStep: 0
+    property int _integrationWaits: 0
+
+    Timer {
+        id: integrationTestTimer
+        interval: 500
+        repeat: true
+        running: EisService.integrationTestMode
+        onTriggered: {
+            if (root._integrationStep === 0) {
+                console.warn("[EIS integration] init demo")
+                if (EisService.dataSetSummaries.length === 0)
+                    EisService.initDemoDataSet()
+                root.refreshDatasetPageCaches()
+                root.refreshFitPageCaches(true)
+                root._integrationStep = 1
+            } else if (root._integrationStep === 1) {
+                console.warn("[EIS integration] switch to fitting tab (production circuit path)")
+                root.currentMainTabIndex = 1
+                if (!root.fittingTabLoaded)
+                    fitTabDeferTimer.restart()
+                fitCircuitDeferTimer.restart()
+                root._integrationWaits = 0
+                root._integrationStep = 2
+            } else if (root._integrationStep === 2) {
+                if (!fittingPageLoader.item) {
+                    root._integrationWaits++
+                    if (root._integrationWaits >= 24) {
+                        console.warn("[eis.integration] AUTOTEST_FAIL fitting page timeout")
+                        stop()
+                        Qt.exit(1)
+                    }
+                    return
+                }
+                var n = root.circuitLayoutNodeCount()
+                if (n > 0 && fittingPageLoader.item.circuitPanelLoaded) {
+                    console.warn("[eis.integration] AUTOTEST_INTEGRATION_OK nodes=" + n)
+                    console.warn("[eis.integration] AUTOTEST_PASS integration")
+                    stop()
+                    Qt.exit(0)
+                    return
+                }
+                root._integrationWaits++
+                if (root._integrationWaits % 4 === 0)
+                    scheduleFitCircuitLayout()
+                if (root._integrationWaits >= 40) {
+                    console.warn("[eis.integration] AUTOTEST_FAIL circuit layout nodes=0")
+                    stop()
+                    Qt.exit(1)
+                }
             }
         }
     }

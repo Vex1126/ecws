@@ -19,6 +19,8 @@ Item {
     property string activeDataSetUuid: ""
     property bool busy: false
     property string loadStatusMessage: ""
+    /** When fitting/simulation tab is active, skip dataset Canvas paint (primary-host stack). */
+    property bool plotSuspended: false
 
     readonly property var currentDataSet: {
         if (activeDatasetIndex < 0 || activeDatasetIndex >= dataSetSummaries.length)
@@ -323,6 +325,7 @@ Item {
                     anchors.margins: 12
                     theme: root.theme
                     rows: root.rows
+                    suspendPaint: root.plotSuspended
                     dataSetMode: true
                     showFrequency: true
                     includeResidualsTab: false

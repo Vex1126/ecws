@@ -5,53 +5,68 @@ import Ms.EIS 1.0
 
 /**
  * DearEIS CircuitPreview — renders CDC as WE/elements/CE+RE node graph (C++ layout).
+ * Layout is requested only from EisWorkspacePage / EisService (never from here).
  */
 Item {
     id: root
 
     property string cdc: ""
+    /** When true, skip Canvas paint (e.g. during performFit). */
+    property bool suspendPaint: false
     property var graph: ({})
     property real nodeWidth: 72
     property real nodeHeight: 28
 
     property bool _rebuildScheduled: false
     property string _lastCdc: ""
+    property bool _awaitingLayout: false
+
+    function applyLayoutFromService() {
+        if (!cdc || cdc.length === 0) {
+            graph = {}
+            _awaitingLayout = false
+            previewCanvas.requestPaint()
+            return
+        }
+        if (EisService.circuitPreviewCdc !== cdc)
+            return
+        var cached = EisService.circuitPreviewLayout
+        if (cached && cached.nodes && cached.nodes.length > 0) {
+            graph = cached
+            _lastCdc = cdc
+            _awaitingLayout = false
+            previewCanvas.requestPaint()
+        } else if (EisService.circuitPreviewCdc === cdc) {
+            graph = {}
+            _awaitingLayout = true
+            previewCanvas.requestPaint()
+        }
+    }
 
     function rebuildGraph() {
         if (!cdc || cdc.length === 0) {
             graph = {}
+            _awaitingLayout = false
             previewCanvas.requestPaint()
             return
         }
         if (EisService.circuitPreviewCdc === cdc) {
             var cached = EisService.circuitPreviewLayout
             if (cached && cached.nodes && cached.nodes.length > 0) {
-                console.warn("[EIS heavy] circuitPreview use cached layout nodes=", cached.nodes.length)
                 graph = cached
                 _lastCdc = cdc
+                _awaitingLayout = false
                 previewCanvas.requestPaint()
                 return
             }
         }
-        circuitCppDefer.cdc = cdc
-        circuitCppDefer.restart()
+        _awaitingLayout = true
     }
 
-    Timer {
-        id: circuitCppDefer
-        interval: 50
-        repeat: false
-        property string cdc: ""
-        onTriggered: {
-            if (!cdc || cdc.length === 0)
-                return
-            console.warn("[EIS heavy] circuitPreview fallback C++ begin cdc=", cdc)
-            var layout = EisService.circuitPreviewFromCdc(cdc)
-            console.warn("[EIS heavy] circuitPreview fallback C++ done nodes=",
-                         (layout && layout.nodes) ? layout.nodes.length : 0)
-            root.graph = layout && typeof layout === "object" ? layout : {}
-            root._lastCdc = cdc
-            previewCanvas.requestPaint()
+    Connections {
+        target: EisService
+        function onCircuitPreviewLayoutChanged() {
+            applyLayoutFromService()
         }
     }
 
@@ -96,6 +111,8 @@ Item {
             antialiasing: true
 
             onPaint: {
+                if (root.suspendPaint)
+                    return
                 var ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
 
@@ -159,7 +176,13 @@ Item {
         Label {
             anchors.centerIn: parent
             visible: !(root.graph.nodes && root.graph.nodes.length)
-            text: root.cdc.length > 0 ? qsTr("无法解析电路 CDC") : qsTr("输入 CDC 后预览等效电路")
+            text: {
+                if (root.cdc.length === 0)
+                    return qsTr("输入 CDC 后预览等效电路")
+                if (root._awaitingLayout)
+                    return qsTr("正在生成电路图…")
+                return qsTr("无法解析电路 CDC")
+            }
             color: Theme.textDisabled
             font.pixelSize: 12
             horizontalAlignment: Text.AlignHCenter

@@ -116,6 +116,21 @@ target_link_libraries(eis_perform_fit_selftest PRIVATE Qt6::Core Qt6::Qml Qt6::C
 target_include_directories(eis_perform_fit_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
 add_test(NAME eis_perform_fit_selftest COMMAND eis_perform_fit_selftest)
 
+add_executable(eis_circuit_layout_selftest
+    tests/eis_circuit_layout_selftest.cpp
+    cpp/EisCircuitLayout.cpp
+)
+set_target_properties(eis_circuit_layout_selftest PROPERTIES
+    AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+target_link_libraries(eis_circuit_layout_selftest PRIVATE Qt6::Core)
+target_include_directories(eis_circuit_layout_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
+if(WIN32 AND MINGW)
+    target_link_options(eis_circuit_layout_selftest PRIVATE "-Wl,--stack,8388608")
+endif()
+add_test(NAME eis_circuit_layout_selftest COMMAND eis_circuit_layout_selftest)
+
 if(TARGET eisplugin)
     add_executable(eis_fitting_ui_selftest
         tests/eis_fitting_ui_selftest.cpp
@@ -124,6 +139,13 @@ if(TARGET eisplugin)
         AUTOMOC OFF
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
+    if(WIN32)
+        if(MINGW)
+            target_link_options(eis_fitting_ui_selftest PRIVATE "-Wl,--stack,8388608")
+        else()
+            target_link_options(eis_fitting_ui_selftest PRIVATE "LINKER:/STACK:8388608")
+        endif()
+    endif()
     target_link_libraries(eis_fitting_ui_selftest PRIVATE
         Qt6::Core
         Qt6::Gui

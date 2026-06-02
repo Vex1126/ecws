@@ -1,6 +1,6 @@
 /**
- * Loads EisWorkspacePage with EC_EIS_AUTOTEST=1 and runs triggerExecuteFit().
- * QML calls Qt.quit(0) after AUTOTEST_PASS on fitFinished.
+ * Loads EisWorkspacePage with EC_EIS_AUTOTEST=1: fitting-tab circuit preview, then performFit.
+ * QML exits 0 after AUTOTEST_CIRCUIT_OK + AUTOTEST_PASS.
  */
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDebug>

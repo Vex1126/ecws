@@ -28,6 +28,7 @@ qt_add_qml_module(primary_ui
         qml/MainView.qml
         qml/LoginView.qml
         qml/dialogs/EcExitConfirmDialog.qml
+        qml/dialogs/EcAddDeviceDialog.qml
         qml/home/EcHomeContent.qml
         qml/home/ec/EcHomeSidebarSection.qml
         qml/home/ec/EcHomeTitleSection.qml
@@ -42,6 +43,7 @@ qt_add_qml_module(primary_ui
         qml/home/ec/EcEisModuleHost.qml
         qml/home/ec/EcEisWorkspaceShell.qml
         qml/home/ec/EcLoadingSpinner.qml
+        qml/pages/device/EcDeviceInfoRow.qml
         qml/pages/device/EcDeviceSectionCard.qml
         qml/pages/device/EcDeviceManagementSidebar.qml
         qml/pages/device/EcDeviceManagementDetail.qml

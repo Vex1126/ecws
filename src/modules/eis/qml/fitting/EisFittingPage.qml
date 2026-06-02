@@ -71,9 +71,7 @@ Item {
     property int fitComboIndex: 0
     property int outputComboIndex: 0
     property bool _refreshingCombos: false
-    /** Right panel: circuit Loader first, plot Loader second (avoid one-shot ColumnLayout stack overflow). */
-    /** DEBUG: false = skip EisCircuitPreview/Canvas (isolate primary-host stack overflow). */
-    readonly property bool enableCircuitPreview: false
+    /** Right panel: DearEIS — circuit always on top; plots via staged Loader below. */
     property bool heavyResultsEnabled: false
     property bool heavyPlotLoaderActive: false
     property bool plotDataReady: false
@@ -101,6 +99,8 @@ Item {
     property int methodComboIndexCached: 0
     property int weightComboIndexCached: 0
     property string circuitPreviewCdcText: "R(RQ)(RQ)"
+    /** Defer circuit Canvas until EisWorkspacePage has async layout (primary-host stack). */
+    property bool circuitPanelLoaded: false
     property var parameterRows: []
     property var statisticsRows: []
     property var settingsRows: []
@@ -251,11 +251,18 @@ Item {
         settingsRows = settingsTableRows()
     }
 
+    /** DearEIS select_fit_result: circuit_preview.update(parse_cdc(fit.settings.cdc)). */
     function updateCircuitPreviewCdcText() {
-        if (activeFitResult && activeFitResult.cdc && String(activeFitResult.cdc).length > 0)
-            circuitPreviewCdcText = String(activeFitResult.cdc)
-        else
-            circuitPreviewCdcText = fitSettings.cdc || ""
+        if (root.activeFitUuid.length > 0 && root.activeFitResult && root.activeFitResult.cdc
+                && String(root.activeFitResult.cdc).length > 0) {
+            circuitPreviewCdcText = String(root.activeFitResult.cdc)
+            return
+        }
+        var fitCdc = ""
+        if (EisService.circuitPreviewCdc && EisService.circuitPreviewCdc.length > 0
+                && root.activeFitUuid.length > 0)
+            fitCdc = EisService.circuitPreviewCdc
+        circuitPreviewCdcText = fitCdc.length > 0 ? fitCdc : (fitSettings.cdc || "")
     }
 
     function syncFitComboIndexOnly() {
@@ -313,8 +320,7 @@ Item {
         repeat: true
         onTriggered: {
             if (root._fitUiStep === 0) {
-                if (root.enableCircuitPreview)
-                    root.updateCircuitPreviewCdcText()
+                root.updateCircuitPreviewCdcText()
                 root.rebuildFitComboLabelsOnly()
                 root._fitUiStep = 1
             } else if (root._fitUiStep === 1) {
@@ -336,11 +342,9 @@ Item {
         interval: 200
         repeat: false
         onTriggered: {
-            root.heavyLog("6 heavyEnableDeferTimer — heavyResultsEnabled=true"
-                         + " circuit=" + root.enableCircuitPreview)
+            root.heavyLog("6 heavyEnableDeferTimer — heavyResultsEnabled=true (plots)")
             root.heavyResultsEnabled = true
-            if (!root.enableCircuitPreview)
-                heavyPlotLoaderTimer.restart()
+            heavyPlotLoaderTimer.restart()
         }
     }
 
@@ -447,6 +451,7 @@ Item {
         maxNfevSpinBox.value = Math.max(0, Number(fitSettings.max_nfev) || 1000)
         timeoutSpinBox.value = Math.max(0, Number(fitSettings.timeout) || 0)
         syncMethodWeightIndices()
+        updateCircuitPreviewCdcText()
     }
 
     Component.onCompleted: Qt.callLater(function() {
@@ -457,13 +462,20 @@ Item {
         syncMethodWeightIndices()
         refreshComboModels()
         root.refreshPlotRowCaches()
-        if (root.hasFitResult)
+        root.updateCircuitPreviewCdcText()
+        if (root.hasFitResult) {
             fitRevisionUiTimer.restart()
+            if (!root.uiBlocked)
+                Qt.callLater(root.beginShowHeavyPlots)
+        }
     })
 
     onFitOutputRevisionChanged: {
-        if (root.fitOutputRevision > 0)
+        if (root.fitOutputRevision > 0) {
             fitRevisionUiTimer.restart()
+            if (root.hasFitResult && !root.uiBlocked)
+                Qt.callLater(root.beginShowHeavyPlots)
+        }
     }
 
     function stopHeavyPanelTimers() {
@@ -547,12 +559,23 @@ Item {
         target: EisService
         function onFitFinished() {
             root.localFitBusy = false
+            Qt.callLater(root.updateCircuitPreviewCdcText)
+        }
+        function onCircuitPreviewLayoutChanged() {
+            Qt.callLater(root.updateCircuitPreviewCdcText)
         }
         function onErrorOccurred() {
             if (root.localFitBusy)
                 root.localFitBusy = false
         }
     }
+
+    onActiveFitUuidChanged: {
+        Qt.callLater(root.updateCircuitPreviewCdcText)
+        if (root.activeFitUuid.length > 0 && !root.uiBlocked)
+            Qt.callLater(root.beginShowHeavyPlots)
+    }
+    onActiveFitResultChanged: Qt.callLater(root.updateCircuitPreviewCdcText)
 
     onDataRowsChanged: root.refreshPlotRowCaches()
 
@@ -636,6 +659,11 @@ Item {
                                         onTextChanged: {
                                             if (text !== root.fitSettings.cdc)
                                                 root.fitSettings.cdc = text
+                                            if (root.activeFitUuid.length === 0) {
+                                                root.circuitPreviewCdcText = text
+                                                if (text.length > 0)
+                                                    EisService.scheduleCircuitPreviewLayout(text)
+                                            }
                                         }
                                     }
                                     Button {
@@ -848,129 +876,95 @@ Item {
                 }
             }
 
-            // --- Right: staged Loaders (plot only when enableCircuitPreview=false) ---
-            Item {
+            // --- Right: DearEIS FittingTab — fitted circuit (top) + plot tabs (below) ---
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-
-                // DISABLED: EisCircuitPreview + Canvas — debug stack overflow (re-enable enableCircuitPreview)
-                /*
-                Loader {
-                    id: heavyCircuitLoader
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: root.heavyResultsEnabled ? root.circuitPreviewHeight + 20 : 0
-                    active: root.enableCircuitPreview && root.heavyResultsEnabled
-                    sourceComponent: fitCircuitOnlyComponent
-                    onStatusChanged: {
-                        if (status === Loader.Null)
-                            root.heavyLog("circuitLoader status=Null")
-                        else if (status === Loader.Ready)
-                            root.heavyLog("circuitLoader status=Ready")
-                        else if (status === Loader.Loading)
-                            root.heavyLog("circuitLoader status=Loading")
-                        else if (status === Loader.Error)
-                            root.heavyLog("circuitLoader status=Error")
-                    }
-                    onLoaded: root.heavyLog("circuitLoader onLoaded")
-                }
-                */
-
-                Loader {
-                    id: heavyPlotLoader
-                    anchors.top: parent.top
-                    anchors.topMargin: 0
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    active: root.heavyPlotLoaderActive
-                    sourceComponent: fitPlotOnlyComponent
-                    onStatusChanged: {
-                        if (status === Loader.Ready)
-                            root.heavyLog("plotLoader status=Ready")
-                        else if (status === Loader.Loading)
-                            root.heavyLog("plotLoader status=Loading")
-                        else if (status === Loader.Error)
-                            root.heavyLog("plotLoader status=Error")
-                    }
-                    onLoaded: {
-                        root.heavyLog("plotLoader onLoaded — schedule overlay/residual timers")
-                        heavyOverlayTimer.restart()
-                        heavyResidualsTimer.restart()
-                    }
-                }
+                spacing: 10
 
                 ColumnLayout {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 32, 360)
-                    spacing: 12
-                    visible: !root.heavyResultsEnabled
+                    Layout.fillWidth: true
+                    spacing: 6
 
                     Label {
-                        Layout.fillWidth: true
-                        text: root.uiBlocked ? qsTr("正在拟合…")
-                            : (root.hasFitResult
-                                ? (root.enableCircuitPreview
-                                    ? qsTr("拟合完成。点击下方分步加载电路图与 Nyquist/Bode。")
-                                    : qsTr("拟合完成。点击下方加载 Nyquist/Bode 图。"))
-                                : (root.enableCircuitPreview
-                                    ? qsTr("执行拟合后显示电路图与 Nyquist/Bode 图")
-                                    : qsTr("执行拟合后显示 Nyquist/Bode 图")))
-                        color: root.uiBlocked ? Theme.textSecondary : Theme.textDisabled
+                        text: qsTr("已拟合电路")
+                        color: Theme.textPrimary
                         font.pixelSize: 13
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
+                        font.weight: Font.Medium
                     }
 
-                    Button {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: root.hasFitResult && !root.uiBlocked
-                        text: root.enableCircuitPreview ? qsTr("显示图表与电路") : qsTr("显示图表")
-                        onClicked: {
-                            root.heavyLog("0 button clicked — defer beginShowHeavyPlots")
-                            Qt.callLater(root.beginShowHeavyPlots)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.circuitPreviewHeight
+                        radius: Theme.radiusMedium
+                        color: "#FFFFFF"
+                        border.color: "#DCE3EB"
+                        border.width: 1
+
+                        Loader {
+                            id: circuitPreviewLoader
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            active: root.circuitPanelLoaded
+                            sourceComponent: circuitPreviewComponent
+                        }
+
+                        Component {
+                            id: circuitPreviewComponent
+                            EisComp.EisCircuitPreview {
+                                cdc: root.circuitPreviewCdcText
+                                suspendPaint: root.uiBlocked
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    Loader {
+                        id: heavyPlotLoader
+                        anchors.fill: parent
+                        active: root.heavyPlotLoaderActive
+                        sourceComponent: fitPlotOnlyComponent
+                        onStatusChanged: {
+                            if (status === Loader.Ready)
+                                root.heavyLog("plotLoader status=Ready")
+                            else if (status === Loader.Loading)
+                                root.heavyLog("plotLoader status=Loading")
+                            else if (status === Loader.Error)
+                                root.heavyLog("plotLoader status=Error")
+                        }
+                        onLoaded: {
+                            root.heavyLog("plotLoader onLoaded — schedule overlay/residual timers")
+                            heavyOverlayTimer.restart()
+                            heavyResidualsTimer.restart()
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width - 32, 360)
+                        spacing: 12
+                        visible: !root.heavyResultsEnabled && !root.heavyPlotLoaderActive
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.uiBlocked ? qsTr("正在拟合…")
+                                : (root.hasFitResult
+                                    ? qsTr("正在加载图表…")
+                                    : qsTr("执行拟合后显示 Nyquist/Bode 图"))
+                            color: root.uiBlocked ? Theme.textSecondary : Theme.textDisabled
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
                 }
             }
         }
     }
-
-    /*
-    // DISABLED: circuit preview (EisCircuitPreview / C++ fromCdc / Canvas paint)
-    Component {
-        id: fitCircuitOnlyComponent
-        Rectangle {
-            radius: Theme.radiusMedium
-            color: "#FFFFFF"
-            border.color: "#DCE3EB"
-            border.width: 1
-            implicitHeight: root.circuitPreviewHeight
-            implicitWidth: parent ? parent.width : 320
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
-
-                Label {
-                    text: qsTr("已拟合电路")
-                    color: Theme.textPrimary
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
-
-                EisComp.EisCircuitPreview {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    cdc: root.circuitPreviewCdcText
-                    Component.onCompleted: root.heavyLog("circuitPreview Component.onCompleted cdc=" + cdc)
-                }
-            }
-        }
-    }
-    */
 
     Component {
         id: fitPlotOnlyComponent

@@ -90,6 +90,7 @@ AstNode parseParallel(const QString &s, int *index)
         }
         const int before = *index;
         if (s.at(*index) == QLatin1Char('(')) {
+            ++(*index);
             parallel.children.append(parseParallel(s, index));
             if (*index == before)
                 ++(*index);
@@ -124,6 +125,7 @@ AstNode parseSeriesBody(const QString &s, int *index)
             continue;
         }
         if (c == QLatin1Char('(')) {
+            ++(*index);
             series.children.append(parseParallel(s, index));
             if (*index == before)
                 ++(*index);

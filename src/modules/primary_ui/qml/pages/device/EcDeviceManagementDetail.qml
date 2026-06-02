@@ -20,6 +20,17 @@ Item {
     }
 
     readonly property bool selectedActivated: String(selectedDevice.id || "") === activeDeviceId
+    readonly property bool selectedOffline: String(selectedDevice.status || "") !== "online"
+    readonly property bool selectedOnlineAndActivated: selectedActivated && !selectedOffline
+
+    property string editingIp: ""
+
+    readonly property color _mutedFg: "#64748B"
+    readonly property color _rowBorder: "#E2E8F0"
+    readonly property color _successFg: "#22C55E"
+    readonly property color _accentFg: "#06B6D4"
+
+    onSelectedDeviceIdChanged: editingIp = ""
 
     Column {
         anchors.fill: parent
@@ -83,7 +94,7 @@ Item {
 
             Repeater {
                 model: [
-                    { icon: String(root.selectedDevice.status) === "online" ? "power" : "power", text: String(root.selectedDevice.status) === "online" ? qsTr("断开设备") : qsTr("连接设备"), fill: String(root.selectedDevice.status) === "online" ? "#F59E0B" : Theme.inesaPrimaryBlue, fg: "#FFFFFF" },
+                    { icon: String(root.selectedDevice.status) === "online" ? "power" : "link", text: String(root.selectedDevice.status) === "online" ? qsTr("断开设备") : qsTr("连接设备"), fill: String(root.selectedDevice.status) === "online" ? "#F59E0B" : Theme.inesaPrimaryBlue, fg: "#FFFFFF" },
                     { icon: "gear", text: qsTr("设备配置"), fill: "#FFFFFF", fg: Theme.textPrimary, border: Theme.borderColor },
                     { icon: "refresh", text: qsTr("刷新状态"), fill: "#FFFFFF", fg: Theme.textPrimary, border: Theme.borderColor }
                 ]
@@ -148,44 +159,176 @@ Item {
         GridLayout {
             width: parent.width
             columns: 2
-            columnSpacing: 16
-            rowSpacing: 16
+            columnSpacing: 24
+            rowSpacing: 24
 
             EcDeviceSectionCard {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 title: qsTr("基本信息")
                 iconName: "gear"
                 iconColor: Theme.inesaPrimaryBlue
+                showReadonlyBadge: root.selectedOnlineAndActivated
 
                 Column {
                     width: parent.width
-                    spacing: 0
+                    spacing: 12
 
-                    Repeater {
-                        model: [
-                            { k: qsTr("设备名称"), v: String(root.selectedDevice.name || "-") },
-                            { k: qsTr("设备型号"), v: String(root.selectedDevice.model || "-") },
-                            { k: qsTr("设备序列号"), v: String(root.selectedDevice.id || "-") },
-                            { k: qsTr("连接方式"), v: String(root.selectedDevice.connection) === "network" ? qsTr("网络连接") : "USB" },
-                            { k: qsTr("IP地址"), v: String(root.selectedDevice.ip || "-") },
-                            { k: qsTr("固件版本"), v: String(root.selectedDevice.firmware || "-") },
-                            { k: qsTr("最后连接"), v: String(root.selectedDevice.lastConnect || "-") }
-                        ]
-                        delegate: RowLayout {
-                            required property var modelData
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("设备名称")
+                        value: String(root.selectedDevice.name || "-")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("设备型号")
+                        value: String(root.selectedDevice.model || "-")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("设备序列号")
+                        value: String(root.selectedDevice.id || "-")
+                        valueMono: true
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("设备类型")
+                        value: root.selectedDevice.isVirtual ? qsTr("虚拟设备") : qsTr("真实设备")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("激活状态")
+                        value: root.selectedActivated ? qsTr("已激活") : qsTr("未激活")
+                        valueColor: root.selectedActivated ? Theme.inesaPrimaryBlue : root._mutedFg
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("连接方式")
+                        value: String(root.selectedDevice.connection) === "network" ? qsTr("网络连接") : qsTr("USB连接")
+                    }
+
+                    // IP 地址：离线可编辑（对齐设计稿 input）
+                    Item {
+                        width: parent.width
+                        implicitHeight: ipRowLayout.height + 1
+
+                        RowLayout {
+                            id: ipRowLayout
                             width: parent.width
-                            height: 32
+                            height: 30
+                            spacing: 8
+
                             Label {
-                                text: modelData.k
-                                font.pixelSize: 13
-                                color: Theme.textSecondary
+                                text: qsTr("IP地址")
+                                font.pixelSize: 14
+                                color: root._mutedFg
                             }
                             Item { Layout.fillWidth: true }
-                            Label {
-                                text: modelData.v
-                                font.pixelSize: 13
-                                color: Theme.textPrimary
+                            TextField {
+                                id: ipField
+                                visible: root.selectedOffline
+                                Layout.preferredWidth: 160
+                                Layout.preferredHeight: 30
+                                text: root.editingIp.length > 0 ? root.editingIp : String(root.selectedDevice.ip || "")
+                                placeholderText: "192.168.1.100"
+                                font.pixelSize: 14
                                 font.weight: Font.Medium
+                                font.family: "Consolas"
+                                horizontalAlignment: Text.AlignRight
+                                color: Theme.textPrimary
+                                padding: 4
+                                background: Rectangle {
+                                    radius: 4
+                                    border.width: 1
+                                    border.color: ipField.activeFocus ? Theme.inesaPrimaryBlue : root._rowBorder
+                                    color: Theme.backgroundColor
+                                }
+                                onTextEdited: root.editingIp = text
+                            }
+                            Label {
+                                visible: !root.selectedOffline
+                                text: String(root.selectedDevice.ip || "-")
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                font.family: "Consolas"
+                                color: Theme.textPrimary
+                                horizontalAlignment: Text.AlignRight
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: root._rowBorder
+                        }
+                    }
+
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("固件版本")
+                        value: String(root.selectedDevice.firmware || "-")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("最后连接")
+                        value: String(root.selectedDevice.lastConnect || "-")
+                        showBottomBorder: false
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: 8
+                        visible: root.selectedOffline && root.editingIp.length > 0
+                                 && root.editingIp !== String(root.selectedDevice.ip || "")
+
+                        Item { width: 1; height: 16 }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: root._rowBorder
+                        }
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 36
+                                radius: 8
+                                color: Theme.inesaPrimaryBlue
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: qsTr("保存修改")
+                                    font.pixelSize: 14
+                                    color: "#FFFFFF"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.editingIp = ""
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 36
+                                radius: 8
+                                border.width: 1
+                                border.color: root._rowBorder
+                                color: "#FFFFFF"
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: qsTr("取消")
+                                    font.pixelSize: 14
+                                    color: Theme.textPrimary
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.editingIp = ""
+                                }
                             }
                         }
                     }
@@ -194,6 +337,7 @@ Item {
 
             EcDeviceSectionCard {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 title: qsTr("通道状态")
                 iconName: "zap"
                 iconColor: "#06B6D4"
@@ -240,80 +384,93 @@ Item {
 
             EcDeviceSectionCard {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 title: qsTr("设备状态")
                 iconName: "activity"
-                iconColor: Theme.successColor
+                iconColor: root._successFg
 
                 Column {
                     width: parent.width
-                    spacing: 0
+                    spacing: 12
 
-                    Repeater {
-                        model: [
-                            { k: qsTr("运行状态"), v: String(root.selectedDevice.status) === "online" ? qsTr("正常运行") : qsTr("离线") },
-                            { k: qsTr("总通道数"), v: String(root.selectedDevice.channels || 0) },
-                            { k: qsTr("活动通道"), v: String(root.selectedDevice.activeChannels || 0) },
-                            { k: qsTr("空闲通道"), v: String(Math.max(0, Number(root.selectedDevice.channels || 0) - Number(root.selectedDevice.activeChannels || 0))) },
-                            { k: qsTr("设备温度"), v: "42.5 °C" },
-                            { k: qsTr("运行时间"), v: qsTr("3小时28分钟") }
-                        ]
-                        delegate: RowLayout {
-                            required property var modelData
-                            width: parent.width
-                            height: 32
-                            Label {
-                                text: modelData.k
-                                font.pixelSize: 13
-                                color: Theme.textSecondary
-                            }
-                            Item { Layout.fillWidth: true }
-                            Label {
-                                text: modelData.v
-                                font.pixelSize: 13
-                                color: Theme.textPrimary
-                                font.weight: Font.Medium
-                            }
-                        }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("运行状态")
+                        value: String(root.selectedDevice.status) === "online" ? qsTr("正常运行") : qsTr("离线")
+                        valueColor: String(root.selectedDevice.status) === "online" ? root._successFg : root._mutedFg
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("总通道数")
+                        value: String(root.selectedDevice.channels || 0)
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("活动通道")
+                        value: String(root.selectedDevice.activeChannels || 0)
+                        valueColor: root._accentFg
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("空闲通道")
+                        value: String(Math.max(0, Number(root.selectedDevice.channels || 0) - Number(root.selectedDevice.activeChannels || 0)))
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("设备温度")
+                        value: "42.5 °C"
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("运行时间")
+                        value: qsTr("3小时28分钟")
+                        showBottomBorder: false
                     }
                 }
             }
 
             EcDeviceSectionCard {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 title: qsTr("实验统计")
-                iconName: "barChart3"
+                iconName: "activity"
                 iconColor: Theme.inesaPrimaryBlue
 
                 Column {
                     width: parent.width
-                    spacing: 0
+                    spacing: 12
 
-                    Repeater {
-                        model: [
-                            { k: qsTr("今日实验"), v: qsTr("8 次") },
-                            { k: qsTr("本周实验"), v: qsTr("45 次") },
-                            { k: qsTr("本月实验"), v: qsTr("187 次") },
-                            { k: qsTr("总实验数"), v: qsTr("1,245 次") },
-                            { k: qsTr("成功率"), v: "98.7%" },
-                            { k: qsTr("累计运行时长"), v: qsTr("2,156 小时") }
-                        ]
-                        delegate: RowLayout {
-                            required property var modelData
-                            width: parent.width
-                            height: 32
-                            Label {
-                                text: modelData.k
-                                font.pixelSize: 13
-                                color: Theme.textSecondary
-                            }
-                            Item { Layout.fillWidth: true }
-                            Label {
-                                text: modelData.v
-                                font.pixelSize: 13
-                                color: modelData.k === qsTr("成功率") ? Theme.successColor : Theme.textPrimary
-                                font.weight: Font.Medium
-                            }
-                        }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("今日实验")
+                        value: qsTr("8 次")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("本周实验")
+                        value: qsTr("45 次")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("本月实验")
+                        value: qsTr("187 次")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("总实验数")
+                        value: qsTr("1,245 次")
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("成功率")
+                        value: "98.7%"
+                        valueColor: root._successFg
+                    }
+                    EcDeviceInfoRow {
+                        width: parent.width
+                        label: qsTr("累计运行时长")
+                        value: qsTr("2,156 小时")
+                        showBottomBorder: false
                     }
                 }
             }

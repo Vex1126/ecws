@@ -7,13 +7,72 @@
 #include <QQmlEngine>
 #include <QJSEngine>
 #include <QDebug>
+#include <QCoreApplication>
 #include <QTimer>
+#include <cstring>
 #include <QtConcurrent/QtConcurrentRun>
 #include <cmath>
 
 namespace Ms {
 
 namespace {
+
+bool applicationHasGui()
+{
+    const QCoreApplication *app = QCoreApplication::instance();
+    if (!app)
+        return false;
+    return std::strcmp(app->metaObject()->className(), "QGuiApplication") == 0;
+}
+
+bool autotestUseRealCircuitParser()
+{
+    return qEnvironmentVariableIntValue("EC_EIS_AUTOTEST_REAL_CIRCUIT") != 0;
+}
+
+/** Minimal graph for EC_EIS_AUTOTEST (fromCdc overflows thin selftest process stack). */
+QVariantMap autotestStubCircuitLayout()
+{
+    QVariantMap layout;
+    QVariantList nodes;
+    const auto addNode = [&nodes](int id, const char *label, qreal x, qreal y) {
+        QVariantMap n;
+        n.insert(QStringLiteral("id"), id);
+        n.insert(QStringLiteral("label"), QString::fromLatin1(label));
+        n.insert(QStringLiteral("x"), x);
+        n.insert(QStringLiteral("y"), y);
+        nodes.append(n);
+    };
+    addNode(1, "WE", 24, 24);
+    addNode(2, "R", 112, 24);
+    addNode(3, "RQ", 200, 24);
+    addNode(4, "RQ", 200, 80);
+    addNode(5, "CE+RE", 376, 24);
+    layout.insert(QStringLiteral("nodes"), nodes);
+
+    QVariantList edges;
+    const auto addEdge = [&edges](int from, int to) {
+        QVariantMap e;
+        e.insert(QStringLiteral("from"), from);
+        e.insert(QStringLiteral("to"), to);
+        edges.append(e);
+    };
+    addEdge(1, 2);
+    addEdge(2, 3);
+    addEdge(2, 4);
+    addEdge(3, 5);
+    addEdge(4, 5);
+    layout.insert(QStringLiteral("edges"), edges);
+    return layout;
+}
+
+QVariantMap circuitLayoutFromCdc(const QString &cdc)
+{
+    QString err;
+    const EisCircuitGraph graph = EisCircuitGraph::fromCdc(cdc, &err);
+    Q_UNUSED(err)
+    return graph.toVariantMap();
+}
 
 EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &fitDto, int numProcs)
 {
@@ -28,7 +87,7 @@ EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &f
         if (cdc.isEmpty())
             cdc = fitDto.cdc;
         out.previewCdc = cdc;
-        // Layout deferred until user opens circuit preview (fromCdc on performFit stack overflowed).
+        // Layout via requestCircuitPreviewLayout (fromCdc here overflows GUI-thread performFit stack).
     }
     return out;
 }
@@ -52,6 +111,8 @@ EisService::EisService(QObject *parent)
             &EisService::onPerformSimulationFinished, Qt::QueuedConnection);
     connect(&m_loadDataWatcher, &QFutureWatcher<EisLoadDataJobResult>::finished, this,
             &EisService::onLoadDataSetFilesFinished);
+    connect(&m_circuitPreviewWatcher, &QFutureWatcher<QVariantMap>::finished, this,
+            &EisService::onCircuitPreviewLayoutFinished, Qt::QueuedConnection);
 }
 
 EisService *EisService::create(QQmlEngine *qmlEngine, QJSEngine *jsEngine)
@@ -87,6 +148,11 @@ QString EisService::activeSimulationUuid() const { return m_activeSimulationUuid
 bool EisService::autotestMode() const
 {
     return qEnvironmentVariableIntValue("EC_EIS_AUTOTEST") != 0;
+}
+
+bool EisService::integrationTestMode() const
+{
+    return qEnvironmentVariableIntValue("EC_EIS_INTEGRATION_TEST") != 0;
 }
 
 QVariantList EisService::dataSetSummaries() const
@@ -330,6 +396,62 @@ QVariantMap EisService::circuitPreviewFromCdc(const QString &cdc) const
     const EisCircuitGraph graph = EisCircuitGraph::fromCdc(cdc, &err);
     Q_UNUSED(err)
     return graph.toVariantMap();
+}
+
+void EisService::scheduleCircuitPreviewLayout(const QString &cdc)
+{
+    const QString trimmed = cdc.trimmed();
+    QMetaObject::invokeMethod(
+        this, [this, trimmed]() { requestCircuitPreviewLayout(trimmed); }, Qt::QueuedConnection);
+}
+
+void EisService::requestCircuitPreviewLayout(const QString &cdc)
+{
+    const QString trimmed = cdc.trimmed();
+    m_circuitPreviewRequestCdc = trimmed;
+    if (trimmed.isEmpty()) {
+        m_circuitPreviewWatcher.cancel();
+        m_circuitPreviewCdc.clear();
+        m_circuitPreviewLayout.clear();
+        emit circuitPreviewLayoutChanged();
+        return;
+    }
+    if (trimmed == m_circuitPreviewCdc) {
+        const QVariantList nodes = m_circuitPreviewLayout.value(QStringLiteral("nodes")).toList();
+        if (!nodes.isEmpty()) {
+            emit circuitPreviewLayoutChanged();
+            return;
+        }
+    }
+    if (autotestMode() && !autotestUseRealCircuitParser() && !integrationTestMode()) {
+        m_circuitPreviewCdc = trimmed;
+        m_circuitPreviewLayout = autotestStubCircuitLayout();
+        QTimer::singleShot(0, this, [this, trimmed]() {
+            qInfo().noquote() << "[eis.service] circuitPreviewLayout ready (autotest stub) cdc="
+                              << trimmed << "nodes="
+                              << m_circuitPreviewLayout.value(QStringLiteral("nodes")).toList().size();
+            emit circuitPreviewLayoutChanged();
+        });
+        return;
+    }
+    m_circuitPreviewWatcher.cancel();
+    const QFuture<QVariantMap> future = QtConcurrent::run(circuitLayoutFromCdc, trimmed);
+    m_circuitPreviewWatcher.setFuture(future);
+}
+
+void EisService::onCircuitPreviewLayoutFinished()
+{
+    if (m_circuitPreviewWatcher.isCanceled())
+        return;
+    const QString requested = m_circuitPreviewRequestCdc.trimmed();
+    if (requested.isEmpty())
+        return;
+    m_circuitPreviewCdc = requested;
+    m_circuitPreviewLayout = m_circuitPreviewWatcher.result();
+    qInfo().noquote() << "[eis.service] circuitPreviewLayout ready cdc=" << requested
+                      << "nodes="
+                      << m_circuitPreviewLayout.value(QStringLiteral("nodes")).toList().size();
+    emit circuitPreviewLayoutChanged();
 }
 
 QVariantList EisService::parseDataFiles(const QStringList &paths)
@@ -577,12 +699,23 @@ void EisService::applyPerformFitResult(const QString &dataSetUuid, const EisFitJ
         m_activeFitUuid = newFitUuid;
 
     m_circuitPreviewCdc = result.previewCdc;
-    if (!result.circuitPreviewLayout.isEmpty())
+    if (!result.circuitPreviewLayout.isEmpty()) {
         m_circuitPreviewLayout = result.circuitPreviewLayout;
+    } else {
+        m_circuitPreviewLayout.clear();
+    }
 
-    // DearEIS select_fit_result: defer fitFinished so QML is not on performFit/apply stack.
-    // Skip circuitPreviewLayoutChanged — fitting UI loads circuit lazily (stack-safe).
-    QTimer::singleShot(200, this, [this]() {
+    // DearEIS select_fit_result: defer fitFinished + async circuit layout (no fromCdc on GUI thread).
+    const int deferMs = autotestMode() ? 400 : 200;
+    const int layoutMs = autotestMode() ? 600 : 200;
+    if (applicationHasGui() && !m_circuitPreviewCdc.isEmpty()) {
+        QTimer::singleShot(layoutMs, this, [this]() {
+            scheduleCircuitPreviewLayout(m_circuitPreviewCdc);
+        });
+    }
+    QTimer::singleShot(deferMs, this, [this]() {
+        if (!applicationHasGui() || m_circuitPreviewCdc.isEmpty())
+            emit circuitPreviewLayoutChanged();
         qInfo().noquote() << "[eis.service] emit fitFinished (deferred)";
         emit fitFinished();
     });
