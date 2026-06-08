@@ -6,6 +6,8 @@ Item {
     id: root
 
     property var tabs: []
+    /** When non-empty, per-tab enabled flags (missing entries default to true). */
+    property var tabEnabled: []
     property int currentIndex: 0
 
     property color activeTextColor: Theme.inesaPrimaryBlue
@@ -17,6 +19,7 @@ Item {
     property int tabHorizontalPadding: 20
     property int tabSpacing: 24
     property int leftMargin: 0
+    property int barHeight: 44
 
     property int indicatorHeight: 4
     property int indicatorRadius: 2
@@ -25,7 +28,15 @@ Item {
 
     signal tabClicked(int index)
 
-    implicitHeight: 44
+    function isTabEnabled(index) {
+        if (root.tabEnabled.length === 0)
+            return true
+        if (index < 0 || index >= root.tabEnabled.length)
+            return true
+        return !!root.tabEnabled[index]
+    }
+
+    implicitHeight: barHeight
 
     Row {
         anchors.left: parent.left
@@ -39,8 +50,9 @@ Item {
             delegate: Item {
                 required property int index
                 required property string modelData
+                readonly property bool enabled: root.isTabEnabled(index)
                 width: Math.max(root.tabMinWidth, tabLabel.implicitWidth + root.tabHorizontalPadding)
-                height: root.height
+                height: root.barHeight
 
                 Label {
                     id: tabLabel
@@ -48,6 +60,7 @@ Item {
                     anchors.topMargin: 4
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: modelData
+                    opacity: enabled ? 1.0 : 0.45
                     color: index === root.currentIndex ? root.activeTextColor : root.inactiveTextColor
                     font.pixelSize: root.labelFontPixelSize
                     font.weight: index === root.currentIndex ? Font.Medium : Font.Normal
@@ -65,7 +78,8 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
+                    enabled: enabled
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: root.tabClicked(index)
                 }
             }

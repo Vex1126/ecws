@@ -53,11 +53,15 @@ QString readElementToken(const QString &s, int *index, QString *extendedSuffixOu
             *index += sym.size();
             if (extendedSuffixOut)
                 extendedSuffixOut->clear();
-            if (*index < s.size() && s.at(*index) == QLatin1Char('{')) {
+            if (extendedSuffixOut) {
                 const int extStart = *index;
-                skipExtendedParameterBlock(s, index);
-                if (extendedSuffixOut)
+                while (*index < s.size() && s.at(*index) == QLatin1Char('{'))
+                    skipExtendedParameterBlock(s, index);
+                if (*index > extStart)
                     *extendedSuffixOut = s.mid(extStart, *index - extStart);
+            } else {
+                while (*index < s.size() && s.at(*index) == QLatin1Char('{'))
+                    skipExtendedParameterBlock(s, index);
             }
             return sym;
         }

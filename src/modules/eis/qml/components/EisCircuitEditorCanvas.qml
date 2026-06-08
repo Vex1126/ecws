@@ -13,14 +13,59 @@ Item {
     id: root
 
     readonly property var editor: EisService.circuitEditor
+    /** Optional — when set, node label font matches sidebar palette (EisCircuitEditorStyle.fontSmall). */
+    property var editorStyle: null
     property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
-    readonly property real nodeWidth: 50 * uiScale
-    readonly property real nodeHeaderHeight: 30 * uiScale
-    readonly property real nodeFooterHeight: 15 * uiScale
+    readonly property real nodeSizeScale: 0.6
+    readonly property int nodeLabelFontSize: editorStyle ? editorStyle.fontSmall : (Theme.fontSizeSmall || 12)
+    readonly property real nodeWidth: 50 * nodeSizeScale * uiScale
+    readonly property real nodeHeaderHeight: 30 * nodeSizeScale * uiScale
+    readonly property real nodeFooterHeight: 15 * nodeSizeScale * uiScale
     readonly property real nodeHeight: nodeHeaderHeight + nodeFooterHeight
-    readonly property real portSize: 10 * uiScale
-    readonly property real portHit: 22 * uiScale
+    readonly property real headerRatio: nodeHeaderHeight / nodeHeight
+    readonly property real portSize: 10 * nodeSizeScale * uiScale
+    readonly property real portHit: 22 * nodeSizeScale * uiScale
     readonly property real wireWidth: 1.5 * uiScale
+
+    function nodeBorderColor(kind, invalid, selected) {
+        if (invalid)
+            return "#f87171"
+        if (selected)
+            return accentColor
+        if (kind === "we" || kind === "cere")
+            return darkTheme ? "#4b5563" : (Theme.inesaPrimaryBlue || "#1996C6")
+        if (kind === "container")
+            return darkTheme ? "#92400e" : "#D97706"
+        return darkTheme ? "#4b5563" : (Theme.borderColor2 || "#94A3B8")
+    }
+
+    readonly property real nodeCornerRadius: Math.max(2, Math.min(4, nodeWidth * 0.12))
+    readonly property int nodeBorderWidthNormal: 1
+    readonly property int nodeBorderWidthSelected: 2
+
+    function nodeBorderWidth(selected) {
+        return selected ? root.nodeBorderWidthSelected : root.nodeBorderWidthNormal
+    }
+
+    function nodeHeaderTopColor(kind, invalid) {
+        if (invalid)
+            return darkTheme ? "#4a2020" : "#FEE2E2"
+        if (kind === "we" || kind === "cere")
+            return darkTheme ? "#2a3548" : "#F0F8FC"
+        if (kind === "container")
+            return darkTheme ? "#3d3520" : "#FFFBEB"
+        return darkTheme ? "#2d2d33" : "#FFFFFF"
+    }
+
+    function nodeHeaderBottomColor(kind, invalid) {
+        if (invalid)
+            return darkTheme ? "#4a2020" : "#FEE2E2"
+        if (kind === "we" || kind === "cere")
+            return darkTheme ? "#2a3548" : "#E8F4FC"
+        if (kind === "container")
+            return darkTheme ? "#3d3520" : "#FEF3C7"
+        return darkTheme ? "#2d2d33" : "#F5F7FA"
+    }
 
     property int linkFromId: 0
     property bool wiringActive: false
@@ -45,6 +90,8 @@ Item {
 
     property var liveNodePos: ({})
     property int livePosEpoch: 0
+    /** Local epoch — forces Repeater/model refresh without relying on graphRevision in C++. */
+    property int graphEpoch: 0
     property int selectionRevision: 0
     property int draggingNodeId: 0
     property bool nodeDragActive: false
@@ -204,7 +251,7 @@ Item {
         var dx = p2.x - p1.x
         var absDx = Math.abs(dx)
         var absDy = Math.abs(p2.y - p1.y)
-        return Math.max(36 * uiScale, absDx * 0.5, absDy * 0.4)
+        return Math.max(22 * uiScale, absDx * 0.5, absDy * 0.4)
     }
 
     function paintWire(ctx, p1, p2, color, lineWidth) {
@@ -238,25 +285,35 @@ Item {
         root.contentHeight = maxY
     }
 
+    function refreshFromEditor() {
+        root.recomputeContentSize()
+        root.refreshLinks()
+        if (!root.nodeDragActive) {
+            root.liveNodePos = {}
+            root.livePosEpoch++
+        }
+        linksCanvas.requestPaint()
+    }
+
+    /** Parse / graph rebuild — reset drag cache and force node delegates to rebuild. */
+    function forceGraphRefresh() {
+        root.graphEpoch++
+        root.liveNodePos = {}
+        root.livePosEpoch++
+        root.linkFromId = 0
+        root.wiringActive = false
+        root.refreshFromEditor()
+    }
+
     Connections {
         target: root.editor
         function onGraphChanged() {
-            root.recomputeContentSize()
-            root.refreshLinks()
-            var live = root.liveNodePos
-            var list = root.editor.nodes || []
-            var valid = {}
-            for (var i = 0; i < list.length; ++i)
-                valid[Number(list[i].id)] = true
-            var next = {}
-            for (var key in live) {
-                if (valid[Number(key)] !== undefined)
-                    next[key] = live[key]
-            }
-            if (Object.keys(next).length !== Object.keys(live).length) {
-                root.liveNodePos = next
-                root.livePosEpoch++
-            }
+            root.graphEpoch++
+            root.refreshFromEditor()
+        }
+        function onGraphRevisionChanged() {
+            root.graphEpoch++
+            root.refreshFromEditor()
         }
         function onSelectedNodeIdsChanged() {
             root.selectionRevision++
@@ -320,6 +377,7 @@ Item {
                     var ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     var _epoch = root.livePosEpoch
+                    var _graphEpoch = root.graphEpoch
                     var links = root.displayLinks
                     var wireColor = root.darkTheme ? "#9ca3af" : root.accentColor
                     var lineW = root.wireWidth
@@ -364,7 +422,10 @@ Item {
             // --- nodes (body + ports move together) ---
             Repeater {
                 id: nodeRepeater
-                model: root.editor.nodes
+                model: {
+                    var _epoch = root.graphEpoch
+                    return root.editor.nodes
+                }
                 z: 2
 
                 delegate: Item {
@@ -397,72 +458,85 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        id: nodeShell
+                    Item {
+                        id: nodeVisual
                         anchors.fill: parent
-                        radius: 4
-                        color: "transparent"
-                        clip: true
-                        border.color: {
-                            var _sel = root.selectionRevision
-                            if (modelData.invalid)
-                                return "#f87171"
-                            return root.isNodeSelected(modelData.id)
-                                   ? root.accentColor
-                                   : (root.darkTheme ? "#4b5563" : "#CBD5E1")
-                        }
-                        border.width: {
-                            var _sel = root.selectionRevision
-                            return root.isNodeSelected(modelData.id) ? 2 : 1
-                        }
                         z: 0
 
-                        Rectangle {
-                            id: headerBand
-                            width: parent.width
-                            height: root.nodeHeaderHeight
-                            color: modelData.invalid
-                                  ? (root.darkTheme ? "#4a2020" : "#FEE2E2")
-                                  : (modelData.kind === "we" || modelData.kind === "cere")
-                                    ? (root.darkTheme ? "#2a3548" : "#E8F4FC")
-                                    : modelData.kind === "container"
-                                      ? (root.darkTheme ? "#3d3520" : "#FEF3C7")
-                                      : (root.darkTheme ? "#2d2d33" : "#FFFFFF")
+                        readonly property bool nodeSelected: {
+                            var _sel = root.selectionRevision
+                            return root.isNodeSelected(modelData.id)
                         }
+                        readonly property color borderColor: root.nodeBorderColor(
+                            modelData.kind, modelData.invalid, nodeSelected)
+                        readonly property int borderWidth: root.nodeBorderWidth(nodeSelected)
 
                         Rectangle {
-                            id: footerBand
-                            width: parent.width
-                            height: root.nodeFooterHeight
-                            y: root.nodeHeaderHeight
-                            color: {
-                                var _sel = root.selectionRevision
-                                if (modelData.invalid)
-                                    return root.darkTheme ? "#7f1d1d" : "#FCA5A5"
-                                if (root.isNodeSelected(modelData.id))
-                                    return root.accentColor
-                                return root.darkTheme ? "#52525b" : "#E2E8F0"
-                            }
-                        }
+                            id: nodeBody
+                            anchors.fill: parent
+                            radius: root.nodeCornerRadius
+                            color: root.nodeHeaderBottomColor(modelData.kind, modelData.invalid)
+                            clip: true
 
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: (root.nodeHeaderHeight - height) / 2
-                            width: parent.width - 4
-                            horizontalAlignment: Text.AlignHCenter
-                            text: {
-                                if (modelData.kind === "container" && modelData.innerCdc) {
-                                    var inner = modelData.innerCdc
-                                    if (inner.length > 0 && inner[0] === "[")
-                                        inner = inner.substring(1, inner.length - 1)
-                                    return inner.length > 0 ? ("Ctr\n" + inner) : "Ctr"
+                            Rectangle {
+                                id: headerBand
+                                width: parent.width
+                                height: parent.height * root.headerRatio
+                                gradient: Gradient {
+                                    orientation: Gradient.Vertical
+                                    GradientStop {
+                                        position: 0
+                                        color: root.nodeHeaderTopColor(modelData.kind, modelData.invalid)
+                                    }
+                                    GradientStop {
+                                        position: 1
+                                        color: root.nodeHeaderBottomColor(modelData.kind, modelData.invalid)
+                                    }
                                 }
-                                return modelData.label || ""
                             }
-                            font.pixelSize: modelData.kind === "container"
-                                          ? (Theme.fontSizeCaption || 10)
-                                          : (Theme.fontSizeSmall || 12)
-                            color: root.darkTheme ? "#ececf0" : Theme.textPrimary
+
+                            Rectangle {
+                                id: footerBand
+                                width: parent.width
+                                height: parent.height - headerBand.height
+                                y: headerBand.height
+                                color: {
+                                    var _sel = root.selectionRevision
+                                    if (modelData.invalid)
+                                        return root.darkTheme ? "#7f1d1d" : "#FCA5A5"
+                                    if (nodeVisual.nodeSelected)
+                                        return root.accentColor
+                                    return root.darkTheme ? "#52525b" : "#E2E8F0"
+                                }
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: (headerBand.height - height) / 2
+                                width: parent.width - 4
+                                horizontalAlignment: Text.AlignHCenter
+                                text: {
+                                    if (modelData.kind === "container" && modelData.innerCdc) {
+                                        var inner = modelData.innerCdc
+                                        if (inner.length > 0 && inner[0] === "[")
+                                            inner = inner.substring(1, inner.length - 1)
+                                        return inner.length > 0 ? ("Ctr\n" + inner) : "Ctr"
+                                    }
+                                    return modelData.label || ""
+                                }
+                                font.pixelSize: root.nodeLabelFontSize
+                                color: root.darkTheme ? "#ececf0" : Theme.textPrimary
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: root.nodeCornerRadius
+                            color: "transparent"
+                            border.width: nodeVisual.borderWidth
+                            border.color: nodeVisual.borderColor
+                            antialiasing: true
+                            z: 1
                         }
                     }
 

@@ -44,6 +44,8 @@ Popup {
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
     property bool _acceptedViaOk: false
+    property int mainTabIndex: 0
+    property int sidebarTabIndex: 0
 
     Overlay.modal: Rectangle { color: "#99000000" }
 
@@ -110,16 +112,9 @@ Popup {
         root.editor.setPreviewDataRows(root.previewDataRows || [])
         root.editor.setNumPerDecade(10)
         root.editor.loadFromCdc(cdcBar.cdcText)
-        mainTabBar.currentIndex = 0
-        sidebarTabBar.currentIndex = 0
-    }
-
-    Connections {
-        target: root.editor
-        function onGraphChanged() {
-            if (mainTabBar.currentIndex === 0)
-                cdcBar.cdcText = root.editor.basicCdc
-        }
+        cdcBar.syncDisplayFromEditor(true)
+        mainTabIndex = 0
+        sidebarTabIndex = 0
     }
 
     onClosed: {
@@ -134,12 +129,17 @@ Popup {
         sequences: ["Ctrl+Tab"]
         context: Qt.WindowShortcut
         enabled: root.opened
-        onActivated: mainTabBar.currentIndex = 1 - mainTabBar.currentIndex
+        onActivated: {
+            if (root.mainTabIndex === 0 && root.editor.circuitValid)
+                root.mainTabIndex = 1
+            else if (root.mainTabIndex === 1)
+                root.mainTabIndex = 0
+        }
     }
     Shortcut {
         sequences: ["Delete", "Backspace"]
         context: Qt.WindowShortcut
-        enabled: root.opened && mainTabBar.currentIndex === 0
+        enabled: root.opened && root.mainTabIndex === 0
         onActivated: {
             if (root.editor.removeSelectedNodes() > 0)
                 return
@@ -157,7 +157,7 @@ Popup {
         }
     }
     Keys.onPressed: function(event) {
-        if (!root.opened || mainTabBar.currentIndex !== 0)
+        if (!root.opened || root.mainTabIndex !== 0)
             return
         if (event.key !== Qt.Key_Delete && event.key !== Qt.Key_Backspace)
             return
@@ -215,48 +215,29 @@ Popup {
             }
         }
 
-        TabBar {
-            id: mainTabBar
+        Rectangle {
             Layout.fillWidth: true
-            background: Rectangle { color: root.de.panelBg }
+            Layout.preferredHeight: 44
+            color: root.de.panelBg
+            border.color: root.de.border
+            border.width: 1
 
-            TabButton {
-                text: qsTr("电路图")
-                width: implicitWidth + 20
-                contentItem: Label {
-                    text: parent.text
-                    color: parent.checked ? root.de.text : root.de.textDim
-                    horizontalAlignment: Text.AlignHCenter
-                    font.pixelSize: root.de.fontBody
-                }
-                background: Rectangle {
-                    color: parent.checked ? root.de.canvasBg : "transparent"
-                    border.color: parent.checked ? root.de.accent : "transparent"
-                    border.width: parent.checked ? 2 : 0
-                }
-            }
-            TabButton {
-                text: qsTr("参数")
-                width: implicitWidth + 20
-                enabled: root.editor.circuitValid
-                contentItem: Label {
-                    text: parent.text
-                    color: parent.checked ? root.de.text : root.de.textDim
-                    horizontalAlignment: Text.AlignHCenter
-                    font.pixelSize: root.de.fontBody
-                }
-                background: Rectangle {
-                    color: parent.checked ? root.de.canvasBg : "transparent"
-                    border.color: parent.checked ? root.de.accent : "transparent"
-                    border.width: parent.checked ? 2 : 0
-                }
+            EisComp.EisUnderlineTabBar {
+                id: mainTabBar
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                tabs: [qsTr("电路图"), qsTr("参数")]
+                currentIndex: root.mainTabIndex
+                tabEnabled: [true, root.editor.circuitValid]
+                labelFontPixelSize: root.de.fontBody
+                onTabClicked: function(index) { root.mainTabIndex = index }
             }
         }
 
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: mainTabBar.currentIndex
+            currentIndex: root.mainTabIndex
 
             // ================= Diagram =================
             ColumnLayout {
@@ -282,34 +263,24 @@ Popup {
                             anchors.margins: 6
                             spacing: 6
 
-                            TabBar {
+                            EisComp.EisUnderlineTabBar {
                                 id: sidebarTabBar
                                 Layout.fillWidth: true
-                                background: Rectangle { color: "transparent" }
-                                TabButton {
-                                    text: qsTr("元件")
-                                    width: implicitWidth + 12
-                                    contentItem: Label {
-                                        text: parent.text
-                                        color: parent.checked ? root.de.text : root.de.textDim
-                                        font.pixelSize: root.de.fontSmall
-                                    }
-                                }
-                                TabButton {
-                                    text: qsTr("节点")
-                                    width: implicitWidth + 12
-                                    contentItem: Label {
-                                        text: parent.text
-                                        color: parent.checked ? root.de.text : root.de.textDim
-                                        font.pixelSize: root.de.fontSmall
-                                    }
-                                }
+                                Layout.preferredHeight: 36
+                                tabs: [qsTr("元件"), qsTr("节点")]
+                                currentIndex: root.sidebarTabIndex
+                                labelFontPixelSize: root.de.fontSmall
+                                barHeight: 36
+                                tabMinWidth: 56
+                                tabSpacing: 8
+                                tabHorizontalPadding: 8
+                                onTabClicked: function(index) { root.sidebarTabIndex = index }
                             }
 
                             StackLayout {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                currentIndex: sidebarTabBar.currentIndex
+                                currentIndex: root.sidebarTabIndex
 
                                 // Elements list (DearEIS scroll list)
                                 ColumnLayout {
@@ -559,6 +530,7 @@ Popup {
                         Layout.fillHeight: true
                         darkTheme: root.darkTheme
                         accentColor: root.de.accent
+                        editorStyle: root.de
                         uiScale: root.uiScale
                     }
                 }
@@ -568,6 +540,7 @@ Popup {
                     id: cdcBar
                     Layout.fillWidth: true
                     editor: root.editor
+                    canvas: circuitCanvas
                     style: root.de
                 }
 

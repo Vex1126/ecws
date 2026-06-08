@@ -111,6 +111,8 @@ public:
     Q_INVOKABLE void prepareCircuitEditor(const QString &initialCdc,
                                           const QVariantList &previewDataRows = {},
                                           int numPerDecade = 10);
+    /** Parse CDC input in the circuit editor and refresh graph + derived CDC fields. */
+    Q_INVOKABLE bool parseCircuitEditorCdc(const QString &cdc);
 
     Q_INVOKABLE QStringList cnlsMethodLabels() const;
     Q_INVOKABLE QStringList fitWeightLabels() const;

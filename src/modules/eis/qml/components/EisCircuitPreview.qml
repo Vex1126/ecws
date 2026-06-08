@@ -16,9 +16,11 @@ Item {
     property bool suspendPaint: false
     property var graph: ({})
     readonly property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
-    readonly property real nodeWidth: 50 * uiScale
-    readonly property real nodeHeaderHeight: 30 * uiScale
-    readonly property real nodeFooterHeight: 15 * uiScale
+    readonly property real nodeSizeScale: 0.6
+    readonly property int nodeLabelFontSize: Theme.fontSizeSmall || 12
+    readonly property real nodeWidth: 50 * nodeSizeScale * uiScale
+    readonly property real nodeHeaderHeight: 30 * nodeSizeScale * uiScale
+    readonly property real nodeFooterHeight: 15 * nodeSizeScale * uiScale
     readonly property real nodeHeight: nodeHeaderHeight + nodeFooterHeight
     readonly property real wireWidth: 1.5 * uiScale
     readonly property color accentColor: Theme.inesaPrimaryBlue || "#2563EB"
@@ -93,7 +95,7 @@ Item {
     function wireCurveOffset(x1, y1, x2, y2) {
         var absDx = Math.abs(x2 - x1)
         var absDy = Math.abs(y2 - y1)
-        return Math.max(36 * uiScale, absDx * 0.5, absDy * 0.4)
+        return Math.max(22 * uiScale, absDx * 0.5, absDy * 0.4)
     }
 
     function roundRectPath(ctx, x, y, w, h, r) {
@@ -123,17 +125,19 @@ Item {
         var h = root.nodeHeight
         var r = 4
 
-        var headerColor = isTerminal ? "#E8F4FC"
-            : isContainer ? "#FEF3C7"
-            : isDummy ? "#F8FAFC"
-            : "#FFFFFF"
+        var headerTop = isTerminal ? "#F0F8FC" : isContainer ? "#FFFBEB" : isDummy ? "#F8FAFC" : "#FFFFFF"
+        var headerBottom = isTerminal ? "#E8F4FC" : isContainer ? "#FEF3C7" : isDummy ? "#F8FAFC" : "#F5F7FA"
         var footerColor = "#E2E8F0"
-        var borderColor = "#CBD5E1"
+        var borderColor = isTerminal ? "#1996C6" : isContainer ? "#D97706" : "#CBD5E1"
+
+        var grad = ctx.createLinearGradient(x, y, x, y + hh)
+        grad.addColorStop(0, headerTop)
+        grad.addColorStop(1, headerBottom)
 
         ctx.save()
         roundRectPath(ctx, x, y, w, h, r)
         ctx.clip()
-        ctx.fillStyle = headerColor
+        ctx.fillStyle = grad
         ctx.fillRect(x, y, w, hh)
         ctx.fillStyle = footerColor
         ctx.fillRect(x, y + hh, w, fh)
@@ -145,8 +149,8 @@ Item {
         ctx.stroke()
 
         ctx.fillStyle = "#1F2937"
-        var labelPx = Math.round(11 * root.uiScale)
-        ctx.font = isTerminal ? ("500 " + labelPx + "px sans-serif") : (labelPx + "px sans-serif")
+        ctx.font = isTerminal ? ("500 " + root.nodeLabelFontSize + "px sans-serif")
+                               : (root.nodeLabelFontSize + "px sans-serif")
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
         ctx.fillText(n.label, x + w / 2, y + hh / 2)

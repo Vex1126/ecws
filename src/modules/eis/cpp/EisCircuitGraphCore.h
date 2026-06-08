@@ -83,8 +83,8 @@ private:
     int m_nextDummyId = -2;
     bool m_graphEdited = false;
 
-    static constexpr qreal kNodeWidth = 50.0;
-    static constexpr qreal kNodeHeight = 45.0;
+    static constexpr qreal kNodeWidth = 30.0;
+    static constexpr qreal kNodeHeight = 27.0;
     static constexpr qreal kGapX = 48.0;
     static constexpr qreal kGapY = 52.0;
     static constexpr qreal kXOffset = 24.0;

@@ -177,6 +177,7 @@ Popup {
                 id: subCanvas
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                editorStyle: deStyle
                 uiScale: root.uiScale
             }
         }

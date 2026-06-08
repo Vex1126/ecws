@@ -57,7 +57,6 @@ void EisCircuitEditor::syncFromGraphRebuild()
 void EisCircuitEditor::finishGraphEdit()
 {
     syncFromGraphRebuild();
-    emitGraph();
     if (m_circuitValid)
         refreshParameters();
     else {
@@ -67,6 +66,7 @@ void EisCircuitEditor::finishGraphEdit()
         emit parametersChanged();
         emit previewChanged();
     }
+    emitGraph();
 }
 
 QVariantList EisCircuitEditor::nodes() const
@@ -201,6 +201,7 @@ void EisCircuitEditor::clear()
         m_subEditContainerId = 0;
         emit subcircuitEditChanged();
     }
+    bumpGraphRevision();
     m_graph.clear();
     m_graph.initTerminals();
     m_selectedNodeId = 0;
@@ -258,11 +259,27 @@ QVariantList EisCircuitEditor::elementPaletteEntries() const
 
 void EisCircuitEditor::loadFromCdc(const QString &cdc)
 {
+    if (m_subEditActive) {
+        m_subEditActive = false;
+        m_subEditContainerId = 0;
+        emit subcircuitEditChanged();
+    }
+    bumpGraphRevision();
+    clearNodeSelection();
+
     QString err;
-    if (!m_graph.loadFromCdc(cdc, &err) && !err.isEmpty()) {
-        m_statusMessage = err;
+    if (!m_graph.loadFromCdc(cdc, &err)) {
+        syncFromGraphRebuild();
+        m_statusMessage = err.isEmpty() ? QStringLiteral("Unable to parse circuit CDC") : err;
         m_circuitValid = false;
+        m_extendedCdc = m_basicCdc;
+        m_parameters.clear();
+        m_parametersReady = false;
+        m_simPreviewRows.clear();
+        m_pyimpspecError.clear();
         emitGraph();
+        emit parametersChanged();
+        emit previewChanged();
         return;
     }
     finishGraphEdit();
@@ -656,6 +673,12 @@ bool EisCircuitEditor::tryAcceptCdc(QString *cdcOut)
     if (cdcOut)
         *cdcOut = acceptCdc;
     return true;
+}
+
+void EisCircuitEditor::bumpGraphRevision()
+{
+    ++m_graphRevision;
+    emit graphRevisionChanged();
 }
 
 void EisCircuitEditor::emitGraph()

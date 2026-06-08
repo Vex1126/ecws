@@ -66,6 +66,41 @@ int main(int argc, char *argv[])
     if (!acceptBasicContains(editor, QStringLiteral("RQ"), &rqCdc))
         return EXIT_FAILURE;
 
+    // Parse button path: R(RQ)(RQ) → (C[RW]) must replace graph + bump revision.
+    {
+        const int revBefore = editor.graphRevision();
+        const int nodesBefore = editor.nodes().size();
+        editor.parseCdcInput(QStringLiteral("(C[RW])"));
+        if (editor.graphRevision() <= revBefore) {
+            std::fprintf(stderr, "[parse-cdc] graphRevision did not bump (%d -> %d)\n", revBefore,
+                         editor.graphRevision());
+            return EXIT_FAILURE;
+        }
+        if (!editor.circuitValid()) {
+            std::fprintf(stderr, "[parse-cdc] invalid: %s\n",
+                         editor.statusMessage().toUtf8().constData());
+            return EXIT_FAILURE;
+        }
+        if (editor.basicCdc().contains(QStringLiteral("RQ"))) {
+            std::fprintf(stderr, "[parse-cdc] basic still contains RQ: %s\n",
+                         editor.basicCdc().toUtf8().constData());
+            return EXIT_FAILURE;
+        }
+        if (!editor.basicCdc().contains(QStringLiteral("C"))
+            || !editor.basicCdc().contains(QStringLiteral("RW"))) {
+            std::fprintf(stderr, "[parse-cdc] basic missing C/RW: %s\n",
+                         editor.basicCdc().toUtf8().constData());
+            return EXIT_FAILURE;
+        }
+        if (editor.nodes().size() == nodesBefore) {
+            std::fprintf(stderr, "[parse-cdc] node count unchanged (%d)\n", nodesBefore);
+            return EXIT_FAILURE;
+        }
+        std::fprintf(stderr, "[parse-cdc] OK basic=%s nodes=%d rev=%d\n",
+                     editor.basicCdc().toUtf8().constData(), editor.nodes().size(),
+                     editor.graphRevision());
+    }
+
     editor.loadFromCdc(QStringLiteral(""));
     if (editor.circuitValid()) {
         std::fprintf(stderr, "empty CDC should not be valid\n");

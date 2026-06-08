@@ -1,8 +1,7 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Ms.EIS 1.0
 import "." as EisComp
 
 /**
@@ -13,14 +12,53 @@ Rectangle {
 
     required property var editor
     required property var style
+    /** Optional — explicit canvas refresh after Parse (Repeater cache). */
+    property var canvas: null
 
     property alias cdcText: cdcIn.text
+
+    /** Explicit sync — readOnly TextField bindings do not reliably track graphChanged. */
+    function syncDisplayFromEditor(updateInput) {
+        var ed = root.editor
+        basicOut.text = ed.basicCdc
+        extOut.text = ed.parametersReady ? ed.extendedCdc : ed.basicCdc
+        statusOut.text = ed.statusMessage
+        if (updateInput && !cdcIn.activeFocus)
+            cdcIn.text = ed.basicCdc
+    }
+
+    function runParse() {
+        var ed = EisService.circuitEditor
+        var text = cdcIn.text.trim()
+        cdcIn.focus = false
+        if (text.length === 0) {
+            ed.clear()
+            syncDisplayFromEditor(true)
+            if (root.canvas)
+                root.canvas.forceGraphRefresh()
+            return
+        }
+        ed.loadFromCdc(text)
+        syncDisplayFromEditor(true)
+        if (root.canvas)
+            root.canvas.forceGraphRefresh()
+    }
 
     color: style.panelBg
     border.color: style.border
     border.width: 1
 
     implicitHeight: content.implicitHeight + 20
+
+    Connections {
+        target: root.editor
+        function onGraphChanged() {
+            root.syncDisplayFromEditor(!cdcIn.activeFocus)
+        }
+        function onParametersChanged() {
+            root.syncDisplayFromEditor(false)
+        }
+    }
 
     ColumnLayout {
         id: content
@@ -49,20 +87,29 @@ Rectangle {
                     border.color: style.border
                     radius: style.radius
                 }
+                Keys.onReturnPressed: root.runParse()
+                Keys.onEnterPressed: root.runParse()
             }
             EisComp.EisCircuitEditorButton {
                 style: style
                 compact: true
                 text: qsTr("Parse")
-                onClicked: root.editor.parseCdcInput(cdcIn.text)
+                Layout.minimumWidth: implicitWidth
+                Layout.preferredHeight: implicitHeight
+                onClicked: root.runParse()
             }
             EisComp.EisCircuitEditorButton {
                 style: style
                 compact: true
                 text: qsTr("Clear")
+                Layout.minimumWidth: implicitWidth
+                Layout.preferredHeight: implicitHeight
                 onClicked: {
                     cdcIn.text = ""
-                    root.editor.clear()
+                    EisService.circuitEditor.clear()
+                    root.syncDisplayFromEditor(true)
+                    if (root.canvas)
+                        root.canvas.forceGraphRefresh()
                 }
             }
         }
@@ -80,7 +127,6 @@ Rectangle {
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
-                text: root.editor.basicCdc
                 font.pixelSize: style.fontSmall
                 color: root.editor.circuitValid ? style.text : style.error
                 font.family: "Consolas, monospace"
@@ -95,6 +141,8 @@ Rectangle {
                 compact: true
                 text: qsTr("复制到剪贴板")
                 enabled: basicOut.text.length > 0
+                Layout.minimumWidth: implicitWidth
+                Layout.preferredHeight: implicitHeight
                 onClicked: {
                     basicOut.selectAll()
                     basicOut.copy()
@@ -115,7 +163,6 @@ Rectangle {
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
-                text: root.editor.parametersReady ? root.editor.extendedCdc : root.editor.basicCdc
                 font.pixelSize: style.fontSmall
                 color: root.editor.circuitValid ? style.text : style.error
                 font.family: "Consolas, monospace"
@@ -130,6 +177,8 @@ Rectangle {
                 compact: true
                 text: qsTr("复制到剪贴板")
                 enabled: extOut.text.length > 0
+                Layout.minimumWidth: implicitWidth
+                Layout.preferredHeight: implicitHeight
                 onClicked: {
                     extOut.selectAll()
                     extOut.copy()
@@ -146,9 +195,9 @@ Rectangle {
                 font.pixelSize: style.fontSmall
             }
             TextField {
+                id: statusOut
                 Layout.fillWidth: true
                 readOnly: true
-                text: root.editor.statusMessage
                 font.pixelSize: style.fontSmall
                 color: root.editor.circuitValid ? style.ok : style.error
                 background: Rectangle {

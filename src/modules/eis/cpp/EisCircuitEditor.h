@@ -22,6 +22,7 @@ class EisCircuitEditor : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY graphChanged)
     Q_PROPERTY(bool circuitValid READ circuitValid NOTIFY graphChanged)
     Q_PROPERTY(QString basicCdc READ basicCdc NOTIFY graphChanged)
+    Q_PROPERTY(int graphRevision READ graphRevision NOTIFY graphRevisionChanged)
     Q_PROPERTY(QString extendedCdc READ extendedCdc NOTIFY parametersChanged)
     Q_PROPERTY(int selectedNodeId READ selectedNodeId WRITE setSelectedNodeId NOTIFY selectedNodeIdChanged)
     Q_PROPERTY(QVariantList selectedNodeIds READ selectedNodeIds NOTIFY selectedNodeIdsChanged)
@@ -49,6 +50,7 @@ public:
     QString statusMessage() const { return m_statusMessage; }
     bool circuitValid() const { return m_circuitValid; }
     QString basicCdc() const { return m_basicCdc; }
+    int graphRevision() const { return m_graphRevision; }
     QString extendedCdc() const { return m_extendedCdc; }
     int selectedNodeId() const { return m_selectedNodeId; }
     void setSelectedNodeId(int id);
@@ -106,6 +108,7 @@ public:
 
 signals:
     void graphChanged();
+    void graphRevisionChanged();
     void selectedNodeIdChanged();
     void selectedNodeIdsChanged();
     void parametersChanged();
@@ -118,6 +121,7 @@ private:
     void syncFromGraphRebuild();
     void finishGraphEdit();
     void emitGraph();
+    void bumpGraphRevision();
     void extractPreviewFrequencies();
     QVariantList parametersForBridge() const;
     void applySimulationResult(const QVariantMap &result);
@@ -129,6 +133,7 @@ private:
     bool m_useCppImpedance = true;
     QString m_statusMessage;
     bool m_circuitValid = false;
+    int m_graphRevision = 0;
     QString m_basicCdc;
     QString m_extendedCdc;
 

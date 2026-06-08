@@ -15,8 +15,8 @@ struct AstNode {
 };
 
 int layoutColumn = 0;
-constexpr qreal kNodeWidth = 50.0;
-constexpr qreal kNodeHeight = 45.0;
+constexpr qreal kNodeWidth = 30.0;
+constexpr qreal kNodeHeight = 27.0;
 constexpr qreal kGapX = 48.0;
 constexpr qreal kGapY = 52.0;
 constexpr qreal kXOffset = 24.0;

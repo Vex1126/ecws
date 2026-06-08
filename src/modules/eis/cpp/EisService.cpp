@@ -422,6 +422,12 @@ void EisService::prepareCircuitEditor(const QString &initialCdc,
     prepareCircuitEditorSession(input);
 }
 
+bool EisService::parseCircuitEditorCdc(const QString &cdc)
+{
+    m_circuitEditor.parseCdcInput(cdc.trimmed());
+    return m_circuitEditor.circuitValid();
+}
+
 QVariantMap EisService::circuitPreviewFromCdc(const QString &cdc) const
 {
     QString err;
