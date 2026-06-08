@@ -5,6 +5,7 @@ import Ms.EIS 1.0
 
 /**
  * DearEIS CircuitPreview — renders CDC as WE/elements/CE+RE node graph (C++ layout).
+ * Node metrics must stay in sync with EisCircuitEditorCanvas.qml.
  * Layout is requested only from EisWorkspacePage / EisService (never from here).
  */
 Item {
@@ -15,8 +16,12 @@ Item {
     property bool suspendPaint: false
     property var graph: ({})
     readonly property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
-    property real nodeWidth: 72 * uiScale
-    property real nodeHeight: 28 * uiScale
+    readonly property real nodeWidth: 50 * uiScale
+    readonly property real nodeHeaderHeight: 30 * uiScale
+    readonly property real nodeFooterHeight: 15 * uiScale
+    readonly property real nodeHeight: nodeHeaderHeight + nodeFooterHeight
+    readonly property real wireWidth: 1.5 * uiScale
+    readonly property color accentColor: Theme.inesaPrimaryBlue || "#2563EB"
 
     property bool _rebuildScheduled: false
     property string _lastCdc: ""
@@ -81,6 +86,72 @@ Item {
         })
     }
 
+    function portCenterY(nodeY) {
+        return nodeY + nodeHeaderHeight + nodeFooterHeight / 2
+    }
+
+    function wireCurveOffset(x1, y1, x2, y2) {
+        var absDx = Math.abs(x2 - x1)
+        var absDy = Math.abs(y2 - y1)
+        return Math.max(36 * uiScale, absDx * 0.5, absDy * 0.4)
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath()
+        ctx.moveTo(x + r, y)
+        ctx.lineTo(x + w - r, y)
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+        ctx.lineTo(x + w, y + h - r)
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+        ctx.lineTo(x + r, y + h)
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+        ctx.lineTo(x, y + r)
+        ctx.quadraticCurveTo(x, y, x + r, y)
+        ctx.closePath()
+    }
+
+    function paintNode(ctx, n) {
+        var isTerminal = (n.label === "WE" || n.label === "CE+RE")
+        var isContainer = (n.kind === "container")
+                || (n.label && String(n.label).indexOf("Ctr") === 0)
+        var isDummy = (n.kind === "dummy") || (n.label === "Dummy" || n.label === ".")
+        var x = n.x
+        var y = n.y
+        var w = root.nodeWidth
+        var hh = root.nodeHeaderHeight
+        var fh = root.nodeFooterHeight
+        var h = root.nodeHeight
+        var r = 4
+
+        var headerColor = isTerminal ? "#E8F4FC"
+            : isContainer ? "#FEF3C7"
+            : isDummy ? "#F8FAFC"
+            : "#FFFFFF"
+        var footerColor = "#E2E8F0"
+        var borderColor = "#CBD5E1"
+
+        ctx.save()
+        roundRectPath(ctx, x, y, w, h, r)
+        ctx.clip()
+        ctx.fillStyle = headerColor
+        ctx.fillRect(x, y, w, hh)
+        ctx.fillStyle = footerColor
+        ctx.fillRect(x, y + hh, w, fh)
+        ctx.restore()
+
+        ctx.strokeStyle = borderColor
+        ctx.lineWidth = 1
+        roundRectPath(ctx, x, y, w, h, r)
+        ctx.stroke()
+
+        ctx.fillStyle = "#1F2937"
+        var labelPx = Math.round(11 * root.uiScale)
+        ctx.font = isTerminal ? ("500 " + labelPx + "px sans-serif") : (labelPx + "px sans-serif")
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.fillText(n.label, x + w / 2, y + hh / 2)
+    }
+
     function nodeById(id) {
         var nodes = graph.nodes || []
         for (var i = 0; i < nodes.length; ++i) {
@@ -122,16 +193,23 @@ Item {
                 if (!nodes.length)
                     return
 
-                ctx.strokeStyle = "#94A3B8"
-                ctx.lineWidth = 1.5
+                ctx.strokeStyle = root.accentColor
+                ctx.lineWidth = root.wireWidth
+                ctx.lineCap = "round"
+                ctx.lineJoin = "round"
                 for (var e = 0; e < edges.length; ++e) {
                     var from = root.nodeById(edges[e].from)
                     var to = root.nodeById(edges[e].to)
                     if (!from || !to || !from.label || !to.label)
                         continue
+                    var x1 = from.x + root.nodeWidth
+                    var y1 = root.portCenterY(from.y)
+                    var x2 = to.x
+                    var y2 = root.portCenterY(to.y)
+                    var offset = root.wireCurveOffset(x1, y1, x2, y2)
                     ctx.beginPath()
-                    ctx.moveTo(from.x + root.nodeWidth, from.y + root.nodeHeight / 2)
-                    ctx.lineTo(to.x, to.y + root.nodeHeight / 2)
+                    ctx.moveTo(x1, y1)
+                    ctx.bezierCurveTo(x1 + offset, y1, x2 - offset, y2, x2, y2)
                     ctx.stroke()
                 }
 
@@ -139,39 +217,7 @@ Item {
                     var n = nodes[i]
                     if (!n.label)
                         continue
-                    var isTerminal = (n.label === "WE" || n.label === "CE+RE")
-                    var isContainer = (n.kind === "container")
-                            || (n.label && String(n.label).indexOf("Ctr") === 0)
-                    ctx.fillStyle = isTerminal ? "#E8F4FC"
-                        : isContainer ? "#FEF3C7" : "#FFFFFF"
-                    ctx.strokeStyle = isTerminal ? "#1996C6"
-                        : isContainer ? "#D97706" : "#CBD5E1"
-                    ctx.lineWidth = 1
-                    var r = 4
-                    var x = n.x
-                    var y = n.y
-                    var w = root.nodeWidth
-                    var h = root.nodeHeight
-                    ctx.beginPath()
-                    ctx.moveTo(x + r, y)
-                    ctx.lineTo(x + w - r, y)
-                    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-                    ctx.lineTo(x + w, y + h - r)
-                    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-                    ctx.lineTo(x + r, y + h)
-                    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-                    ctx.lineTo(x, y + r)
-                    ctx.quadraticCurveTo(x, y, x + r, y)
-                    ctx.closePath()
-                    ctx.fill()
-                    ctx.stroke()
-
-                    ctx.fillStyle = "#1F2937"
-                    var labelPx = Math.round(11 * root.uiScale)
-                    ctx.font = isTerminal ? ("500 " + labelPx + "px sans-serif") : (labelPx + "px sans-serif")
-                    ctx.textAlign = "center"
-                    ctx.textBaseline = "middle"
-                    ctx.fillText(n.label, x + w / 2, y + h / 2)
+                    root.paintNode(ctx, n)
                 }
             }
 

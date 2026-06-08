@@ -108,7 +108,7 @@ Popup {
                 Label {
                     anchors.centerIn: parent
                     text: root.confirmText
-                        color: "#FFFFFF"
+                    color: "#FFFFFF"
                     font.pixelSize: 22
                     font.weight: Font.Medium
                 }

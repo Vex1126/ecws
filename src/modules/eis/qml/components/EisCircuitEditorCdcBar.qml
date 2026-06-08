@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "." as EisComp
 
 /**
  * DearEIS diagram footer: CDC input + Basic/Extended + status + copy.
@@ -39,6 +40,7 @@ Rectangle {
                 id: cdcIn
                 Layout.fillWidth: true
                 selectByMouse: true
+                font.pixelSize: style.fontSmall
                 placeholderText: qsTr("e.g. R(RQ)(RQ)")
                 color: style.text
                 placeholderTextColor: style.textMuted
@@ -48,14 +50,16 @@ Rectangle {
                     radius: style.radius
                 }
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: style
+                compact: true
                 text: qsTr("Parse")
-                implicitHeight: style.buttonHeight
                 onClicked: root.editor.parseCdcInput(cdcIn.text)
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: style
+                compact: true
                 text: qsTr("Clear")
-                implicitHeight: 28
                 onClicked: {
                     cdcIn.text = ""
                     root.editor.clear()
@@ -77,6 +81,7 @@ Rectangle {
                 readOnly: true
                 selectByMouse: true
                 text: root.editor.basicCdc
+                font.pixelSize: style.fontSmall
                 color: root.editor.circuitValid ? style.text : style.error
                 font.family: "Consolas, monospace"
                 background: Rectangle {
@@ -85,9 +90,10 @@ Rectangle {
                     radius: style.radius
                 }
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: style
+                compact: true
                 text: qsTr("复制到剪贴板")
-                implicitHeight: 28
                 enabled: basicOut.text.length > 0
                 onClicked: {
                     basicOut.selectAll()
@@ -110,6 +116,7 @@ Rectangle {
                 readOnly: true
                 selectByMouse: true
                 text: root.editor.parametersReady ? root.editor.extendedCdc : root.editor.basicCdc
+                font.pixelSize: style.fontSmall
                 color: root.editor.circuitValid ? style.text : style.error
                 font.family: "Consolas, monospace"
                 background: Rectangle {
@@ -118,9 +125,10 @@ Rectangle {
                     radius: style.radius
                 }
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: style
+                compact: true
                 text: qsTr("复制到剪贴板")
-                implicitHeight: 28
                 enabled: extOut.text.length > 0
                 onClicked: {
                     extOut.selectAll()
@@ -141,8 +149,8 @@ Rectangle {
                 Layout.fillWidth: true
                 readOnly: true
                 text: root.editor.statusMessage
-                color: root.editor.circuitValid ? style.ok : style.error
                 font.pixelSize: style.fontSmall
+                color: root.editor.circuitValid ? style.ok : style.error
                 background: Rectangle {
                     color: style.canvasBg
                     border.color: style.border

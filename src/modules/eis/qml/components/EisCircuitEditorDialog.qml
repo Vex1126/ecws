@@ -373,8 +373,8 @@ Popup {
                                                         anchors.fill: parent
                                                         hoverEnabled: true
                                                         onClicked: {
-                                                            var cx = circuitCanvas.contentWidth / 2 - 36
-                                                            var cy = circuitCanvas.contentHeight / 2 - 14
+                                                            var cx = circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2
+                                                            var cy = circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2
                                                             root.addPaletteEntry(modelData, cx, cy)
                                                         }
                                                     }
@@ -392,20 +392,20 @@ Popup {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 4
-                                        Button {
+                                        EisComp.EisCircuitEditorButton {
                                             Layout.fillWidth: true
+                                            style: root.de
+                                            compact: true
                                             text: qsTr("添加节点")
-                                            implicitHeight: 26
-                                            font.pixelSize: root.de.fontSmall
                                             onClicked: root.editor.addDummy(
-                                                circuitCanvas.contentWidth / 2,
-                                                circuitCanvas.contentHeight / 2)
+                                                circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2,
+                                                circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2)
                                         }
-                                        Button {
+                                        EisComp.EisCircuitEditorButton {
                                             Layout.fillWidth: true
+                                            style: root.de
+                                            compact: true
                                             text: qsTr("重排节点")
-                                            implicitHeight: 26
-                                            font.pixelSize: root.de.fontSmall
                                             onClicked: root.editor.rearrangeNodes()
                                         }
                                     }
@@ -445,6 +445,7 @@ Popup {
                                                  || selectedNode.kind === "cere"
                                         text: selectedNode ? (selectedNode.label || "") : ""
                                         placeholderText: qsTr("Label")
+                                        font.pixelSize: root.de.fontSmall
                                         color: root.de.text
                                         onEditingFinished: {
                                             if (selectedNode && !readOnly)
@@ -463,6 +464,7 @@ Popup {
                                         visible: selectedNode && selectedNode.kind === "container"
                                         placeholderText: qsTr("Inner CDC e.g. [RC]")
                                         text: selectedNode && selectedNode.innerCdc ? selectedNode.innerCdc : ""
+                                        font.pixelSize: root.de.fontSmall
                                         color: root.de.text
                                         Connections {
                                             target: root.editor
@@ -482,11 +484,12 @@ Popup {
                                         }
                                     }
 
-                                    Button {
+                                    EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
                                         visible: selectedNode && selectedNode.kind === "container"
+                                        style: root.de
+                                        compact: true
                                         text: qsTr("Edit subcircuit…")
-                                        implicitHeight: 26
                                         onClicked: {
                                             containerSubcircuitDialog.containerNodeId = selectedNode.id
                                             containerSubcircuitDialog.open()
@@ -512,11 +515,12 @@ Popup {
                                         }
                                     }
 
-                                    Button {
+                                    EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
                                         visible: selectedNode
+                                        style: root.de
+                                        compact: true
                                         text: qsTr("Delete node")
-                                        implicitHeight: 26
                                         enabled: selectedNode
                                                  && selectedNode.kind !== "we"
                                                  && selectedNode.kind !== "cere"
@@ -526,11 +530,12 @@ Popup {
                                                 root.editor.removeNode(root.editor.selectedNodeId)
                                         }
                                     }
-                                    Button {
+                                    EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
                                         visible: selectedNode && selectedNode.hasInput
+                                        style: root.de
+                                        compact: true
                                         text: qsTr("Disconnect input")
-                                        implicitHeight: 26
                                         onClicked: {
                                             var links = root.editor.links || []
                                             for (var i = 0; i < links.length; ++i) {
@@ -574,16 +579,16 @@ Popup {
                     Layout.leftMargin: 12
                     spacing: 8
                     Item { Layout.fillWidth: true }
-                    Button {
+                    EisComp.EisCircuitEditorButton {
+                        style: root.de
                         text: qsTr("Cancel")
-                        implicitHeight: 32
                         onClicked: root.close()
                     }
-                    Button {
+                    EisComp.EisCircuitEditorButton {
                         id: acceptBtn
+                        style: root.de
+                        primary: true
                         text: root.editor.circuitValid ? qsTr("接受电路") : qsTr("无效电路")
-                        implicitHeight: 32
-                        highlighted: true
                         enabled: root.editor.circuitValid
                         onClicked: {
                             if (!root.editor.circuitValid)
@@ -640,6 +645,7 @@ Popup {
                             }
                             CheckBox {
                                 text: qsTr("Admittance Y")
+                                font.pixelSize: root.de.fontSmall
                                 checked: root.editor.useAdmittanceUnits
                                 onToggled: root.editor.useAdmittanceUnits = checked
                             }

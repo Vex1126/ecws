@@ -145,8 +145,8 @@ Popup {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         onClicked: {
-                                            var cx = subCanvas.contentWidth / 2 - 36
-                                            var cy = subCanvas.contentHeight / 2 - 14
+                                            var cx = subCanvas.contentWidth / 2 - subCanvas.nodeWidth / 2
+                                            var cy = subCanvas.contentHeight / 2 - subCanvas.nodeHeight / 2
                                             if (modelData.is_container) {
                                                 var inner = modelData.inner_cdc || "R"
                                                 if (inner.length > 0 && inner[0] !== "[")
@@ -161,12 +161,14 @@ Popup {
                             }
                         }
                     }
-                    Button {
+                    EisComp.EisCircuitEditorButton {
                         Layout.fillWidth: true
+                        style: de
+                        compact: true
                         text: qsTr("添加节点")
-                        implicitHeight: de.rowHeight
-                        onClicked: root.editor.addDummy(subCanvas.contentWidth / 2,
-                                                        subCanvas.contentHeight / 2)
+                        onClicked: root.editor.addDummy(
+                                    subCanvas.contentWidth / 2 - subCanvas.nodeWidth / 2,
+                                    subCanvas.contentHeight / 2 - subCanvas.nodeHeight / 2)
                     }
                 }
             }
@@ -187,6 +189,7 @@ Popup {
             TextField {
                 Layout.fillWidth: true
                 readOnly: true
+                font.pixelSize: de.fontSmall
                 text: root.editor.basicCdc
                 color: root.editor.circuitValid ? de.text : de.error
             }
@@ -194,6 +197,7 @@ Popup {
             TextField {
                 Layout.fillWidth: true
                 readOnly: true
+                font.pixelSize: de.fontSmall
                 text: root.editor.statusMessage
                 color: root.editor.circuitValid ? de.text : de.error
             }
@@ -202,15 +206,15 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: de
                 text: qsTr("取消")
-                implicitHeight: de.actionButtonHeight
                 onClicked: root.close()
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
+                style: de
+                primary: true
                 text: qsTr("应用")
-                highlighted: true
-                implicitHeight: de.actionButtonHeight
                 enabled: root.editor.circuitValid
                 onClicked: {
                     if (!root.editor.applySubcircuitEdit())

@@ -119,6 +119,7 @@ qt_add_qml_module(eis
         qml/components/EisUnderlineTabBar.qml
         qml/components/EisCircuitPreview.qml
         qml/components/EisCircuitEditorStyle.qml
+        qml/components/EisCircuitEditorButton.qml
         qml/components/EisCircuitEditorCdcBar.qml
         qml/components/EisCircuitEditorDialog.qml
         qml/components/EisCircuitSubcircuitDialog.qml

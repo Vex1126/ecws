@@ -15,10 +15,14 @@ struct AstNode {
 };
 
 int layoutColumn = 0;
+constexpr qreal kNodeWidth = 50.0;
+constexpr qreal kNodeHeight = 45.0;
+constexpr qreal kGapX = 48.0;
+constexpr qreal kGapY = 52.0;
 constexpr qreal kXOffset = 24.0;
 constexpr qreal kYOffset = 24.0;
-constexpr qreal kXStep = 88.0;
-constexpr qreal kYStep = 56.0;
+constexpr qreal kXStep = kNodeWidth + kGapX;
+constexpr qreal kYStep = kNodeHeight + kGapY;
 
 QString normalizeCdc(QString cdc)
 {

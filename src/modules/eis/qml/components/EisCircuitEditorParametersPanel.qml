@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.EIS 1.0
+import "." as EisComp
 
 /**
  * DearEIS ParameterAdjustment sidebar (values, fixed, limits).
@@ -14,12 +15,12 @@ Item {
 
     property bool darkTheme: false
     property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
-    readonly property int fontBody: Math.round(12 * uiScale)
-    readonly property int fontSmall: Math.round(11 * uiScale)
-    readonly property int fontTiny: Math.round(10 * uiScale)
-    readonly property int rowHeight: Math.round(26 * uiScale)
-    readonly property color textColor: darkTheme ? "#ececf0" : (Theme.textPrimary || "#1F2937")
-    readonly property color textDim: darkTheme ? "#9ca3af" : (Theme.textSecondary || "#64748B")
+
+    EisComp.EisCircuitEditorStyle {
+        id: deStyle
+        darkTheme: root.darkTheme
+    }
+    readonly property var de: deStyle
 
     readonly property var editor: EisService.circuitEditor
 
@@ -43,16 +44,18 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Button {
+            EisComp.EisCircuitEditorButton {
                 Layout.fillWidth: true
+                style: root.de
+                compact: true
                 text: qsTr("全部折叠")
-                implicitHeight: Math.round(28 * root.uiScale)
                 onClicked: root.foldAll()
             }
-            Button {
+            EisComp.EisCircuitEditorButton {
                 Layout.fillWidth: true
+                style: root.de
+                compact: true
                 text: qsTr("全部展开")
-                implicitHeight: Math.round(28 * root.uiScale)
                 onClicked: root.unfoldAll()
             }
         }
@@ -62,8 +65,8 @@ Item {
             visible: root.editor.usingCppImpedance
             text: qsTr("使用内置 C++ 元件阻抗（R/C/L/Q/W/Tlm、Container 子电路等）。")
             wrapMode: Text.WordWrap
-            font.pixelSize: root.fontSmall
-            color: darkTheme ? "#4ade80" : "#059669"
+            font.pixelSize: root.de.fontSmall
+            color: root.de.ok
         }
         Label {
             Layout.fillWidth: true
@@ -71,8 +74,8 @@ Item {
                      && root.editor.pyimpspecError.length > 0
             text: root.editor.pyimpspecError
             wrapMode: Text.WordWrap
-            font.pixelSize: root.fontSmall
-            color: darkTheme ? "#f87171" : "#B91C1C"
+            font.pixelSize: root.de.fontSmall
+            color: root.de.error
         }
 
         ScrollView {
@@ -94,9 +97,9 @@ Item {
                         required property int index
 
                         width: parent.width
-                        radius: 4
-                        color: "#FFFFFF"
-                        border.color: "#D5DEE8"
+                        radius: root.de.radius
+                        color: root.de.canvasBg
+                        border.color: root.de.border
                         border.width: 1
                         implicitHeight: paramCol.implicitHeight + 16
 
@@ -122,9 +125,9 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
                                     text: modelData.label || ""
-                                    font.pixelSize: root.fontBody
+                                    font.pixelSize: root.de.fontSubtitle
                                     font.weight: Font.Medium
-                                    color: Theme.textPrimary
+                                    color: root.de.text
                                     elide: Text.ElideRight
                                 }
                                 ToolButton {
@@ -138,8 +141,8 @@ Item {
                                 visible: paramCard.sectionOpen && (modelData.description || "").length > 0
                                 text: modelData.description || ""
                                 wrapMode: Text.WordWrap
-                                font.pixelSize: root.fontTiny
-                                color: Theme.textSecondary
+                                font.pixelSize: root.de.fontTiny
+                                color: root.de.textDim
                             }
 
                             GridLayout {
@@ -149,9 +152,10 @@ Item {
                                 rowSpacing: 6
                                 Layout.fillWidth: true
 
-                                Label { text: qsTr("数值"); font.pixelSize: root.fontSmall; color: Theme.textSecondary }
+                                Label { text: qsTr("数值"); font.pixelSize: root.de.fontSmall; color: root.de.textDim }
                                 TextField {
                                     Layout.fillWidth: true
+                                    font.pixelSize: root.de.fontSmall
                                     text: String(modelData.value !== undefined ? modelData.value : "")
                                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                                     onEditingFinished: {
@@ -161,13 +165,13 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("固定"); font.pixelSize: root.fontSmall; color: Theme.textSecondary }
+                                Label { text: qsTr("固定"); font.pixelSize: root.de.fontSmall; color: root.de.textDim }
                                 CheckBox {
                                     checked: !!modelData.fixed
                                     onToggled: root.editor.setParameterFixed(index, checked)
                                 }
 
-                                Label { text: qsTr("下限"); font.pixelSize: root.fontSmall; color: Theme.textSecondary }
+                                Label { text: qsTr("下限"); font.pixelSize: root.de.fontSmall; color: root.de.textDim }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     CheckBox {
@@ -181,6 +185,7 @@ Item {
                                     TextField {
                                         id: lowerField
                                         Layout.fillWidth: true
+                                        font.pixelSize: root.de.fontSmall
                                         enabled: !!modelData.lower_enabled
                                         text: String(modelData.lower_limit !== undefined ? modelData.lower_limit : "")
                                         onEditingFinished: {
@@ -192,7 +197,7 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("上限"); font.pixelSize: root.fontSmall; color: Theme.textSecondary }
+                                Label { text: qsTr("上限"); font.pixelSize: root.de.fontSmall; color: root.de.textDim }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     CheckBox {
@@ -206,6 +211,7 @@ Item {
                                     TextField {
                                         id: upperField
                                         Layout.fillWidth: true
+                                        font.pixelSize: root.de.fontSmall
                                         enabled: !!modelData.upper_enabled
                                         text: String(modelData.upper_limit !== undefined ? modelData.upper_limit : "")
                                         onEditingFinished: {
@@ -218,11 +224,12 @@ Item {
                                 }
                             }
 
-                            Button {
+                            EisComp.EisCircuitEditorButton {
                                 visible: paramCard.sectionOpen
                                 Layout.fillWidth: true
+                                style: root.de
+                                compact: true
                                 text: qsTr("重置")
-                                implicitHeight: root.rowHeight
                                 onClicked: root.editor.resetParameter(index)
                             }
                         }

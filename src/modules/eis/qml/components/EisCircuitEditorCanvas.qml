@@ -14,10 +14,13 @@ Item {
 
     readonly property var editor: EisService.circuitEditor
     property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
-    readonly property real nodeWidth: 72 * uiScale
-    readonly property real nodeHeight: 28 * uiScale
-    readonly property real portSize: 12 * uiScale
-    readonly property real portHit: 24 * uiScale
+    readonly property real nodeWidth: 50 * uiScale
+    readonly property real nodeHeaderHeight: 30 * uiScale
+    readonly property real nodeFooterHeight: 15 * uiScale
+    readonly property real nodeHeight: nodeHeaderHeight + nodeFooterHeight
+    readonly property real portSize: 10 * uiScale
+    readonly property real portHit: 22 * uiScale
+    readonly property real wireWidth: 1.5 * uiScale
 
     property int linkFromId: 0
     property bool wiringActive: false
@@ -82,13 +85,17 @@ Item {
             root.draggingNodeId = 0
     }
 
+    function portCenterY(nodePosY) {
+        return nodePosY + nodeHeaderHeight + nodeFooterHeight / 2
+    }
+
     function portCenter(node, isOutput) {
         if (!node)
             return { x: 0, y: 0 }
         var pos = root.nodePosition(node)
         return {
             x: pos.x + (isOutput ? root.nodeWidth : 0),
-            y: pos.y + root.nodeHeight / 2
+            y: root.portCenterY(pos.y)
         }
     }
 
@@ -114,8 +121,9 @@ Item {
                 continue
             var nx = root.nodePosition(node).x
             var ny = root.nodePosition(node).y
+            var footTop = ny + root.nodeHeaderHeight
             if (canvasX >= nx - hit && canvasX <= nx + root.nodeWidth * 0.5
-                    && canvasY >= ny - hit && canvasY <= ny + root.nodeHeight + hit)
+                    && canvasY >= footTop - hit && canvasY <= footTop + root.nodeFooterHeight + hit)
                 return Number(node.id)
         }
         return 0
@@ -150,7 +158,7 @@ Item {
         var p = root.portCenter(node, true)
         root.wireEndX = p.x
         root.wireEndY = p.y
-        root.wireHint = qsTr("拖到目标左侧蓝点松开，或再点左侧蓝点")
+        root.wireHint = qsTr("拖到目标左侧黄点松开，或再点左侧黄点")
     }
 
     function finishWiring(toId) {
@@ -178,7 +186,7 @@ Item {
         var toId = root.inputPortAt(canvasX, canvasY)
         if (toId !== 0)
             return root.finishWiring(toId)
-        root.wireHint = qsTr("未对准输入端口，请对准左侧蓝点松开")
+        root.wireHint = qsTr("未对准输入端口，请对准左侧黄点松开")
         return false
     }
 
@@ -190,6 +198,31 @@ Item {
     function mapToContentCoords(item, localX, localY) {
         var pt = item.mapToItem(flick.contentItem, localX, localY)
         return { x: pt.x, y: pt.y }
+    }
+
+    function wireCurveOffset(p1, p2) {
+        var dx = p2.x - p1.x
+        var absDx = Math.abs(dx)
+        var absDy = Math.abs(p2.y - p1.y)
+        return Math.max(36 * uiScale, absDx * 0.5, absDy * 0.4)
+    }
+
+    function paintWire(ctx, p1, p2, color, lineWidth) {
+        if (!p1 || !p2)
+            return
+        var dx = p2.x - p1.x
+        var dy = p2.y - p1.y
+        if (Math.sqrt(dx * dx + dy * dy) <= 0.5)
+            return
+        var offset = wireCurveOffset(p1, p2)
+        ctx.beginPath()
+        ctx.moveTo(p1.x, p1.y)
+        ctx.bezierCurveTo(p1.x + offset, p1.y, p2.x - offset, p2.y, p2.x, p2.y)
+        ctx.strokeStyle = color
+        ctx.lineWidth = lineWidth
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        ctx.stroke()
     }
 
     function recomputeContentSize() {
@@ -275,79 +308,57 @@ Item {
                 }
             }
 
-            // --- committed links ---
-            Repeater {
-                id: linkRepeater
-                model: root.displayLinks
+            // --- committed links + preview wire (smooth bezier curves) ---
+            Canvas {
+                id: linksCanvas
                 z: 1
+                width: flick.contentWidth
+                height: flick.contentHeight
+                antialiasing: true
 
-                delegate: Item {
-                    id: linkItem
-                    required property var modelData
-
-                    readonly property var fromNode: root.findNodeById(modelData.from)
-                    readonly property var toNode: root.findNodeById(modelData.to)
-                    readonly property var p1: {
-                        var _epoch = root.livePosEpoch
-                        return root.portCenter(fromNode, true)
-                    }
-                    readonly property var p2: {
-                        var _epoch = root.livePosEpoch
-                        return root.portCenter(toNode, false)
-                    }
-                    readonly property real dx: p2.x - p1.x
-                    readonly property real dy: p2.y - p1.y
-                    readonly property real segLen: Math.sqrt(dx * dx + dy * dy)
-
-                    visible: fromNode && toNode && segLen > 0.5
-                    x: p1.x
-                    y: p1.y - 2
-                    width: Math.max(segLen, 1)
-                    height: 4
-                    transformOrigin: Item.Left
-
-                    transform: Rotation {
-                        angle: Math.atan2(linkItem.dy, linkItem.dx) * 180 / Math.PI
-                        origin.x: 0
-                        origin.y: 2
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 2
-                        color: root.darkTheme ? "#6b7280" : root.accentColor
-                    }
-                }
-            }
-
-            // --- preview wire while wiring ---
-            Item {
-                z: 3
-                visible: root.wiringActive && root.linkFromId !== 0
-                readonly property var fromNode: root.findNodeById(root.linkFromId)
-                readonly property var p1: {
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
                     var _epoch = root.livePosEpoch
-                    return root.portCenter(fromNode, true)
+                    var links = root.displayLinks
+                    var wireColor = root.darkTheme ? "#9ca3af" : root.accentColor
+                    var lineW = root.wireWidth
+                    for (var i = 0; i < links.length; ++i) {
+                        var fromNode = root.findNodeById(links[i].from)
+                        var toNode = root.findNodeById(links[i].to)
+                        root.paintWire(ctx,
+                                       root.portCenter(fromNode, true),
+                                       root.portCenter(toNode, false),
+                                       wireColor,
+                                       lineW)
+                    }
+                    if (root.wiringActive && root.linkFromId !== 0) {
+                        var previewFrom = root.findNodeById(root.linkFromId)
+                        root.paintWire(ctx,
+                                       root.portCenter(previewFrom, true),
+                                       { x: root.wireEndX, y: root.wireEndY },
+                                       "#F59E0B",
+                                       lineW)
+                    }
                 }
-                readonly property real dx: root.wireEndX - p1.x
-                readonly property real dy: root.wireEndY - p1.y
-                readonly property real segLen: Math.sqrt(dx * dx + dy * dy)
 
-                x: p1.x
-                y: p1.y - 2
-                width: Math.max(segLen, 1)
-                height: 4
-                transformOrigin: Item.Left
-                transform: Rotation {
-                    angle: Math.atan2(parent.dy, parent.dx) * 180 / Math.PI
-                    origin.x: 0
-                    origin.y: 2
+                Connections {
+                    target: root
+                    function onLivePosEpochChanged() { linksCanvas.requestPaint() }
+                    function onWireEndXChanged() { linksCanvas.requestPaint() }
+                    function onWireEndYChanged() { linksCanvas.requestPaint() }
+                    function onWiringActiveChanged() { linksCanvas.requestPaint() }
+                    function onDisplayLinksChanged() { linksCanvas.requestPaint() }
+                    function onDarkThemeChanged() { linksCanvas.requestPaint() }
+                    function onAccentColorChanged() { linksCanvas.requestPaint() }
                 }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 2
-                    color: "#F59E0B"
+                Connections {
+                    target: root.editor
+                    function onGraphChanged() { linksCanvas.requestPaint() }
                 }
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                Component.onCompleted: requestPaint()
             }
 
             // --- nodes (body + ports move together) ---
@@ -387,16 +398,11 @@ Item {
                     }
 
                     Rectangle {
-                        id: nodeBox
+                        id: nodeShell
                         anchors.fill: parent
                         radius: 4
-                        color: modelData.invalid
-                              ? (root.darkTheme ? "#4a2020" : "#FEE2E2")
-                              : (modelData.kind === "we" || modelData.kind === "cere")
-                                ? (root.darkTheme ? "#2a3548" : "#E8F4FC")
-                                : modelData.kind === "container"
-                                  ? (root.darkTheme ? "#3d3520" : "#FEF3C7")
-                                  : (root.darkTheme ? "#35353d" : "#FFFFFF")
+                        color: "transparent"
+                        clip: true
                         border.color: {
                             var _sel = root.selectionRevision
                             if (modelData.invalid)
@@ -411,8 +417,37 @@ Item {
                         }
                         z: 0
 
+                        Rectangle {
+                            id: headerBand
+                            width: parent.width
+                            height: root.nodeHeaderHeight
+                            color: modelData.invalid
+                                  ? (root.darkTheme ? "#4a2020" : "#FEE2E2")
+                                  : (modelData.kind === "we" || modelData.kind === "cere")
+                                    ? (root.darkTheme ? "#2a3548" : "#E8F4FC")
+                                    : modelData.kind === "container"
+                                      ? (root.darkTheme ? "#3d3520" : "#FEF3C7")
+                                      : (root.darkTheme ? "#2d2d33" : "#FFFFFF")
+                        }
+
+                        Rectangle {
+                            id: footerBand
+                            width: parent.width
+                            height: root.nodeFooterHeight
+                            y: root.nodeHeaderHeight
+                            color: {
+                                var _sel = root.selectionRevision
+                                if (modelData.invalid)
+                                    return root.darkTheme ? "#7f1d1d" : "#FCA5A5"
+                                if (root.isNodeSelected(modelData.id))
+                                    return root.accentColor
+                                return root.darkTheme ? "#52525b" : "#E2E8F0"
+                            }
+                        }
+
                         Text {
-                            anchors.centerIn: parent
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: (root.nodeHeaderHeight - height) / 2
                             width: parent.width - 4
                             horizontalAlignment: Text.AlignHCenter
                             text: {
@@ -424,8 +459,24 @@ Item {
                                 }
                                 return modelData.label || ""
                             }
-                            font.pixelSize: Math.round((modelData.kind === "container" ? 9 : 11) * root.uiScale)
-                            color: root.darkTheme ? "#ececf0" : "#1F2937"
+                            font.pixelSize: modelData.kind === "container"
+                                          ? (Theme.fontSizeCaption || 10)
+                                          : (Theme.fontSizeSmall || 12)
+                            color: root.darkTheme ? "#ececf0" : Theme.textPrimary
+                        }
+                    }
+
+                    MouseArea {
+                        id: headerSelect
+                        z: 1
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: root.nodeHeaderHeight
+                        enabled: !root.wiringActive
+                        cursorShape: Qt.ArrowCursor
+                        onPressed: function(mouse) {
+                            root.editor.selectNode(modelData.id, mouse.modifiers & Qt.ControlModifier)
                         }
                     }
 
@@ -435,9 +486,9 @@ Item {
                         height: root.portSize
                         radius: width / 2
                         x: -root.portSize / 2
-                        y: (parent.height - height) / 2
+                        y: root.nodeHeaderHeight + (root.nodeFooterHeight - height) / 2
                         z: 10
-                        color: root.accentColor
+                        color: "#EAB308"
                         border.color: "#FFFFFF"
                         border.width: 1.5
                         ToolTip.visible: inPortMa.containsMouse
@@ -490,15 +541,15 @@ Item {
                         height: root.portSize
                         radius: width / 2
                         x: parent.width - root.portSize / 2
-                        y: (parent.height - height) / 2
+                        y: root.nodeHeaderHeight + (root.nodeFooterHeight - height) / 2
                         z: 10
                         color: Number(root.linkFromId) === Number(modelData.id)
                                ? "#F59E0B"
-                               : root.accentColor
+                               : "#EAB308"
                         border.color: "#FFFFFF"
                         border.width: 1.5
                         ToolTip.visible: outPortMa.containsMouse
-                        ToolTip.text: qsTr("输出端口：按住拖到目标左侧蓝点")
+                        ToolTip.text: qsTr("输出端口：按住拖到目标左侧黄点")
                         MouseArea {
                             id: outPortMa
                             anchors.centerIn: parent
@@ -540,16 +591,17 @@ Item {
                     }
 
                     MouseArea {
-                        id: bodyDrag
-                        z: 1
-                        anchors.fill: parent
-                        anchors.leftMargin: modelData.hasInput ? root.portHit / 2 : 0
-                        anchors.rightMargin: modelData.hasOutput ? root.portHit / 2 : 0
+                        id: footerDrag
+                        z: 2
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: root.nodeFooterHeight
                         enabled: !root.wiringActive
                         cursorShape: Qt.SizeAllCursor
                         onPressed: function(mouse) {
                             root.editor.selectNode(modelData.id, mouse.modifiers & Qt.ControlModifier)
-                            var p = root.mapToContentCoords(bodyDrag, mouse.x, mouse.y)
+                            var p = root.mapToContentCoords(footerDrag, mouse.x, mouse.y)
                             nodeItem.dragAnchorX = p.x
                             nodeItem.dragAnchorY = p.y
                             nodeItem.dragOriginX = nodeItem.x
@@ -559,9 +611,9 @@ Item {
                             root.setLiveNodePos(Number(modelData.id), nodeItem.x, nodeItem.y)
                         }
                         onPositionChanged: function(mouse) {
-                            if (!bodyDrag.pressed)
+                            if (!footerDrag.pressed)
                                 return
-                            var p = root.mapToContentCoords(bodyDrag, mouse.x, mouse.y)
+                            var p = root.mapToContentCoords(footerDrag, mouse.x, mouse.y)
                             var maxX = flick.contentWidth - nodeItem.width
                             var maxY = flick.contentHeight - nodeItem.height
                             nodeItem.x = Math.max(0, Math.min(maxX, nodeItem.dragOriginX + (p.x - nodeItem.dragAnchorX)))
@@ -595,11 +647,11 @@ Item {
             text: root.wiringActive
                   ? (root.wireHint.length > 0
                      ? root.wireHint
-                     : qsTr("① 从橙色端口拖到目标左侧蓝点松开（或再点左侧蓝点）— Esc 取消"))
+                     : qsTr("① 从橙色端口拖到目标左侧黄点松开（或再点左侧黄点）— Esc 取消"))
                   : (root.editor.statusMessage && root.editor.statusMessage !== "OK"
                      ? root.editor.statusMessage
-                     : qsTr("连线：按住右侧蓝点拖到左侧蓝点 | 或右点→左点各点一次 | Ctrl+左点断开 | 仅一个元件时自动串联 WE→元件→CE+RE"))
-            font.pixelSize: 11
+                     : qsTr("连线：按住右侧黄点拖到左侧黄点 | 或右点→左点各点一次 | Ctrl+左点断开 | 拖拽：按住底部条移动 | 仅一个元件时自动串联 WE→元件→CE+RE"))
+            font.pixelSize: Theme.fontSizeSmall || 12
             color: root.wiringActive ? "#B45309"
                   : (root.editor.circuitValid ? Theme.textSecondary : (Theme.errorColor || "#B91C1C"))
         }
