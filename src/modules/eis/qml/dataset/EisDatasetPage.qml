@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import qtbase
+import Ms.EIS 1.0
 import "../components" as EisComp
 
 /**
@@ -87,6 +88,26 @@ Item {
         if (s.indexOf("file:") === 0)
             return decodeURIComponent(s.replace(/^file:\/\/\//, "").replace(/^file:\/\//, ""))
         return s
+    }
+
+    function cappedRowsForPlot(allRows) {
+        var cap = 512
+        if (!allRows || allRows.length <= cap)
+            return allRows || []
+        var out = []
+        for (var i = 0; i < cap; ++i)
+            out.push(allRows[i])
+        return out
+    }
+
+    function showCircuitEditor() {
+        if (!EisService.cppCircuitEditorEnabled)
+            return
+        EisService.prepareCircuitEditor("", root.cappedRowsForPlot(root.rows), 10)
+        circuitEditorDialog.initialCdc = ""
+        circuitEditorDialog.hasExperimentalData = root.rows.length > 0
+        circuitEditorDialog.previewDataRows = root.cappedRowsForPlot(root.rows)
+        circuitEditorDialog.open()
     }
 
     FileDialog {
@@ -275,6 +296,14 @@ Item {
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
                                         onClicked: root.processRequested(root.activeDataSetUuid)
                                     }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: qsTr("电路编辑器")
+                                        implicitHeight: 30
+                                        visible: EisService.cppCircuitEditorEnabled
+                                        enabled: EisService.cppCircuitEditorEnabled && !root.busy
+                                        onClicked: root.showCircuitEditor()
+                                    }
                                     Item { Layout.fillHeight: true }
                                 }
                             }
@@ -332,6 +361,16 @@ Item {
                     emptyPlotMessage: qsTr("请加载或选择数据集以显示图表")
                 }
             }
+        }
+    }
+
+    EisComp.EisCircuitEditorDialog {
+        id: circuitEditorDialog
+        parent: root
+        darkTheme: false
+        onAccepted: function(cdc) {
+            if (cdc && cdc.length > 0)
+                root.loadStatusMessage = qsTr("已编辑电路（CDC 未写入数据集页，可在拟合/仿真页使用）")
         }
     }
 }

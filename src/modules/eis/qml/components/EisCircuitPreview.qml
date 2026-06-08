@@ -14,8 +14,9 @@ Item {
     /** When true, skip Canvas paint (e.g. during performFit). */
     property bool suspendPaint: false
     property var graph: ({})
-    property real nodeWidth: 72
-    property real nodeHeight: 28
+    readonly property real uiScale: Math.min(1.5, Math.max(1.0, Screen.devicePixelRatio))
+    property real nodeWidth: 72 * uiScale
+    property real nodeHeight: 28 * uiScale
 
     property bool _rebuildScheduled: false
     property string _lastCdc: ""
@@ -139,8 +140,12 @@ Item {
                     if (!n.label)
                         continue
                     var isTerminal = (n.label === "WE" || n.label === "CE+RE")
-                    ctx.fillStyle = isTerminal ? "#E8F4FC" : "#FFFFFF"
-                    ctx.strokeStyle = isTerminal ? "#1996C6" : "#CBD5E1"
+                    var isContainer = (n.kind === "container")
+                            || (n.label && String(n.label).indexOf("Ctr") === 0)
+                    ctx.fillStyle = isTerminal ? "#E8F4FC"
+                        : isContainer ? "#FEF3C7" : "#FFFFFF"
+                    ctx.strokeStyle = isTerminal ? "#1996C6"
+                        : isContainer ? "#D97706" : "#CBD5E1"
                     ctx.lineWidth = 1
                     var r = 4
                     var x = n.x
@@ -162,7 +167,8 @@ Item {
                     ctx.stroke()
 
                     ctx.fillStyle = "#1F2937"
-                    ctx.font = isTerminal ? "500 11px sans-serif" : "11px sans-serif"
+                    var labelPx = Math.round(11 * root.uiScale)
+                    ctx.font = isTerminal ? ("500 " + labelPx + "px sans-serif") : (labelPx + "px sans-serif")
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
                     ctx.fillText(n.label, x + w / 2, y + h / 2)

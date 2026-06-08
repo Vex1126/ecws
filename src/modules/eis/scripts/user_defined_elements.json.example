@@ -1,0 +1,18 @@
+{
+  "elements": [
+    {
+      "symbol": "MyRC",
+      "name": "Custom RC block",
+      "description": "Series R-C sub-circuit (user-defined)",
+      "is_container": true,
+      "inner_cdc": "[RC]"
+    },
+    {
+      "symbol": "MyR",
+      "name": "Custom R",
+      "description": "1 kΩ default resistor",
+      "is_container": false,
+      "inner_cdc": "[R{R=1000}]"
+    }
+  ]
+}

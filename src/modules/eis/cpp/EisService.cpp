@@ -1,5 +1,6 @@
 #include "EisService.h"
 
+#include "EisCircuitGraphCore.h"
 #include "EisCircuitLayout.h"
 #include "EisEngine.h"
 #include "EisTypes.h"
@@ -69,9 +70,7 @@ QVariantMap autotestStubCircuitLayout()
 QVariantMap circuitLayoutFromCdc(const QString &cdc)
 {
     QString err;
-    const EisCircuitGraph graph = EisCircuitGraph::fromCdc(cdc, &err);
-    Q_UNUSED(err)
-    return graph.toVariantMap();
+    return EisCircuitGraphCore::previewLayoutFromCdc(cdc, &err);
 }
 
 EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &fitDto, int numProcs)
@@ -105,6 +104,7 @@ QVariantMap fitMapForProject(const EisFitJobResult &result)
 EisService::EisService(QObject *parent)
     : QObject(parent)
 {
+    m_circuitEditor.clear();
     m_pendingFitSettings = defaultFitSettings();
     m_pendingSimulationSettings = defaultSimulationSettings();
     connect(&m_performSimulationWatcher, &QFutureWatcher<EisSimulationJobResult>::finished, this,
@@ -153,6 +153,14 @@ bool EisService::autotestMode() const
 bool EisService::integrationTestMode() const
 {
     return qEnvironmentVariableIntValue("EC_EIS_INTEGRATION_TEST") != 0;
+}
+
+QString EisService::integrationTestCdc() const
+{
+    const QByteArray env = qgetenv("EC_EIS_INTEGRATION_CDC");
+    if (!env.isEmpty())
+        return QString::fromUtf8(env);
+    return QStringLiteral("[R([RC])]");
 }
 
 QVariantList EisService::dataSetSummaries() const
@@ -390,12 +398,34 @@ bool EisService::validateCdc(const QString &cdc)
     return ok;
 }
 
+bool EisService::cppCircuitEditorEnabled() const
+{
+    return qEnvironmentVariableIntValue("EC_EIS_DISABLE_CPP_CIRCUIT_EDITOR") == 0;
+}
+
+void EisService::prepareCircuitEditorSession(const CircuitEditorSessionInput &input)
+{
+    m_circuitEditor.reloadUserDefinedElements();
+    m_circuitEditor.setPreviewDataRows(input.previewDataRows);
+    m_circuitEditor.setNumPerDecade(input.numPerDecade > 0 ? input.numPerDecade : 10);
+    m_circuitEditor.loadFromCdc(input.initialCdc);
+}
+
+void EisService::prepareCircuitEditor(const QString &initialCdc,
+                                      const QVariantList &previewDataRows,
+                                      int numPerDecade)
+{
+    CircuitEditorSessionInput input;
+    input.initialCdc = initialCdc;
+    input.previewDataRows = previewDataRows;
+    input.numPerDecade = numPerDecade;
+    prepareCircuitEditorSession(input);
+}
+
 QVariantMap EisService::circuitPreviewFromCdc(const QString &cdc) const
 {
     QString err;
-    const EisCircuitGraph graph = EisCircuitGraph::fromCdc(cdc, &err);
-    Q_UNUSED(err)
-    return graph.toVariantMap();
+    return EisCircuitGraphCore::previewLayoutFromCdc(cdc, &err);
 }
 
 void EisService::scheduleCircuitPreviewLayout(const QString &cdc)

@@ -262,11 +262,33 @@ Item {
     }
 
     function fitCircuitCdc() {
+        if (EisService.integrationTestMode)
+            return EisService.integrationTestCdc
         if (fittingPageLoader.item && fittingPageLoader.item.circuitPreviewCdcText
                 && fittingPageLoader.item.circuitPreviewCdcText.length > 0)
             return fittingPageLoader.item.circuitPreviewCdcText
         var settings = EisService.defaultFitSettings()
         return settings.cdc || "R(RQ)(RQ)"
+    }
+
+    function scheduleWorkspacePreviewLayout() {
+        var cdc = fitCircuitCdc()
+        if (cdc.length > 0)
+            EisService.scheduleCircuitPreviewLayout(cdc)
+    }
+
+    function circuitLayoutHasContainer() {
+        var layout = EisService.circuitPreviewLayout
+        if (!layout || !layout.nodes)
+            return false
+        for (var i = 0; i < layout.nodes.length; ++i) {
+            var n = layout.nodes[i]
+            var kind = n.kind || ""
+            var label = n.label || ""
+            if (kind === "container" || String(label).indexOf("Ctr") >= 0)
+                return true
+        }
+        return false
     }
 
     function circuitLayoutNodeCount() {
@@ -277,9 +299,7 @@ Item {
     }
 
     function scheduleFitCircuitLayout() {
-        var cdc = fitCircuitCdc()
-        if (cdc.length > 0)
-            EisService.scheduleCircuitPreviewLayout(cdc)
+        scheduleWorkspacePreviewLayout()
     }
 
     Timer {
@@ -297,9 +317,8 @@ Item {
     Connections {
         target: EisService
         function onCircuitPreviewLayoutChanged() {
-            if (root.currentMainTabIndex !== 1)
-                return
-            if (circuitLayoutNodeCount() > 0 && fittingPageLoader.item)
+            if (circuitLayoutNodeCount() > 0 && fittingPageLoader.item
+                    && root.currentMainTabIndex === 1)
                 fittingPageLoader.item.circuitPanelLoaded = true
         }
     }
@@ -595,9 +614,15 @@ Item {
                     }
                     return
                 }
+                var intCdc = EisService.integrationTestCdc
+                fittingPageLoader.item.circuitPreviewCdcText = intCdc
+                if (fittingPageLoader.item.fitSettings)
+                    fittingPageLoader.item.fitSettings.cdc = intCdc
                 var n = root.circuitLayoutNodeCount()
-                if (n > 0 && fittingPageLoader.item.circuitPanelLoaded) {
-                    console.warn("[eis.integration] AUTOTEST_INTEGRATION_OK nodes=" + n)
+                var hasCtr = root.circuitLayoutHasContainer()
+                if (n > 0 && fittingPageLoader.item.circuitPanelLoaded && hasCtr) {
+                    console.warn("[eis.integration] AUTOTEST_INTEGRATION_OK nodes=" + n
+                                 + " container=1 cdc=" + intCdc)
                     console.warn("[eis.integration] AUTOTEST_PASS integration")
                     stop()
                     Qt.exit(0)
@@ -607,7 +632,9 @@ Item {
                 if (root._integrationWaits % 4 === 0)
                     scheduleFitCircuitLayout()
                 if (root._integrationWaits >= 40) {
-                    console.warn("[eis.integration] AUTOTEST_FAIL circuit layout nodes=0")
+                    console.warn("[eis.integration] AUTOTEST_FAIL circuit layout nodes="
+                                 + n + " container=" + (hasCtr ? 1 : 0)
+                                 + " cdc=" + intCdc)
                     stop()
                     Qt.exit(1)
                 }

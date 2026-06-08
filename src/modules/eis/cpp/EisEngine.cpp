@@ -1,4 +1,7 @@
 #include "EisEngine.h"
+#include "EisCdcAst.h"
+#include "EisCircuitValidator.h"
+#include "EisCeresFitter.h"
 #include "EisCsvParser.h"
 
 #include <QDateTime>
@@ -250,18 +253,7 @@ void EisEngine::randlesImpedance(const QVector<double> &freq, double rs, double 
 
 bool EisEngine::validateCdc(const QString &cdc, QString *errorOut)
 {
-    const QString trimmed = cdc.trimmed();
-    if (trimmed.isEmpty()) {
-        if (errorOut)
-            *errorOut = QStringLiteral("CDC is empty");
-        return false;
-    }
-    if (!trimmed.contains(QRegularExpression(QStringLiteral("[RCLWQ]"), QRegularExpression::CaseInsensitiveOption))) {
-        if (errorOut)
-            *errorOut = QStringLiteral("CDC must contain circuit elements (R, C, L, W, Q, …)");
-        return false;
-    }
-    return true;
+    return EisCircuitValidator::validate(cdc, errorOut);
 }
 
 QVector<EisDataSet> EisEngine::parseDataFiles(const QStringList &paths, QString *errorOut)
@@ -433,6 +425,12 @@ QVariantMap EisEngine::fitCircuit(const EisDataSet &data, const EisFitSettingsDt
     }
     if (!validateCdc(settings.cdc, errorOut))
         return {};
+
+    if (EisCeresFitter::isAvailable()) {
+        const QVariantMap ceresResult = EisCeresFitter::fit(data, settings, errorOut);
+        if (!ceresResult.isEmpty())
+            return ceresResult;
+    }
 
     QVector<double> freq, zRe, zIm;
     for (int i = 0; i < data.frequencies.size(); ++i) {

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "EisCircuitEditor.h"
 #include "EisEngine.h"
+#include "../include/eis/ICircuitEditorHost.h"
 #include "EisProject.h"
 
 #include <QtCore/QFuture>
@@ -47,9 +49,9 @@ struct EisLoadDataJobResult {
  * - deareis.program.{data_sets, fitting, simulation}
  * - deareis.data.Project
  *
- * Numerics use a built-in Randles model; swap EisEngine for pyimpspec when available.
+ * Fitting: Ceres Solver + pyimpspec (arbitrary CDC); Randles fallback when unavailable.
  */
-class EisService : public QObject
+class EisService : public QObject, public ICircuitEditorHost
 {
     Q_OBJECT
     QML_ELEMENT
@@ -74,6 +76,10 @@ class EisService : public QObject
     Q_PROPERTY(bool autotestMode READ autotestMode CONSTANT)
     /** Set EC_EIS_INTEGRATION_TEST=1 — production circuit path + real fromCdc (no perform-fit). */
     Q_PROPERTY(bool integrationTestMode READ integrationTestMode CONSTANT)
+    Q_PROPERTY(QString integrationTestCdc READ integrationTestCdc CONSTANT)
+    Q_PROPERTY(EisCircuitEditor *circuitEditor READ circuitEditor CONSTANT)
+    /** Phase 9 — false when EC_EIS_DISABLE_CPP_CIRCUIT_EDITOR=1 */
+    Q_PROPERTY(bool cppCircuitEditorEnabled READ cppCircuitEditorEnabled CONSTANT)
 
 public:
     explicit EisService(QObject *parent = nullptr);
@@ -97,6 +103,14 @@ public:
     QString circuitPreviewCdc() const { return m_circuitPreviewCdc; }
     bool autotestMode() const;
     bool integrationTestMode() const;
+    QString integrationTestCdc() const;
+    EisCircuitEditor *circuitEditor() { return &m_circuitEditor; }
+    bool cppCircuitEditorEnabled() const override;
+
+    void prepareCircuitEditorSession(const CircuitEditorSessionInput &input) override;
+    Q_INVOKABLE void prepareCircuitEditor(const QString &initialCdc,
+                                          const QVariantList &previewDataRows = {},
+                                          int numPerDecade = 10);
 
     Q_INVOKABLE QStringList cnlsMethodLabels() const;
     Q_INVOKABLE QStringList fitWeightLabels() const;
@@ -187,6 +201,7 @@ private:
     static EisFitSettingsDto fitSettingsFromMap(const QVariantMap &map);
     static EisSimulationSettingsDto simulationSettingsFromMap(const QVariantMap &map);
 
+    EisCircuitEditor m_circuitEditor{this};
     EisProject m_project;
     QString m_activeDataSetUuid;
     QString m_activeFitUuid;

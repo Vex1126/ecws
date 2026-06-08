@@ -19,8 +19,33 @@ Rectangle {
     property int currentTabIndex: 0
     /** Cap points painted per series (fitting overlay can be thousands of freqs). */
     property int maxPlotPoints: 500
+    /** When true, plot Y = 1/Z instead of Z (DearEIS Parameters admittance toggle). */
+    property bool useAdmittance: false
 
     readonly property bool hasPlotData: dataSetMode ? (rows.length > 0) : plotDataReady
+
+    function plotRow(row) {
+        if (!useAdmittance || !row)
+            return row
+        var re = Number(row.re || 0)
+        var imZ = -Number(row.negIm || 0)
+        var den = re * re + imZ * imZ
+        if (den < 1e-30)
+            return row
+        var yre = re / den
+        var yim = -imZ / den
+        var mod = Math.sqrt(yre * yre + yim * yim)
+        var phase = Math.atan2(yim, yre) * 180 / Math.PI
+        return {
+            freq: row.freq,
+            re: yre,
+            negIm: -yim,
+            mod: mod,
+            negPhase: -phase,
+            hidden: row.hidden,
+            index: row.index
+        }
+    }
 
     /** When true, skip Canvas repaints (fitting busy / panel teardown). */
     property bool suspendPaint: false
@@ -157,9 +182,14 @@ Rectangle {
         }
         ctx.fillStyle = "#6B7280"
         ctx.font = "11px sans-serif"
-        var xLabel = kind === "nyquist" ? "Re(Z) (Ω)" : "f (Hz)"
-        var yLabel = kind === "nyquist" ? "-Im(Z) (Ω)"
-                    : (kind === "bode" ? "Mod(Z) (Ω)" : (kind === "residuals" ? "|ΔZ| (Ω)" : "Re(Z) (Ω)"))
+        var xLabel = kind === "nyquist"
+            ? (useAdmittance ? "Re(Y) (S)" : "Re(Z) (Ω)")
+            : "f (Hz)"
+        var yLabel = kind === "nyquist"
+            ? (useAdmittance ? "Im(Y) (S)" : "-Im(Z) (Ω)")
+            : (kind === "bode"
+               ? (useAdmittance ? "|Y| (S)" : "Mod(Z) (Ω)")
+               : (kind === "residuals" ? "|ΔZ| (Ω)" : (useAdmittance ? "Re(Y) (S)" : "Re(Z) (Ω)")))
         ctx.fillText(xLabel, padL + w / 2 - 24, canvas.height - 8)
         ctx.save()
         ctx.translate(12, padT + h / 2)
@@ -231,13 +261,16 @@ Rectangle {
             ctx.save()
             ctx.translate(canvas.width - 10, padT + h / 2)
             ctx.rotate(Math.PI / 2)
-            ctx.fillText("-Im(Z) (Ω)", -44, 0)
+            ctx.fillText(useAdmittance ? "Im(Y) (S)" : "-Im(Z) (Ω)", -44, 0)
             ctx.restore()
         }
         var legend1 = kind === "nyquist" ? qsTr("数据")
-                   : (kind === "bode" ? "Mod" : (kind === "residuals" ? "|ΔZ|" : "Re"))
+                   : (kind === "bode" ? (useAdmittance ? "|Y|" : "Mod")
+                      : (kind === "residuals" ? "|ΔZ|" : (useAdmittance ? "Re(Y)" : "Re")))
         var legend2 = kind === "nyquist" && overlayPts.length > 0 ? overlayLegend
-                   : (kind === "bode" ? "Phase" : (kind === "impedance" ? "Im" : (kind === "residuals" ? "Re(ΔZ)" : "")))
+                   : (kind === "bode" ? "Phase"
+                      : (kind === "impedance" ? (useAdmittance ? "Im(Y)" : "Im")
+                         : (kind === "residuals" ? "Re(ΔZ)" : "")))
         ctx.fillStyle = "#1996C6"
         ctx.fillRect(padL + w / 2 - 46, 6, 10, 10)
         ctx.fillStyle = "#6B7280"
@@ -323,7 +356,7 @@ Rectangle {
             return pts
         for (var i = 0; i < src.length; ++i) {
             if (!src[i].hidden)
-                pts.push(src[i])
+                pts.push(plotRow(src[i]))
         }
         pts.sort(function(a, b) {
             return Number(a.freq || 0) - Number(b.freq || 0)
@@ -391,6 +424,7 @@ Rectangle {
                 Connections {
                     target: root
                     function onCurrentTabIndexChanged() { root.schedulePaint() }
+                    function onUseAdmittanceChanged() { root.schedulePaint() }
                 }
             }
         }
@@ -399,9 +433,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
             Layout.leftMargin: 12
-            visible: root.tabKind() === "nyquist"
             CheckBox {
                 id: showFreqCheck
+                visible: root.tabKind() === "nyquist"
                 checked: root.showFrequency
                 onToggled: root.showFrequency = checked
                 text: qsTr("显示频率")

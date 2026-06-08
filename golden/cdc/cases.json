@@ -1,0 +1,93 @@
+[
+  {"id": "G01", "kind": "cdc_parse", "input": "", "expect_parse_fail": true},
+  {"id": "G02", "kind": "cdc_parse", "input": "[]", "expect_empty_ast": true},
+  {"id": "G03", "kind": "cdc_parse", "input": "[R]", "expect_basic": "[R]"},
+  {"id": "G04", "kind": "cdc_parse", "input": "[RC]", "expect_basic": "[RC]"},
+  {"id": "G05", "kind": "cdc_parse", "input": "(RC)"},
+  {"id": "G06", "kind": "cdc_parse", "input": "R([RW]C)", "expect_basic": "[R([RW]C)]"},
+  {"id": "G07", "kind": "cdc_parse", "input": "R(RC)"},
+  {"id": "G08", "kind": "cdc_parse", "input": "R(RC)(RQ)"},
+  {"id": "G09", "kind": "cdc_parse", "input": "R(RQ)(RQ)", "expect_basic": "[R(RQ)(RQ)]"},
+  {"id": "G10", "kind": "cdc_parse", "input": "R(RL)"},
+  {"id": "G11", "kind": "cdc_parse", "input": "[(LsLs)]"},
+  {
+    "id": "G12",
+    "kind": "cdc_parse",
+    "input": "R{R=53.2:sol}([R{R=325.162:ct}W]C{C=1.68E-11:dl})",
+    "expect_basic_contains": "RW"
+  },
+  {"id": "G12-ext-file", "kind": "cdc_parse_file", "file": "cdc/G12_extended.txt", "expect_basic_contains": "RW"},
+  {"id": "G13", "kind": "cdc_parse", "input": "R{R=25e3/20e3/30e3}"},
+  {"id": "G14", "kind": "cdc_parse", "input": "Q{Y=1e-5//1e-4,n=0.8F}"},
+  {"id": "G15", "kind": "cdc_parse", "input": "R{:anode}"},
+  {"id": "G16", "kind": "cdc_parse", "input": "C{C=1.7E-11}"},
+  {"id": "G17", "kind": "cdc_parse", "input": "R{R=2e3/inf/1e4}"},
+  {"id": "G19", "kind": "cdc_parse", "input": "[R(RC]", "expect_parse_fail": true},
+  {"id": "G20", "kind": "cdc_parse", "input": "[Xx]", "expect_parse_fail": true},
+
+  {"id": "G03-graph", "kind": "graph_roundtrip", "input": "[R]", "expect_valid": true, "expect_basic_contains": "R"},
+  {"id": "G04-graph", "kind": "graph_roundtrip", "input": "[RC]", "expect_valid": true, "expect_basic_contains": "RC"},
+  {"id": "G06-graph", "kind": "graph_roundtrip", "input": "R([RW]C)", "expect_valid": true, "expect_basic_contains": "RW"},
+  {"id": "G07-graph", "kind": "graph_roundtrip", "input": "R(RC)", "expect_valid": true, "expect_basic_contains": "R(RC)"},
+  {"id": "G08-graph", "kind": "graph_roundtrip", "input": "R(RC)(RQ)", "expect_valid": true, "expect_basic_contains": "RQ"},
+  {"id": "G09-graph", "kind": "graph_roundtrip", "input": "R(RQ)(RQ)", "expect_valid": true, "expect_basic_contains": "RQ"},
+  {
+    "id": "G12-graph",
+    "kind": "graph_roundtrip",
+    "input": "R{R=53.2:sol}([R{R=325.162:ct}W]C{C=1.68E-11:dl})",
+    "expect_valid": true,
+    "expect_basic_contains": "RW"
+  },
+  {"id": "G19-graph", "kind": "graph_roundtrip", "input": "[R(RC]", "expect_valid": false},
+  {"id": "G20-graph", "kind": "graph_roundtrip", "input": "[Xx]", "expect_valid": false},
+  {
+    "id": "G18",
+    "kind": "graph_roundtrip",
+    "input": "R([RW]C)",
+    "expect_valid": true,
+    "double_roundtrip": true
+  },
+  {
+    "id": "GE01",
+    "kind": "graph_roundtrip",
+    "input": "R([RW]C)",
+    "expect_basic": "[R([RW]C)]",
+    "rearrange": true,
+    "expect_contains_after_rearrange": "RW"
+  },
+  {"id": "GE04-graph", "kind": "graph_roundtrip", "input": "(RC)", "expect_valid": true, "expect_basic_contains": "RC"},
+
+  {"id": "VAL-RC", "kind": "validate_cdc", "input": "[RC]", "expect_valid": true, "probe": true},
+  {"id": "VAL-Xx", "kind": "validate_cdc", "input": "[Xx]", "expect_valid": false},
+  {"id": "VAL-empty", "kind": "validate_cdc", "input": "[]", "expect_valid": true, "probe": false},
+  {
+    "id": "G06-probe",
+    "kind": "cdc_probe",
+    "input": "R([RW]C)",
+    "expect_valid": true,
+    "probe": true
+  },
+  {"id": "G04-probe", "kind": "cdc_probe", "input": "[RC]", "expect_valid": true, "probe": true},
+  {"id": "P1-G-probe", "kind": "cdc_probe", "input": "[G]", "expect_valid": true, "probe": true},
+  {"id": "P1-Ga-probe", "kind": "cdc_probe", "input": "[Ga]", "expect_valid": true, "probe": true},
+  {"id": "P1-H-probe", "kind": "cdc_probe", "input": "[H]", "expect_valid": true, "probe": true},
+  {"id": "P1-La-probe", "kind": "cdc_probe", "input": "[La]", "expect_valid": true, "probe": true},
+  {"id": "P1-Ha-probe", "kind": "cdc_probe", "input": "[Ha]", "expect_valid": true, "probe": true},
+  {"id": "P1-Ls-probe", "kind": "cdc_probe", "input": "[Ls]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmbo-probe", "kind": "cdc_probe", "input": "[Tlmbo]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmbq-probe", "kind": "cdc_probe", "input": "[Tlmbq]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmbs-probe", "kind": "cdc_probe", "input": "[Tlmbs]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmno-probe", "kind": "cdc_probe", "input": "[Tlmno]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmnq-probe", "kind": "cdc_probe", "input": "[Tlmnq]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlmns-probe", "kind": "cdc_probe", "input": "[Tlmns]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlm-container-probe", "kind": "cdc_probe", "input": "[Tlm{Z_B=short}]", "expect_valid": true, "probe": true},
+  {"id": "P2-Tlm-ext-parse", "kind": "cdc_parse", "input": "Tlm{X_1=[R],Zeta=[Q],Z_B=short}"},
+
+  {"id": "P-user-parse", "kind": "cdc_parse", "input": "[MyRC]"},
+  {"id": "P-user-probe", "kind": "cdc_probe", "input": "[MyRC]", "expect_valid": true, "probe": true},
+  {"id": "P-user-graph", "kind": "graph_roundtrip", "input": "[MyRC]", "expect_valid": true, "expect_basic_contains": "MyRC"},
+
+  {"id": "G13-probe", "kind": "cdc_probe", "input": "[R{R=25e3/20e3/30e3}]", "expect_valid": true, "probe": true},
+  {"id": "G14-probe", "kind": "cdc_probe", "input": "[Q{Y=1e-5//1e-4,n=0.8F}]", "expect_valid": true, "probe": true},
+  {"id": "G17-probe", "kind": "cdc_probe", "input": "[R{R=2e3/inf/1e4}]", "expect_valid": true, "probe": true}
+]

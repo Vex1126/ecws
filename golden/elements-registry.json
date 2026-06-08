@@ -1,0 +1,64 @@
+{
+  "version": 2,
+  "description": "Built-in 21 elements (pyimpspec 5.x) + Ctr container — parameters from DearEIS API docs",
+  "elements": [
+    {"symbol": "C", "name": "Capacitor", "category": "basic", "parameters": [{"key": "C", "unit": "F", "default": 1e-6}]},
+    {"symbol": "G", "name": "Gerischer", "category": "basic", "parameters": [{"key": "Y", "unit": "S·s^n"}, {"key": "k", "unit": "s⁻¹"}, {"key": "n", "default": 0.5}]},
+    {"symbol": "Ga", "name": "Gerischer, alt.", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "tau", "unit": "s"}, {"key": "n", "default": 0.5}]},
+    {"symbol": "H", "name": "Havriliak-Negami", "category": "basic", "parameters": [{"key": "dC", "unit": "F"}, {"key": "tau", "unit": "s"}, {"key": "a"}, {"key": "b"}]},
+    {"symbol": "Ha", "name": "Havriliak-Negami, alt.", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "tau", "unit": "s"}, {"key": "a"}, {"key": "b"}]},
+    {"symbol": "L", "name": "Ideal inductor", "category": "basic", "parameters": [{"key": "L", "unit": "H", "default": 1.0}]},
+    {"symbol": "La", "name": "Modified inductor", "category": "basic", "parameters": [{"key": "L", "unit": "H"}, {"key": "n", "default": 0.95}]},
+    {"symbol": "Ls", "name": "de Levie", "category": "basic", "parameters": [{"key": "R_i", "unit": "Ω"}, {"key": "R_r", "unit": "Ω"}, {"key": "Y", "unit": "S·s^n"}, {"key": "n"}, {"key": "d"}]},
+    {"symbol": "Q", "name": "Constant phase element", "category": "basic", "parameters": [{"key": "T", "unit": "s"}, {"key": "n", "default": 0.8}]},
+    {"symbol": "R", "name": "Resistor", "category": "basic", "parameters": [{"key": "R", "unit": "Ω", "default": 1000}]},
+    {"symbol": "W", "name": "Warburg (semi-infinite)", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "T", "unit": "s"}]},
+    {"symbol": "Wo", "name": "Warburg (finite, reflective)", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "T", "unit": "s"}]},
+    {"symbol": "Ws", "name": "Warburg (finite, transmissive)", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "T", "unit": "s"}]},
+    {"symbol": "Zarc", "name": "ZARC", "category": "basic", "parameters": [{"key": "R", "unit": "Ω"}, {"key": "T", "unit": "s"}, {"key": "n", "default": 0.8}]},
+    {
+      "symbol": "Tlm",
+      "name": "Transmission line (general)",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m", "default": 1}, {"key": "Y", "unit": "S·s^n/m", "default": 0.005}, {"key": "n", "default": 0.8}, {"key": "L", "unit": "m", "default": 1, "fixed": true}],
+      "note": "Container slots: X_1, X_2, Z_A, Z_B, Zeta; boundaries open/short/inf or [CDC]"
+    },
+    {
+      "symbol": "Tlmbo",
+      "name": "TLM blocking, open",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m", "default": 1}, {"key": "Y", "unit": "S·s^n/m", "default": 0.005}, {"key": "n", "default": 0.8}, {"key": "L", "unit": "m", "default": 1, "fixed": true}]
+    },
+    {
+      "symbol": "Tlmbq",
+      "name": "TLM blocking, open + CPE",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m"}, {"key": "Y", "unit": "S·s^n/m"}, {"key": "n"}, {"key": "Y_B", "unit": "S·s^n/m"}, {"key": "n_B"}, {"key": "L", "unit": "m", "fixed": true}]
+    },
+    {
+      "symbol": "Tlmbs",
+      "name": "TLM blocking, short",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m"}, {"key": "Y", "unit": "S·s^n/m"}, {"key": "n"}, {"key": "L", "unit": "m", "fixed": true}]
+    },
+    {
+      "symbol": "Tlmno",
+      "name": "TLM non-blocking, open",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m"}, {"key": "R_ct", "unit": "Ω·m", "default": 3}, {"key": "Y", "unit": "S·s^n/m"}, {"key": "n"}, {"key": "L", "unit": "m", "fixed": true}]
+    },
+    {
+      "symbol": "Tlmnq",
+      "name": "TLM non-blocking, open + CPE",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m"}, {"key": "R_ct", "unit": "Ω·m"}, {"key": "Y", "unit": "S·s^n/m"}, {"key": "n"}, {"key": "R_B", "unit": "Ω·m"}, {"key": "Y_B", "unit": "S·s^n/m"}, {"key": "n_B"}, {"key": "L", "unit": "m", "fixed": true}]
+    },
+    {
+      "symbol": "Tlmns",
+      "name": "TLM non-blocking, short",
+      "category": "tlm",
+      "parameters": [{"key": "R_i", "unit": "Ω/m"}, {"key": "R_ct", "unit": "Ω·m"}, {"key": "Y", "unit": "S·s^n/m"}, {"key": "n"}, {"key": "L", "unit": "m", "fixed": true}]
+    },
+    {"symbol": "Ctr", "name": "Container (sub-circuit)", "category": "container", "is_container": true}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "G06",
+  "kind": "cdc_parse",
+  "input": "R([RW]C)",
+  "expect_basic": "[R([RW]C)]",
+  "note": "Full suite in golden/cdc/cases.json; run eis_golden_json_selftest"
+}

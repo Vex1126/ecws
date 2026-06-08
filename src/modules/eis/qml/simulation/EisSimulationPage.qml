@@ -29,6 +29,10 @@ Item {
     })
 
     property bool _syncingSettingsFields: false
+    readonly property int circuitPreviewHeight: 180
+
+    /** CDC string driving EisCircuitPreview (mirrors simulationSettings.cdc). */
+    property string circuitPreviewCdcText: simulationSettings.cdc || ""
 
     function defaultSimulationSettings() {
         return {
@@ -37,6 +41,41 @@ Item {
             max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 10000,
             num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 10
         }
+    }
+
+    function cappedRowsForPlot(rows) {
+        var out = []
+        var list = rows || []
+        var maxN = 400
+        if (list.length <= maxN)
+            return list
+        var step = Math.max(1, Math.floor(list.length / maxN))
+        for (var i = 0; i < list.length; i += step)
+            out.push(list[i])
+        return out
+    }
+
+    function showCircuitEditor() {
+        if (!EisService.cppCircuitEditorEnabled)
+            return
+        var cdc = root.simulationSettings.cdc || cdcField.text || ""
+        EisService.prepareCircuitEditor(cdc, root.cappedRowsForPlot(root.dataRows), root.simulationSettings.num_per_decade || 10)
+        circuitEditorDialog.initialCdc = cdc
+        circuitEditorDialog.hasExperimentalData = root.dataRows.length > 0
+        circuitEditorDialog.previewDataRows = root.cappedRowsForPlot(root.dataRows)
+        circuitEditorDialog.open()
+    }
+
+    function acceptCircuit(cdc) {
+        var text = (cdc || "").trim()
+        if (text.length === 0)
+            return
+        if (!EisService.validateCdc(text))
+            return
+        root.simulationSettings = Object.assign({}, root.simulationSettings, { cdc: text })
+        syncSettingsFields()
+        root.circuitPreviewCdcText = text
+        EisService.scheduleCircuitPreviewLayout(text)
     }
 
     function syncSettingsFields() {
@@ -51,6 +90,9 @@ Item {
     Component.onCompleted: {
         simulationSettings = defaultSimulationSettings()
         syncSettingsFields()
+        circuitPreviewCdcText = simulationSettings.cdc || ""
+        if (circuitPreviewCdcText.length > 0)
+            EisService.scheduleCircuitPreviewLayout(circuitPreviewCdcText)
     }
 
     function dataSetComboLabels() {
@@ -213,13 +255,30 @@ Item {
                                 Layout.fillWidth: true
 
                                 Label { text: qsTr("电路"); color: Theme.textSecondary; font.pixelSize: 12 }
-                                LightField {
-                                    id: cdcField
-                                    placeholderText: qsTr("例如 R(RQ)(RQ)")
-                                    onTextChanged: {
-                                        if (root._syncingSettingsFields || text === root.simulationSettings.cdc)
-                                            return
-                                        root.simulationSettings = Object.assign({}, root.simulationSettings, { cdc: text })
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    LightField {
+                                        id: cdcField
+                                        Layout.fillWidth: true
+                                        placeholderText: qsTr("例如 R(RQ)(RQ)")
+                                        onTextChanged: {
+                                            if (root._syncingSettingsFields || text === root.simulationSettings.cdc)
+                                                return
+                                            root.simulationSettings = Object.assign({}, root.simulationSettings, { cdc: text })
+                                            root.circuitPreviewCdcText = text
+                                            if (text.length > 0)
+                                                EisService.scheduleCircuitPreviewLayout(text)
+                                        }
+                                    }
+                                    Button {
+                                        text: qsTr("编辑")
+                                        implicitHeight: 28
+                                        visible: EisService.cppCircuitEditorEnabled
+                                        enabled: EisService.cppCircuitEditorEnabled
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: qsTr("打开电路编辑器")
+                                        onClicked: root.showCircuitEditor()
                                     }
                                 }
 
@@ -477,7 +536,7 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 220
+                    Layout.preferredHeight: root.circuitPreviewHeight
                     Layout.minimumHeight: 160
                     radius: Theme.radiusMedium
                     color: "#FFFFFF"
@@ -496,26 +555,11 @@ Item {
                             font.weight: Font.Medium
                         }
 
-                        Rectangle {
+                        EisComp.EisCircuitPreview {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: Theme.radiusSmall
-                            color: "#F8FAFD"
-                            border.color: "#E2E8F0"
-                            border.width: 1
-
-                            Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 24
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                                text: root.simulationSettings.cdc.length > 0
-                                      ? root.simulationSettings.cdc
-                                      : qsTr("输入 CDC 后在此预览等效电路")
-                                color: Theme.textSecondary
-                                font.pixelSize: 14
-                                font.family: "Consolas, monospace"
-                            }
+                            cdc: root.circuitPreviewCdcText
+                            suspendPaint: root.busy
                         }
                     }
                 }
@@ -539,5 +583,12 @@ Item {
                 }
             }
         }
+    }
+
+    EisComp.EisCircuitEditorDialog {
+        id: circuitEditorDialog
+        parent: root
+        darkTheme: false
+        onAccepted: function(cdc) { root.acceptCircuit(cdc) }
     }
 }

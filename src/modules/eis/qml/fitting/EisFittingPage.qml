@@ -32,7 +32,6 @@ Item {
     signal performFitRequested(var settings)
     signal refreshFitResultsRequested()
     signal prepareHeavyPlotsRequested()
-    signal editCircuitRequested()
     signal dataSetSelected(string uuid)
     signal fitResultSelected(string uuid)
     signal deleteFitRequested(string fitUuid)
@@ -162,6 +161,56 @@ Item {
             timeout: defaultSettings.timeout || 0
         }
     }
+
+    /** DearEIS SettingsMenu.parse_cdc — validate and sync CDC field. */
+    function parseCdcField() {
+        var text = cdcField.text.trim()
+        if (text.length === 0)
+            return false
+        if (!EisService.validateCdc(text))
+            return false
+        root.fitSettings.cdc = text
+        cdcField.text = text
+        if (root.activeFitUuid.length === 0) {
+            root.circuitPreviewCdcText = text
+            EisService.scheduleCircuitPreviewLayout(text)
+        }
+        return true
+    }
+
+    /** DearEIS FittingTab.show_circuit_editor */
+    function showCircuitEditor() {
+        if (!EisService.cppCircuitEditorEnabled)
+            return
+        var cdc = root.fitSettings.cdc || cdcField.text || ""
+        EisService.prepareCircuitEditor(cdc, root.cappedRowsForPlot(root.dataRows), 10)
+        circuitEditorDialog.initialCdc = cdc
+        circuitEditorDialog.hasExperimentalData = root.dataRows.length > 0
+        circuitEditorDialog.previewDataRows = root.cappedRowsForPlot(root.dataRows)
+        root._cdcBeforeCircuitEditor = root.circuitPreviewCdcText
+        circuitEditorDialog.open()
+    }
+
+    /** DearEIS FittingTab.accept_circuit */
+    function acceptCircuit(cdc) {
+        var text = (cdc || "").trim()
+        if (text.length === 0)
+            return
+        if (!EisService.validateCdc(text) && !EisService.circuitEditor.circuitValid)
+            return
+        root.fitSettings.cdc = text
+        cdcField.text = text
+        root.circuitPreviewCdcText = text
+        EisService.scheduleCircuitPreviewLayout(text)
+    }
+
+    function restoreCircuitPreviewAfterEditor() {
+        var restore = root._cdcBeforeCircuitEditor || root.fitSettings.cdc || ""
+        if (restore.length > 0)
+            EisService.scheduleCircuitPreviewLayout(restore)
+    }
+
+    property string _cdcBeforeCircuitEditor: ""
 
     function formatNum(n, digits) {
         if (n === undefined || n === null || isNaN(Number(n)))
@@ -665,11 +714,17 @@ Item {
                                                     EisService.scheduleCircuitPreviewLayout(text)
                                             }
                                         }
+                                        Keys.onReturnPressed: root.parseCdcField()
+                                        Keys.onEnterPressed: root.parseCdcField()
                                     }
                                     Button {
                                         text: qsTr("编辑")
                                         implicitHeight: 28
-                                        onClicked: root.editCircuitRequested()
+                                        visible: EisService.cppCircuitEditorEnabled
+                                        enabled: EisService.cppCircuitEditorEnabled
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: qsTr("打开电路编辑器")
+                                        onClicked: root.showCircuitEditor()
                                     }
                                 }
 
@@ -964,6 +1019,14 @@ Item {
                 }
             }
         }
+    }
+
+    EisComp.EisCircuitEditorDialog {
+        id: circuitEditorDialog
+        parent: root
+        darkTheme: false
+        onAccepted: function(cdc) { root.acceptCircuit(cdc) }
+        onRejected: root.restoreCircuitPreviewAfterEditor()
     }
 
     Component {
