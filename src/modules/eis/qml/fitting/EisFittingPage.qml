@@ -38,7 +38,7 @@ Item {
     signal applyFitSettingsRequested(var settings)
     signal copyOutputRequested(int outputIndex)
 
-    readonly property int sidebarWidth: 350
+    readonly property int sidebarWidth: 400
     readonly property int formLabelWidth: 56
     readonly property int formControlHeight: 30
     /** 5 grid rows + action row + margins/spacing */
@@ -1062,17 +1062,32 @@ Item {
                         border.color: "#DCE3EB"
                         border.width: 1
 
-                        Loader {
-                            id: circuitPreviewLoader
+                        ScrollView {
+                            id: fitCircuitScroll
                             anchors.fill: parent
                             anchors.margins: 8
-                            active: root.circuitPanelLoaded
-                            sourceComponent: circuitPreviewComponent
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                            Loader {
+                                id: circuitPreviewLoader
+                                width: fitCircuitScroll.availableWidth
+                                height: circuitPreviewLoader.item
+                                       ? circuitPreviewLoader.item.scrollContentHeight
+                                       : fitCircuitScroll.availableHeight
+                                active: root.circuitPanelLoaded
+                                sourceComponent: circuitPreviewComponent
+                            }
                         }
 
                         Component {
                             id: circuitPreviewComponent
                             EisComp.EisCircuitPreview {
+                                width: fitCircuitScroll.availableWidth
+                                viewportMinWidth: fitCircuitScroll.availableWidth
+                                viewportMinHeight: fitCircuitScroll.availableHeight
+                                height: scrollContentHeight
                                 cdc: root.circuitPreviewCdcText
                                 suspendPaint: root.uiBlocked
                             }

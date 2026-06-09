@@ -90,6 +90,7 @@ Item {
     }
 
     readonly property int formControlHeight: 30
+    readonly property int actionButtonWidth: 50
 
     FileDialog {
         id: loadDataDialog
@@ -257,26 +258,26 @@ Item {
                                 }
 
                                 ColumnLayout {
-                                    Layout.preferredWidth: 130
+                                    Layout.preferredWidth: root.actionButtonWidth
                                     Layout.fillHeight: true
                                     spacing: 8
 
                                     Button {
-                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: root.actionButtonWidth
                                         text: qsTr("加载")
                                         implicitHeight: root.formControlHeight
                                         enabled: !root.busy
                                         onClicked: loadDataDialog.open()
                                     }
                                     Button {
-                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: root.actionButtonWidth
                                         text: qsTr("删除")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
                                         onClicked: root.deleteRequested(root.activeDataSetUuid)
                                     }
                                     Button {
-                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: root.actionButtonWidth
                                         text: qsTr("处理")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy

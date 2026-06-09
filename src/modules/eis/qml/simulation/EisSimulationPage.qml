@@ -29,6 +29,7 @@ Item {
     })
 
     property bool _syncingSettingsFields: false
+    readonly property int sidebarWidth: 400
     readonly property int formControlHeight: 30
     readonly property int cdcEditButtonWidth: 50
     /** 4 grid rows + action row + card chrome (aligned with fitting fitSettingsPanelHeight − 1 row). */
@@ -247,7 +248,7 @@ Item {
             spacing: 20
 
             Rectangle {
-                Layout.preferredWidth: 400
+                Layout.preferredWidth: root.sidebarWidth
                 Layout.minimumWidth: 360
                 Layout.fillHeight: true
                 radius: Theme.radiusMedium
@@ -262,7 +263,7 @@ Item {
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                     ColumnLayout {
-                        width: parent.width - 24
+                        width: parent.width
                         spacing: 12
 
                         SectionCard {
@@ -594,11 +595,22 @@ Item {
                         border.color: "#DCE3EB"
                         border.width: 1
 
-                        EisComp.EisCircuitPreview {
+                        ScrollView {
+                            id: simCircuitScroll
                             anchors.fill: parent
                             anchors.margins: 8
-                            cdc: root.circuitPreviewCdcText
-                            suspendPaint: root.busy
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                            EisComp.EisCircuitPreview {
+                                width: simCircuitScroll.availableWidth
+                                viewportMinWidth: simCircuitScroll.availableWidth
+                                viewportMinHeight: simCircuitScroll.availableHeight
+                                height: scrollContentHeight
+                                cdc: root.circuitPreviewCdcText
+                                suspendPaint: root.busy
+                            }
                         }
                     }
                 }

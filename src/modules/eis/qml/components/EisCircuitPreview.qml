@@ -28,6 +28,39 @@ Item {
     property bool _rebuildScheduled: false
     property string _lastCdc: ""
     property bool _awaitingLayout: false
+    /** ScrollView viewport — content is at least this tall/wide. */
+    property real viewportMinHeight: 0
+    property real viewportMinWidth: 0
+
+    function graphBounds() {
+        var nodes = graph.nodes || []
+        var margin = 16
+        if (!nodes.length)
+            return { width: 0, height: 0 }
+        var maxX = 0
+        var maxY = 0
+        for (var i = 0; i < nodes.length; ++i) {
+            var n = nodes[i]
+            if (!n || !n.label)
+                continue
+            maxX = Math.max(maxX, Number(n.x || 0) + root.nodeWidth)
+            maxY = Math.max(maxY, Number(n.y || 0) + root.nodeHeight)
+        }
+        return { width: maxX + margin, height: maxY + margin }
+    }
+
+    readonly property real graphContentWidth: graphBounds().width
+    readonly property real graphContentHeight: graphBounds().height
+
+    readonly property real scrollContentWidth: {
+        var w = root.graphContentWidth
+        return Math.max(root.viewportMinWidth, w > 0 ? w : root.viewportMinWidth)
+    }
+
+    readonly property real scrollContentHeight: {
+        var h = root.graphContentHeight
+        return Math.max(root.viewportMinHeight, h > 0 ? h : Math.max(root.viewportMinHeight, 120))
+    }
 
     function applyLayoutFromService() {
         if (!cdc || cdc.length === 0) {

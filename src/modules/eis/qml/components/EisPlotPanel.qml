@@ -67,6 +67,11 @@ Rectangle {
     property bool _paintScheduled: false
     property bool _inPaint: false
     property bool _heavyPaintLogged: false
+    property string _hoveredFreqText: ""
+    property real _hoverTooltipX: 0
+    property real _hoverTooltipY: 0
+
+    readonly property real nyquistHitRadius: 12
 
     function extendPlotRange(series, kind, residualMode) {
         var minX = 1e99, maxX = -1e99, minY1 = 1e99, maxY1 = -1e99, minY2 = 1e99, maxY2 = -1e99
@@ -131,6 +136,198 @@ Rectangle {
             maxY1: Math.max(a.maxY1, b.maxY1),
             minY2: Math.min(a.minY2, b.minY2),
             maxY2: Math.max(a.maxY2, b.maxY2)
+        }
+    }
+
+    function collectSeriesRange(kind, pts, overlayPts, resPts) {
+        var r = { minX: 1e99, maxX: -1e99, minY1: 1e99, maxY1: -1e99, minY2: 1e99, maxY2: -1e99 }
+        if (kind === "residuals") {
+            if (resPts.length)
+                r = extendPlotRange(resPts, kind, true)
+        } else {
+            if (pts.length)
+                r = mergePlotRange(r, extendPlotRange(pts, kind, false))
+            if (overlayPts.length)
+                r = mergePlotRange(r, extendPlotRange(overlayPts, kind, false))
+        }
+        return r
+    }
+
+    function ensureNonZeroSpan(r) {
+        var minX = r.minX
+        var maxX = r.maxX
+        var minY1 = r.minY1
+        var maxY1 = r.maxY1
+        var minY2 = r.minY2
+        var maxY2 = r.maxY2
+        if (minX === maxX) {
+            minX -= 1
+            maxX += 1
+        }
+        if (minY1 === maxY1) {
+            minY1 -= 1
+            maxY1 += 1
+        }
+        if (minY2 === maxY2) {
+            minY2 -= 1
+            maxY2 += 1
+        }
+        return {
+            minX: minX, maxX: maxX,
+            minY1: minY1, maxY1: maxY1,
+            minY2: minY2, maxY2: maxY2
+        }
+    }
+
+    function niceTickStep(span, maxTicks) {
+        if (!isFinite(span) || span <= 0)
+            return 1
+        var rough = span / Math.max(2, maxTicks - 1)
+        var exp = Math.floor(Math.log10(rough))
+        var frac = rough / Math.pow(10, exp)
+        var niceFrac
+        if (frac <= 1)
+            niceFrac = 1
+        else if (frac <= 2)
+            niceFrac = 2
+        else if (frac <= 2.5)
+            niceFrac = 2.5
+        else if (frac <= 5)
+            niceFrac = 5
+        else
+            niceFrac = 10
+        return niceFrac * Math.pow(10, exp)
+    }
+
+    function snapAxisBounds(minVal, maxVal, tickStep) {
+        var lo = Math.floor(minVal / tickStep) * tickStep
+        var hi = Math.ceil(maxVal / tickStep) * tickStep
+        if (hi <= lo)
+            hi = lo + tickStep
+        return { min: lo, max: hi }
+    }
+
+    function formatAxisTick(value) {
+        var v = Number(value)
+        if (!isFinite(v))
+            return ""
+        if (Math.abs(v) < 1e-10)
+            return "0"
+        var av = Math.abs(v)
+        if (av >= 1000)
+            return v.toExponential(1)
+        if (av >= 100)
+            return String(Math.round(v))
+        if (av >= 10)
+            return String(Math.round(v * 10) / 10)
+        if (av >= 1)
+            return String(Math.round(v * 100) / 100)
+        return v.toExponential(2)
+    }
+
+    /** Nyquist: pad data extent and snap to readable tick steps on each axis. */
+    function nyquistAxisExtents(dataRange) {
+        var margin = 0.08
+        var xSpan = dataRange.maxX - dataRange.minX
+        var ySpan = dataRange.maxY1 - dataRange.minY1
+        if (xSpan < 1e-9)
+            xSpan = Math.max(Math.abs(dataRange.minX), 1)
+        if (ySpan < 1e-9)
+            ySpan = Math.max(Math.abs(dataRange.minY1), 1)
+
+        var rawMinX = dataRange.minX - xSpan * margin
+        var rawMaxX = dataRange.maxX + xSpan * margin
+        var rawMinY = dataRange.minY1 - ySpan * margin
+        var rawMaxY = dataRange.maxY1 + ySpan * margin
+
+        var xStep = niceTickStep(rawMaxX - rawMinX, 6)
+        var yStep = niceTickStep(rawMaxY - rawMinY, 6)
+        var xb = snapAxisBounds(rawMinX, rawMaxX, xStep)
+        var yb = snapAxisBounds(rawMinY, rawMaxY, yStep)
+        return {
+            minX: xb.min,
+            maxX: xb.max,
+            minY1: yb.min,
+            maxY1: yb.max,
+            minY2: yb.min,
+            maxY2: yb.max,
+            xTickStep: xStep,
+            yTickStep: yStep
+        }
+    }
+
+    function resolvePlotAxes(kind, dataRange, plotW, plotH) {
+        var axes = ensureNonZeroSpan(dataRange)
+        if (kind !== "nyquist")
+            return axes
+        var n = nyquistAxisExtents(axes)
+        axes.minX = n.minX
+        axes.maxX = n.maxX
+        axes.minY1 = n.minY1
+        axes.maxY1 = n.maxY1
+        axes.minY2 = n.minY2
+        axes.maxY2 = n.maxY2
+        axes.xTickStep = n.xTickStep
+        axes.yTickStep = n.yTickStep
+        return axes
+    }
+
+    function drawUniformGrid(ctx, padL, padT, w, h) {
+        ctx.strokeStyle = "#E5EAF1"
+        ctx.lineWidth = 1
+        for (var gx = 0; gx <= 5; ++gx) {
+            var gridX = padL + gx / 5 * w
+            ctx.beginPath()
+            ctx.moveTo(gridX, padT)
+            ctx.lineTo(gridX, padT + h)
+            ctx.stroke()
+        }
+        for (var gy = 0; gy <= 5; ++gy) {
+            var gridY = padT + gy / 5 * h
+            ctx.beginPath()
+            ctx.moveTo(padL, gridY)
+            ctx.lineTo(padL + w, gridY)
+            ctx.stroke()
+        }
+    }
+
+    function drawNyquistGridAndTicks(ctx, padL, padT, w, h, minX, maxX, minY1, maxY1, xTickStep, yTickStep) {
+        ctx.strokeStyle = "#E5EAF1"
+        ctx.lineWidth = 1
+        ctx.fillStyle = "#6B7280"
+        ctx.font = "11px sans-serif"
+
+        var xSpan = maxX - minX
+        var ySpan = maxY1 - minY1
+        if (xSpan <= 0 || ySpan <= 0)
+            return
+
+        if (xTickStep > 0) {
+            var xStart = Math.ceil(minX / xTickStep - 1e-9) * xTickStep
+            ctx.textAlign = "center"
+            ctx.textBaseline = "top"
+            for (var xv = xStart; xv <= maxX + xTickStep * 0.001; xv += xTickStep) {
+                var px = padL + (xv - minX) / xSpan * w
+                ctx.beginPath()
+                ctx.moveTo(px, padT)
+                ctx.lineTo(px, padT + h)
+                ctx.stroke()
+                ctx.fillText(formatAxisTick(xv), px, padT + h + 4)
+            }
+        }
+
+        if (yTickStep > 0) {
+            var yStart = Math.ceil(minY1 / yTickStep - 1e-9) * yTickStep
+            ctx.textAlign = "right"
+            ctx.textBaseline = "middle"
+            for (var yv = yStart; yv <= maxY1 + yTickStep * 0.001; yv += yTickStep) {
+                var py = padT + (maxY1 - yv) / ySpan * h
+                ctx.beginPath()
+                ctx.moveTo(padL, py)
+                ctx.lineTo(padL + w, py)
+                ctx.stroke()
+                ctx.fillText(formatAxisTick(yv), padL - 6, py)
+            }
         }
     }
 
@@ -229,22 +426,6 @@ Rectangle {
             root._inPaint = false
             return
         }
-        ctx.strokeStyle = "#E5EAF1"
-        ctx.lineWidth = 1
-        for (var gx = 0; gx <= 5; ++gx) {
-            var gridX = padL + gx / 5 * w
-            ctx.beginPath()
-            ctx.moveTo(gridX, padT)
-            ctx.lineTo(gridX, padT + h)
-            ctx.stroke()
-        }
-        for (var gy = 0; gy <= 5; ++gy) {
-            var gridY = padT + gy / 5 * h
-            ctx.beginPath()
-            ctx.moveTo(padL, gridY)
-            ctx.lineTo(padL + w, gridY)
-            ctx.stroke()
-        }
         ctx.fillStyle = "#6B7280"
         ctx.font = "11px sans-serif"
         var xLabel = kind === "nyquist"
@@ -262,6 +443,7 @@ Rectangle {
         ctx.fillText(yLabel, -34, 0)
         ctx.restore()
         if (!hasPlotData) {
+            drawUniformGrid(ctx, padL, padT, w, h)
             ctx.fillStyle = Theme.textDisabled
             ctx.font = "12px sans-serif"
             ctx.textAlign = "center"
@@ -277,20 +459,18 @@ Rectangle {
             root._inPaint = false
             return
         }
-        var r = { minX: 1e99, maxX: -1e99, minY1: 1e99, maxY1: -1e99, minY2: 1e99, maxY2: -1e99 }
-        if (kind === "residuals") {
-            if (resPts.length)
-                r = extendPlotRange(resPts, kind, true)
-        } else {
-            if (pts.length)
-                r = mergePlotRange(r, extendPlotRange(pts, kind, false))
-            if (overlayPts.length)
-                r = mergePlotRange(r, extendPlotRange(overlayPts, kind, false))
-        }
-        var minX = r.minX, maxX = r.maxX, minY1 = r.minY1, maxY1 = r.maxY1, minY2 = r.minY2, maxY2 = r.maxY2
-        if (minX === maxX) { minX -= 1; maxX += 1 }
-        if (minY1 === maxY1) { minY1 -= 1; maxY1 += 1 }
-        if (minY2 === maxY2) { minY2 -= 1; maxY2 += 1 }
+        var axes = resolvePlotAxes(kind, collectSeriesRange(kind, pts, overlayPts, resPts), w, h)
+        var minX = axes.minX
+        var maxX = axes.maxX
+        var minY1 = axes.minY1
+        var maxY1 = axes.maxY1
+        var minY2 = axes.minY2
+        var maxY2 = axes.maxY2
+        if (kind === "nyquist")
+            drawNyquistGridAndTicks(ctx, padL, padT, w, h, minX, maxX, minY1, maxY1,
+                                    axes.xTickStep, axes.yTickStep)
+        else
+            drawUniformGrid(ctx, padL, padT, w, h)
         if (kind === "residuals" && resPts.length > 0) {
             var s0 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
             drawSeriesXY(ctx, s0.xs, s0.ys, "#1996C6", "#1996C6", true)
@@ -426,6 +606,81 @@ Rectangle {
         return Math.log10(Math.max(1e-12, n))
     }
 
+    function formatFrequencyHz(freq) {
+        var n = Number(freq)
+        if (!isFinite(n))
+            return "—"
+        if (n === 0)
+            return "0 Hz"
+        var exp = Math.floor(Math.log10(Math.abs(n)))
+        var scale = Math.pow(10, 3 - exp)
+        return (Math.round(n * scale) / scale).toString() + " Hz"
+    }
+
+    /** Screen positions of Nyquist data points — shared by hover hit-test. */
+    function nyquistScreenPoints() {
+        if (!root.hasPlotData || root.tabKind() !== "nyquist")
+            return []
+        var padL = 56
+        var padR = 20
+        var padT = 28
+        var padB = 44
+        var cw = plotCanvas.width
+        var ch = plotCanvas.height
+        if (cw <= 0 || ch <= 0)
+            return []
+        var w = cw - padL - padR
+        var h = ch - padT - padB
+        if (w <= 0 || h <= 0)
+            return []
+        var pts = visiblePointsSortedByFreq()
+        if (!pts.length)
+            return []
+        var overlayPts = visiblePointsSortedByFreq(overlayRows)
+        var axes = resolvePlotAxes("nyquist", collectSeriesRange("nyquist", pts, overlayPts, []), w, h)
+        var xy = seriesXY(pts, "nyquist", false, padL, w, padT, h,
+                           axes.minX, axes.maxX, axes.minY1, axes.maxY1, axes.minY2, axes.maxY2, false)
+        var out = []
+        for (var i = 0; i < pts.length && i < xy.xs.length; ++i) {
+            out.push({
+                sx: xy.xs[i],
+                sy: xy.ys[i],
+                freq: pts[i].freq
+            })
+        }
+        return out
+    }
+
+    function clearNyquistHover() {
+        root._hoveredFreqText = ""
+    }
+
+    function updateNyquistHover(localX, localY) {
+        if (!root.showFrequency || root.tabKind() !== "nyquist" || !root.hasPlotData) {
+            root.clearNyquistHover()
+            return
+        }
+        var points = nyquistScreenPoints()
+        var best = -1
+        var bestD2 = root.nyquistHitRadius * root.nyquistHitRadius
+        for (var i = 0; i < points.length; ++i) {
+            var dx = localX - points[i].sx
+            var dy = localY - points[i].sy
+            var d2 = dx * dx + dy * dy
+            if (d2 < bestD2) {
+                bestD2 = d2
+                best = i
+            }
+        }
+        if (best < 0) {
+            root.clearNyquistHover()
+            return
+        }
+        root._hoveredFreqText = root.formatFrequencyHz(points[best].freq)
+        root._hoverTooltipX = localX + 14
+        root._hoverTooltipY = localY - 30
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 8
@@ -443,6 +698,7 @@ Rectangle {
         }
 
         Item {
+            id: plotArea
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -464,7 +720,10 @@ Rectangle {
 
                 Connections {
                     target: root
-                    function onRowsChanged() { root.schedulePaint() }
+                    function onRowsChanged() {
+                        root.clearNyquistHover()
+                        root.schedulePaint()
+                    }
                     function onOverlayRowsChanged() { root.schedulePaint() }
                     function onHasPlotDataChanged() { root.schedulePaint() }
                     function onPlotDataReadyChanged() { root.schedulePaint() }
@@ -476,9 +735,47 @@ Rectangle {
                 }
                 Connections {
                     target: root
-                    function onCurrentTabIndexChanged() { root.schedulePaint() }
+                    function onCurrentTabIndexChanged() {
+                        root.clearNyquistHover()
+                        root.schedulePaint()
+                    }
                     function onUseAdmittanceChanged() { root.schedulePaint() }
                     function onShowLegendChanged() { root.schedulePaint() }
+                    function onShowFrequencyChanged() { root.clearNyquistHover() }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: plotCanvas
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
+                enabled: root.showFrequency && root.tabKind() === "nyquist" && root.hasPlotData
+                onPositionChanged: function(mouse) {
+                    root.updateNyquistHover(mouse.x, mouse.y)
+                }
+                onExited: root.clearNyquistHover()
+            }
+
+            Rectangle {
+                id: freqHoverTip
+                visible: root._hoveredFreqText.length > 0
+                z: 2
+                width: freqHoverLabel.implicitWidth + 12
+                height: freqHoverLabel.implicitHeight + 8
+                x: Math.min(Math.max(4, root._hoverTooltipX), plotArea.width - width - 4)
+                y: Math.min(Math.max(4, root._hoverTooltipY), plotArea.height - height - 4)
+                radius: 4
+                color: "#F8FAFC"
+                border.color: "#C5D0DC"
+                border.width: 1
+                opacity: 0.96
+
+                Label {
+                    id: freqHoverLabel
+                    anchors.centerIn: parent
+                    text: root._hoveredFreqText
+                    color: Theme.textPrimary
+                    font.pixelSize: Theme.fontSizeSmall
                 }
             }
         }
