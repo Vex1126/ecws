@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import qtbase
-import Ms.EIS 1.0
 import "../components" as EisComp
 
 /**
@@ -90,25 +89,7 @@ Item {
         return s
     }
 
-    function cappedRowsForPlot(allRows) {
-        var cap = 512
-        if (!allRows || allRows.length <= cap)
-            return allRows || []
-        var out = []
-        for (var i = 0; i < cap; ++i)
-            out.push(allRows[i])
-        return out
-    }
-
-    function showCircuitEditor() {
-        if (!EisService.cppCircuitEditorEnabled)
-            return
-        EisService.prepareCircuitEditor("", root.cappedRowsForPlot(root.rows), 10)
-        circuitEditorDialog.initialCdc = ""
-        circuitEditorDialog.hasExperimentalData = root.rows.length > 0
-        circuitEditorDialog.previewDataRows = root.cappedRowsForPlot(root.rows)
-        circuitEditorDialog.open()
-    }
+    readonly property int formControlHeight: 30
 
     FileDialog {
         id: loadDataDialog
@@ -184,7 +165,7 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.loadStatusMessage.length > 0 ? 156 : 144
+                        Layout.preferredHeight: root.loadStatusMessage.length > 0 ? 148 : 136
                         radius: Theme.radiusSmall
                         color: "#F8FAFD"
                         border.color: "#E2E8F0"
@@ -216,6 +197,9 @@ Item {
                                         }
                                         ComboBox {
                                             Layout.fillWidth: true
+                                            implicitHeight: root.formControlHeight
+                                            topPadding: 0
+                                            bottomPadding: 0
                                             model: root.dataSetComboModel
                                             currentIndex: root.dataSetComboIndex
                                             onActivated: {
@@ -235,6 +219,7 @@ Item {
                                         TextField {
                                             id: labelField
                                             Layout.fillWidth: true
+                                            implicitHeight: root.formControlHeight
                                             text: root.datasetLabel
                                             color: Theme.textPrimary
                                             placeholderTextColor: Theme.textDisabled
@@ -256,6 +241,7 @@ Item {
                                         }
                                         TextField {
                                             Layout.fillWidth: true
+                                            implicitHeight: root.formControlHeight
                                             readOnly: true
                                             text: root.datasetPath
                                             color: Theme.textPrimary
@@ -278,31 +264,23 @@ Item {
                                     Button {
                                         Layout.fillWidth: true
                                         text: qsTr("加载")
-                                        implicitHeight: 30
+                                        implicitHeight: root.formControlHeight
                                         enabled: !root.busy
                                         onClicked: loadDataDialog.open()
                                     }
                                     Button {
                                         Layout.fillWidth: true
                                         text: qsTr("删除")
-                                        implicitHeight: 30
+                                        implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
                                         onClicked: root.deleteRequested(root.activeDataSetUuid)
                                     }
                                     Button {
                                         Layout.fillWidth: true
                                         text: qsTr("处理")
-                                        implicitHeight: 30
+                                        implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
                                         onClicked: root.processRequested(root.activeDataSetUuid)
-                                    }
-                                    Button {
-                                        Layout.fillWidth: true
-                                        text: qsTr("电路编辑器")
-                                        implicitHeight: 30
-                                        visible: EisService.cppCircuitEditorEnabled
-                                        enabled: EisService.cppCircuitEditorEnabled && !root.busy
-                                        onClicked: root.showCircuitEditor()
                                     }
                                     Item { Layout.fillHeight: true }
                                 }
@@ -364,13 +342,4 @@ Item {
         }
     }
 
-    EisComp.EisCircuitEditorDialog {
-        id: circuitEditorDialog
-        parent: root
-        darkTheme: false
-        onAccepted: function(cdc) {
-            if (cdc && cdc.length > 0)
-                root.loadStatusMessage = qsTr("已编辑电路（CDC 未写入数据集页，可在拟合/仿真页使用）")
-        }
-    }
 }

@@ -29,7 +29,16 @@ Item {
     })
 
     property bool _syncingSettingsFields: false
-    readonly property int circuitPreviewHeight: 180
+    readonly property int formControlHeight: 30
+    readonly property int cdcEditButtonWidth: 50
+    /** 4 grid rows + action row + card chrome (aligned with fitting fitSettingsPanelHeight − 1 row). */
+    readonly property int simSettingsPanelHeight: 236
+    /** 2 combo rows + card chrome (aligned with fitting results panel, 1 fewer row). */
+    readonly property int simResultsPanelHeight: 118
+    readonly property int circuitPreviewHeight: 220
+    readonly property bool plotDataReady: (root.simulationRows || []).length > 0
+    /** Default on after Execute — matches fitting/simulation mockups. */
+    property bool showPlotLegend: false
 
     /** CDC string driving EisCircuitPreview (mirrors simulationSettings.cdc). */
     property string circuitPreviewCdcText: simulationSettings.cdc || ""
@@ -78,12 +87,19 @@ Item {
         EisService.scheduleCircuitPreviewLayout(text)
     }
 
+    function parseNumPerDecade(text, fallback) {
+        var n = parseInt(String(text).trim(), 10)
+        if (isNaN(n))
+            n = fallback !== undefined ? fallback : 10
+        return Math.max(1, Math.min(100, n))
+    }
+
     function syncSettingsFields() {
         _syncingSettingsFields = true
         cdcField.text = simulationSettings.cdc || ""
         maxFreqField.text = String(simulationSettings.max_frequency)
         minFreqField.text = String(simulationSettings.min_frequency)
-        pointsSpinBox.value = simulationSettings.num_per_decade
+        pointsPerDecadeField.text = String(simulationSettings.num_per_decade)
         _syncingSettingsFields = false
     }
 
@@ -181,6 +197,7 @@ Item {
 
     component LightField: TextField {
         Layout.fillWidth: true
+        implicitHeight: root.formControlHeight
         color: Theme.textPrimary
         placeholderTextColor: Theme.textDisabled
         background: Rectangle {
@@ -193,9 +210,12 @@ Item {
     component SectionCard: Rectangle {
         id: card
         property string title: ""
+        /** >0 fixes card height (fitting-page style); 0 sizes from content. */
+        property int panelHeight: 0
         default property alias content: cardBody.data
         Layout.fillWidth: true
-        implicitHeight: cardBody.implicitHeight + 40
+        Layout.preferredHeight: panelHeight > 0 ? panelHeight : (cardBody.implicitHeight + 24)
+        Layout.minimumHeight: panelHeight > 0 ? panelHeight - 16 : implicitHeight
         radius: Theme.radiusSmall
         color: "#F8FAFD"
         border.color: "#E2E8F0"
@@ -247,6 +267,7 @@ Item {
 
                         SectionCard {
                             title: qsTr("仿真设置")
+                            panelHeight: root.simSettingsPanelHeight
 
                             GridLayout {
                                 columns: 2
@@ -273,7 +294,10 @@ Item {
                                     }
                                     Button {
                                         text: qsTr("编辑")
-                                        implicitHeight: 28
+                                        implicitHeight: root.formControlHeight
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        Layout.preferredWidth: root.cdcEditButtonWidth
                                         visible: EisService.cppCircuitEditorEnabled
                                         enabled: EisService.cppCircuitEditorEnabled
                                         ToolTip.visible: hovered
@@ -317,28 +341,37 @@ Item {
                                 }
 
                                 Label { text: qsTr("每十倍频程点数"); color: Theme.textSecondary; font.pixelSize: 12 }
-                                SpinBox {
-                                    id: pointsSpinBox
-                                    Layout.fillWidth: true
-                                    from: 1
-                                    to: 100
-                                    onValueChanged: {
-                                        if (root._syncingSettingsFields || value === root.simulationSettings.num_per_decade)
+                                LightField {
+                                    id: pointsPerDecadeField
+                                    inputMethodHints: Qt.ImhDigitsOnly
+                                    onTextChanged: {
+                                        if (root._syncingSettingsFields)
+                                            return
+                                        var v = root.parseNumPerDecade(text, root.simulationSettings.num_per_decade)
+                                        if (v === root.simulationSettings.num_per_decade)
                                             return
                                         root.simulationSettings = Object.assign({}, root.simulationSettings,
-                                            { num_per_decade: value })
+                                            { num_per_decade: v })
+                                    }
+                                    onEditingFinished: {
+                                        var v = root.parseNumPerDecade(text, root.simulationSettings.num_per_decade)
+                                        if (v !== root.simulationSettings.num_per_decade)
+                                            root.simulationSettings = Object.assign({}, root.simulationSettings,
+                                                { num_per_decade: v })
+                                        text = String(v)
                                     }
                                 }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: root.formControlHeight + 4
                                 spacing: 8
 
                                 Button {
                                     Layout.fillWidth: true
                                     text: qsTr("执行")
-                                    implicitHeight: 32
+                                    implicitHeight: root.formControlHeight
                                     enabled: !root.busy
                                     onClicked: {
                                         var settings = {
@@ -347,6 +380,7 @@ Item {
                                             max_frequency: root.simulationSettings.max_frequency,
                                             num_per_decade: root.simulationSettings.num_per_decade
                                         }
+                                        root.showPlotLegend = true
                                         Qt.callLater(function() {
                                             root.performSimulationRequested(settings)
                                         })
@@ -355,7 +389,7 @@ Item {
                                 Button {
                                     Layout.fillWidth: true
                                     text: qsTr("重置")
-                                    implicitHeight: 32
+                                    implicitHeight: root.formControlHeight
                                     onClicked: {
                                         root.simulationSettings = root.defaultSimulationSettings()
                                         root.syncSettingsFields()
@@ -366,6 +400,7 @@ Item {
 
                         SectionCard {
                             title: qsTr("数据与结果")
+                            panelHeight: root.simResultsPanelHeight
 
                             GridLayout {
                                 columns: 2
@@ -376,6 +411,9 @@ Item {
                                 Label { text: qsTr("数据集"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.dataSetComboLabels()
                                     currentIndex: Math.max(0, root.activeDatasetIndex())
                                     onActivated: {
@@ -388,6 +426,9 @@ Item {
                                 Label { text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.simulationComboLabels()
                                     enabled: (root.simulationSummaries || []).length > 0
                                 }
@@ -532,32 +573,30 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 12
+                spacing: 10
 
-                Rectangle {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.circuitPreviewHeight
-                    Layout.minimumHeight: 160
-                    radius: Theme.radiusMedium
-                    color: "#FFFFFF"
-                    border.color: "#DCE3EB"
-                    border.width: 1
+                    spacing: 6
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
+                    Label {
+                        text: qsTr("仿真电路")
+                        color: Theme.textPrimary
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
 
-                        Label {
-                            text: qsTr("仿真电路")
-                            color: Theme.textPrimary
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.circuitPreviewHeight
+                        radius: Theme.radiusMedium
+                        color: "#FFFFFF"
+                        border.color: "#DCE3EB"
+                        border.width: 1
 
                         EisComp.EisCircuitPreview {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            anchors.fill: parent
+                            anchors.margins: 8
                             cdc: root.circuitPreviewCdcText
                             suspendPaint: root.busy
                         }
@@ -572,13 +611,50 @@ Item {
                     border.color: "#DCE3EB"
                     border.width: 1
 
-                    EisComp.EisPlotPanel {
+                    Item {
                         anchors.fill: parent
                         anchors.margins: 12
-                        theme: root.theme
-                        rows: root.dataRows
-                        overlayRows: root.simulationRows
-                        overlayLegend: qsTr("仿真")
+
+                        EisComp.EisPlotPanel {
+                            id: simPlotPanel
+                            anchors.fill: parent
+                            theme: root.theme
+                            rows: root.dataRows
+                            overlayRows: root.simulationRows
+                            overlayLegend: qsTr("仿真")
+                            plotDataReady: root.plotDataReady
+                            showLegend: root.showPlotLegend
+                            suspendPaint: root.busy
+                            showFrequency: true
+                            emptyPlotMessage: root.busy
+                                              ? qsTr("正在仿真…")
+                                              : qsTr("点击「执行」后显示 Nyquist/Bode 图")
+                        }
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 10
+                            visible: !simPlotPanel.hasPlotData
+                            width: Math.min(parent.width - 32, 280)
+
+                            SVG {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+                                iconName: root.busy ? "activity" : "lineChart"
+                                iconColor: Theme.textDisabled
+                                strokeWidth: 1.5
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: simPlotPanel.emptyPlotMessage
+                                color: root.busy ? Theme.textSecondary : Theme.textDisabled
+                                font.pixelSize: 13
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
                     }
                 }
             }

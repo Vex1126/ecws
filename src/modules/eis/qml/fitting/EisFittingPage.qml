@@ -40,6 +40,10 @@ Item {
 
     readonly property int sidebarWidth: 350
     readonly property int formLabelWidth: 56
+    readonly property int formControlHeight: 30
+    /** 5 grid rows + action row + margins/spacing */
+    readonly property int fitSettingsPanelHeight: 268
+    readonly property int cdcEditButtonWidth: 50
     readonly property int circuitPreviewHeight: 220
     readonly property var outputLabels: [
         qsTr("CDC - 基础"),
@@ -150,6 +154,35 @@ Item {
         heavyLog("4 schedule heavyEnableDeferTimer 200ms")
         heavyEnableDeferTimer.restart()
         heavyLog("5 begin done")
+    }
+
+    /** Keep plot Loader mounted; suspendPaint during fit avoids Canvas teardown stack overflow. */
+    function refreshHeavyPlotsInPlace() {
+        heavyLog("refreshInPlace — loader stays active overlay="
+                 + (root.fitRows ? root.fitRows.length : 0))
+        heavyEnableDeferTimer.stop()
+        heavyPlotLoaderTimer.stop()
+        heavyOverlayTimer.stop()
+        heavyResidualsTimer.stop()
+        if (!root.heavyPlotLoaderActive) {
+            root.beginShowHeavyPlots()
+            return
+        }
+        root.heavyResultsEnabled = true
+        root.plotDataReady = true
+        root.refreshPlotRowCaches()
+        root.prepareHeavyPlotsRequested()
+        if (root.fitRows && root.fitRows.length > 0)
+            root.plotOverlayRows = root.cappedRowsForPlot(root.fitRows)
+        heavyOverlayTimer.restart()
+        heavyResidualsTimer.restart()
+    }
+
+    function showHeavyPlotsAfterFit() {
+        if (root.heavyPlotLoaderActive)
+            root.refreshHeavyPlotsInPlace()
+        else
+            root.beginShowHeavyPlots()
     }
 
     function defaultFitSettings() {
@@ -485,6 +518,30 @@ Item {
         weightComboIndexCached = wi >= 0 ? wi : 0
     }
 
+    function parseNonNegativeInt(text, fallback, maxValue) {
+        var n = Number(String(text || "").replace(/,/g, "").trim())
+        if (isNaN(n) || n < 0)
+            n = fallback
+        n = Math.floor(n)
+        if (maxValue !== undefined)
+            n = Math.min(maxValue, n)
+        return Math.max(0, n)
+    }
+
+    function syncNumericFitFields() {
+        maxNfevField.text = String(parseNonNegativeInt(fitSettings.max_nfev, 1000, 1000000))
+        timeoutField.text = String(parseNonNegativeInt(fitSettings.timeout, 0, 86400))
+    }
+
+    function commitNumericFitFields() {
+        var maxNfev = parseNonNegativeInt(maxNfevField.text, fitSettings.max_nfev || 1000, 1000000)
+        var timeout = parseNonNegativeInt(timeoutField.text, fitSettings.timeout || 0, 86400)
+        fitSettings.max_nfev = maxNfev
+        fitSettings.timeout = timeout
+        maxNfevField.text = String(maxNfev)
+        timeoutField.text = String(timeout)
+    }
+
     function syncFitSettingsFromActiveResult() {
         if (!activeFitResult || !activeFitResult.settings)
             return
@@ -497,8 +554,7 @@ Item {
             timeout: s.timeout !== undefined ? s.timeout : fitSettings.timeout
         }
         cdcField.text = fitSettings.cdc
-        maxNfevSpinBox.value = Math.max(0, Number(fitSettings.max_nfev) || 1000)
-        timeoutSpinBox.value = Math.max(0, Number(fitSettings.timeout) || 0)
+        syncNumericFitFields()
         syncMethodWeightIndices()
         updateCircuitPreviewCdcText()
     }
@@ -506,8 +562,7 @@ Item {
     Component.onCompleted: Qt.callLater(function() {
         fitSettings = defaultFitSettings()
         cdcField.text = fitSettings.cdc
-        maxNfevSpinBox.value = Math.max(0, Number(fitSettings.max_nfev) || 1000)
-        timeoutSpinBox.value = Math.max(0, Number(fitSettings.timeout) || 0)
+        syncNumericFitFields()
         syncMethodWeightIndices()
         refreshComboModels()
         root.refreshPlotRowCaches()
@@ -515,7 +570,7 @@ Item {
         if (root.hasFitResult) {
             fitRevisionUiTimer.restart()
             if (!root.uiBlocked)
-                Qt.callLater(root.beginShowHeavyPlots)
+                Qt.callLater(root.showHeavyPlotsAfterFit)
         }
     })
 
@@ -523,7 +578,7 @@ Item {
         if (root.fitOutputRevision > 0) {
             fitRevisionUiTimer.restart()
             if (root.hasFitResult && !root.uiBlocked)
-                Qt.callLater(root.beginShowHeavyPlots)
+                Qt.callLater(root.showHeavyPlotsAfterFit)
         }
     }
 
@@ -535,10 +590,10 @@ Item {
         heavyTeardownUnloadTimer.stop()
     }
 
-    /** Plot Loader off on next frame (avoid destroying Canvas during onPaint). */
-    /** Same path as Execute button (for EC_EIS_AUTOTEST). */
+    /** Suspend Canvas paint (uiBlocked) instead of unloading Loader — same path for EC_EIS_AUTOTEST. */
     function triggerExecuteFit() {
-        root.heavyLog("Autotest execute fit")
+        root.commitNumericFitFields()
+        root.heavyLog("execute fit (keep plots, suspend paint)")
         root.localFitBusy = true
         root._pendingPerformFitSettings = {
             cdc: root.fitSettings.cdc,
@@ -548,19 +603,8 @@ Item {
             timeout: root.fitSettings.timeout
         }
         performFitDeferTimer.stop()
-        if (root.heavyPlotLoaderActive || root.heavyResultsEnabled)
-            root.teardownHeavyPanel()
-        else
-            root.stopHeavyPanelTimers()
-        if (root.heavyPlotLoaderActive || root.heavyResultsEnabled)
-            performFitDeferTimer.restart()
-        else
-            Qt.callLater(function() {
-                var s = root._pendingPerformFitSettings
-                root._pendingPerformFitSettings = null
-                if (s)
-                    root.performFitRequested(s)
-            })
+        root.stopHeavyPanelTimers()
+        performFitDeferTimer.restart()
     }
 
     function teardownHeavyPanel() {
@@ -585,10 +629,10 @@ Item {
         }
     }
 
-    /** After heavy Canvas Loader is off (~80ms), wait extra margin before C++ fit (dataset tab has no Loader teardown). */
+    /** Brief defer so suspendPaint takes effect before C++ fit (no Loader teardown needed). */
     Timer {
         id: performFitDeferTimer
-        interval: 280
+        interval: 150
         repeat: false
         onTriggered: {
             if (!root._pendingPerformFitSettings)
@@ -622,11 +666,17 @@ Item {
     onActiveFitUuidChanged: {
         Qt.callLater(root.updateCircuitPreviewCdcText)
         if (root.activeFitUuid.length > 0 && !root.uiBlocked)
-            Qt.callLater(root.beginShowHeavyPlots)
+            Qt.callLater(root.showHeavyPlotsAfterFit)
     }
     onActiveFitResultChanged: Qt.callLater(root.updateCircuitPreviewCdcText)
 
     onDataRowsChanged: root.refreshPlotRowCaches()
+
+    onFitRowsChanged: {
+        if (root.heavyPlotLoaderActive && root.heavyResultsEnabled && !root.uiBlocked
+                && root.fitRows && root.fitRows.length > 0)
+            root.plotOverlayRows = root.cappedRowsForPlot(root.fitRows)
+    }
 
     onHeavyResultsEnabledChanged: {
         root.heavyLog("heavyResultsEnabled -> " + root.heavyResultsEnabled)
@@ -676,8 +726,8 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 320
-                        Layout.minimumHeight: 260
+                        Layout.preferredHeight: root.fitSettingsPanelHeight - 20
+                        Layout.minimumHeight: root.fitSettingsPanelHeight - 16
                         radius: Theme.radiusSmall
                         color: "#F8FAFD"
                         border.color: "#D5DEE8"
@@ -693,8 +743,8 @@ Item {
 
                             GridLayout {
                                 columns: 2
-                                columnSpacing: 8
-                                rowSpacing: 8
+                                columnSpacing: 10
+                                rowSpacing: 10
                                 Layout.fillWidth: true
 
                                 Label { text: qsTr("电路"); color: Theme.textSecondary; font.pixelSize: 12 }
@@ -704,7 +754,15 @@ Item {
                                     TextField {
                                         id: cdcField
                                         Layout.fillWidth: true
+                                        implicitHeight: root.formControlHeight
+                                        color: Theme.textPrimary
                                         placeholderText: qsTr("例如 R(RQ)(RQ)")
+                                        placeholderTextColor: Theme.textDisabled
+                                        background: Rectangle {
+                                            radius: 4
+                                            color: "#FFFFFF"
+                                            border.color: "#D1D9E5"
+                                        }
                                         onTextChanged: {
                                             if (text !== root.fitSettings.cdc)
                                                 root.fitSettings.cdc = text
@@ -718,8 +776,12 @@ Item {
                                         Keys.onEnterPressed: root.parseCdcField()
                                     }
                                     Button {
+    
                                         text: qsTr("编辑")
-                                        implicitHeight: 28
+                                        implicitHeight: root.formControlHeight
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        Layout.preferredWidth: root.cdcEditButtonWidth
                                         visible: EisService.cppCircuitEditorEnabled
                                         enabled: EisService.cppCircuitEditorEnabled
                                         ToolTip.visible: hovered
@@ -731,6 +793,9 @@ Item {
                                 Label { text: qsTr("方法"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.methodLabels
                                     currentIndex: root.methodComboIndexCached
                                     onActivated: {
@@ -742,6 +807,9 @@ Item {
                                 Label { text: qsTr("权重"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.weightLabels
                                     currentIndex: root.weightComboIndexCached
                                     onActivated: {
@@ -751,31 +819,45 @@ Item {
                                 }
 
                                 Label { text: qsTr("最大函数求值次数"); color: Theme.textSecondary; font.pixelSize: 12 }
-                                SpinBox {
-                                    id: maxNfevSpinBox
+                                TextField {
+                                    id: maxNfevField
                                     Layout.fillWidth: true
-                                    from: 0
-                                    to: 1000000
-                                    onValueChanged: root.fitSettings.max_nfev = value
+                                    implicitHeight: root.formControlHeight
+                                    color: Theme.textPrimary
+                                    placeholderTextColor: Theme.textDisabled
+                                    inputMethodHints: Qt.ImhDigitsOnly
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: "#FFFFFF"
+                                        border.color: "#D1D9E5"
+                                    }
+                                    onEditingFinished: root.commitNumericFitFields()
                                 }
 
                                 Label { text: qsTr("超时"); color: Theme.textSecondary; font.pixelSize: 12 }
-                                SpinBox {
-                                    id: timeoutSpinBox
+                                TextField {
+                                    id: timeoutField
                                     Layout.fillWidth: true
-                                    from: 0
-                                    to: 86400
-                                    onValueChanged: root.fitSettings.timeout = value
+                                    implicitHeight: root.formControlHeight
+                                    color: Theme.textPrimary
+                                    placeholderTextColor: Theme.textDisabled
+                                    inputMethodHints: Qt.ImhDigitsOnly
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: "#FFFFFF"
+                                        border.color: "#D1D9E5"
+                                    }
+                                    onEditingFinished: root.commitNumericFitFields()
                                 }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 34
+                                Layout.preferredHeight: root.formControlHeight + 4
                                 spacing: 8
                                 Button {
                                     Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
+                                    Layout.preferredHeight: root.formControlHeight
                                     text: "?"
                                     flat: true
                                     ToolTip.visible: hovered
@@ -784,17 +866,18 @@ Item {
                                 Button {
                                     Layout.fillWidth: true
                                     text: qsTr("执行")
-                                    implicitHeight: 30
+                                    implicitHeight: root.formControlHeight
                                     enabled: !root.uiBlocked && root.dataRows.length > 0
                                     onClicked: root.triggerExecuteFit()
                                 }
                                 Button {
                                     Layout.preferredWidth: 72
                                     text: qsTr("重置")
-                                    implicitHeight: 30
+                                    implicitHeight: root.formControlHeight
                                     onClicked: {
                                         root.fitSettings = root.defaultFitSettings()
                                         cdcField.text = root.fitSettings.cdc
+                                        root.syncNumericFitFields()
                                         root.syncMethodWeightIndices()
                                     }
                                 }
@@ -804,8 +887,8 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 180
-                        Layout.minimumHeight: 148
+                        Layout.preferredHeight: 130
+                        Layout.minimumHeight: 118
                         radius: Theme.radiusSmall
                         color: "#F8FAFD"
                         border.color: "#D5DEE8"
@@ -821,11 +904,14 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 32
+                                Layout.preferredHeight: root.formControlHeight
                                 spacing: 8
                                 Label { Layout.preferredWidth: root.formLabelWidth; text: qsTr("数据集"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.dataSetComboModel
                                     currentIndex: root.dataSetComboIndex
                                     onActivated: {
@@ -839,11 +925,14 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 32
+                                Layout.preferredHeight: root.formControlHeight
                                 spacing: 8
                                 Label { Layout.preferredWidth: root.formLabelWidth; text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.fitComboModel
                                     enabled: root.fitSummaries.length > 0
                                     currentIndex: root.fitComboIndex
@@ -857,9 +946,9 @@ Item {
                                     }
                                 }
                                 Button {
-                                    Layout.preferredWidth: 52
+                                    Layout.preferredWidth: root.cdcEditButtonWidth
                                     text: qsTr("删除")
-                                    implicitHeight: 28
+                                    implicitHeight: root.formControlHeight
                                     enabled: root.activeFitUuid.length > 0
                                     onClicked: root.deleteFitRequested(root.activeFitUuid)
                                 }
@@ -867,19 +956,22 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 32
+                                Layout.preferredHeight: root.formControlHeight
                                 spacing: 8
                                 Label { Layout.preferredWidth: root.formLabelWidth; text: qsTr("输出"); color: Theme.textSecondary; font.pixelSize: 12 }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    implicitHeight: root.formControlHeight
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     model: root.outputLabels
                                     currentIndex: root.outputComboIndex
                                     onActivated: root.outputComboIndex = currentIndex
                                 }
                                 Button {
-                                    Layout.preferredWidth: 52
+                                    Layout.preferredWidth: root.cdcEditButtonWidth
                                     text: qsTr("复制")
-                                    implicitHeight: 28
+                                    implicitHeight: root.formControlHeight
                                     enabled: root.activeFitUuid.length > 0
                                     onClicked: root.copyOutputRequested(root.outputComboIndex)
                                 }
@@ -901,7 +993,7 @@ Item {
                             // Do NOT toggle visible — 3× Repeater teardown on uiBlocked re-entered QML
                             // and overflowed primary-host stack (dataset tab has no such panel).
                             enabled: !root.uiBlocked
-                            opacity: root.uiBlocked ? 0.4 : 1
+                            opacity: root.uiBlocked ? 0.72 : 1
                             parameterRows: root.uiBlocked && root._frozenParameterRows
                                 ? root._frozenParameterRows : root.parameterRows
                             statisticsRows: root.uiBlocked && root._frozenStatisticsRows
@@ -916,16 +1008,25 @@ Item {
                             }
                         }
 
-                        Label {
-                            anchors.centerIn: parent
-                            width: parent.width - 16
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.topMargin: 8
                             visible: root.uiBlocked
                             z: 1
-                            text: qsTr("正在拟合…")
-                            color: Theme.textSecondary
-                            font.pixelSize: 13
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
+                            radius: 4
+                            color: "#E8EEF5"
+                            border.color: "#C5D0DC"
+                            border.width: 1
+                            implicitWidth: fitBusyBadgeLabel.implicitWidth + 16
+                            implicitHeight: fitBusyBadgeLabel.implicitHeight + 8
+                            Label {
+                                id: fitBusyBadgeLabel
+                                anchors.centerIn: parent
+                                text: qsTr("正在拟合…")
+                                color: Theme.textSecondary
+                                font.pixelSize: 12
+                            }
                         }
                     }
                 }
@@ -1006,19 +1107,46 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            text: root.uiBlocked ? qsTr("正在拟合…")
-                                : (root.hasFitResult
-                                    ? qsTr("正在加载图表…")
-                                    : qsTr("执行拟合后显示 Nyquist/Bode 图"))
-                            color: root.uiBlocked ? Theme.textSecondary : Theme.textDisabled
+                            text: root.hasFitResult
+                                ? qsTr("正在加载图表…")
+                                : qsTr("执行拟合后显示 Nyquist/Bode 图")
+                            color: Theme.textDisabled
                             font.pixelSize: 13
                             wrapMode: Text.WordWrap
                             horizontalAlignment: Text.AlignHCenter
                         }
                     }
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 12
+                        visible: root.uiBlocked && root.heavyPlotLoaderActive
+                        z: 2
+                        radius: 4
+                        color: "#E8EEF5"
+                        opacity: 0.92
+                        border.color: "#C5D0DC"
+                        border.width: 1
+                        implicitWidth: plotBusyBadgeLabel.implicitWidth + 16
+                        implicitHeight: plotBusyBadgeLabel.implicitHeight + 8
+                        Label {
+                            id: plotBusyBadgeLabel
+                            anchors.centerIn: parent
+                            text: qsTr("正在拟合…")
+                            color: Theme.textSecondary
+                            font.pixelSize: 12
+                        }
+                    }
                 }
             }
         }
+    }
+
+    TextMetrics {
+        id: editCdcTextMetrics
+        text: qsTr("编辑")
+        font.pixelSize: Theme.fontSizeSmall
     }
 
     EisComp.EisCircuitEditorDialog {

@@ -141,7 +141,7 @@ Item {
     function startFitResultRefresh() {
         root._fitPostInProgress = true
         root._fitPostStep = 0
-        // Keep fitting tab mounted (DearEIS in-place update). Unloading 3× Repeater overflowed stack.
+        // Staged cache refresh in place — tab stays visible (no full-screen overlay).
         fitRevisionEmitTimer.stop()
         fitPostProcessTimer.restart()
     }
@@ -174,6 +174,11 @@ Item {
             } else if (root._fitPostStep === 3) {
                 root._cachedDataSetSummariesForFit = EisService.dataSetSummaries
                 root._cachedDataRowsForFit = EisService.spectrumRows
+                root._cachedFitOverlayRows = (root._cachedActiveDataSetUuid.length > 0
+                        && root._cachedActiveFitUuid.length > 0)
+                    ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid,
+                                                    root._cachedActiveFitUuid)
+                    : []
                 root._fitPostStep = 0
                 stop()
                 fitRevisionEmitTimer.restart()
@@ -453,8 +458,7 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    visible: root.currentMainTabIndex === 1
-                             && (!root.fittingTabLoaded || root._fitPostInProgress)
+                    visible: root.currentMainTabIndex === 1 && !root.fittingTabLoaded
                     color: Theme.inesaHomeContentBg
                     z: 1
 
@@ -468,7 +472,7 @@ Item {
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: qsTr("正在更新拟合结果…")
+                            text: qsTr("正在加载拟合页面…")
                             color: Theme.textSecondary
                             font.pixelSize: 13
                         }

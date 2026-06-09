@@ -16,6 +16,8 @@ Rectangle {
     property bool dataSetMode: false
     property bool plotDataReady: false
     property string emptyPlotMessage: qsTr("执行拟合后显示图表")
+    /** When true, draw series legend on the plot canvas. */
+    property bool showLegend: true
     property int currentTabIndex: 0
     /** Cap points painted per series (fitting overlay can be thousands of freqs). */
     property int maxPlotPoints: 500
@@ -23,6 +25,18 @@ Rectangle {
     property bool useAdmittance: false
 
     readonly property bool hasPlotData: dataSetMode ? (rows.length > 0) : plotDataReady
+
+    function colorLuminance(c) {
+        return c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+    }
+
+    /** Checkbox labels sit on the light plot surface — darker than parent theme when theme is light-on-dark. */
+    readonly property color controlLabelColor: {
+        var base = (theme && theme.textPrimary !== undefined) ? theme.textPrimary : Theme.textPrimary
+        if (colorLuminance(base) > 0.55)
+            return Theme.inputTextColor
+        return Qt.darker(base, 1.18)
+    }
 
     function plotRow(row) {
         if (!useAdmittance || !row)
@@ -150,6 +164,57 @@ Rectangle {
         return { xs: xs, ys: ys }
     }
 
+    function legendItemsForKind(kind, overlayPts) {
+        var items = []
+        if (kind === "nyquist") {
+            items.push({ color: "#1996C6", label: qsTr("数据") })
+            if (overlayPts.length > 0)
+                items.push({ color: "#C76A34", label: overlayLegend })
+        } else if (kind === "bode") {
+            items.push({ color: "#1996C6", label: useAdmittance ? "|Y|" : "Mod" })
+            items.push({ color: "#C76A34", label: "Phase" })
+        } else if (kind === "impedance") {
+            items.push({ color: "#1996C6", label: useAdmittance ? "Re(Y)" : "Re" })
+            items.push({ color: "#C76A34", label: useAdmittance ? "Im(Y)" : "Im" })
+        } else if (kind === "residuals") {
+            items.push({ color: "#1996C6", label: "|ΔZ|" })
+            items.push({ color: "#C76A34", label: "Re(ΔZ)" })
+        }
+        return items
+    }
+
+    function drawPlotLegend(ctx, padL, w, kind, overlayPts) {
+        if (!root.showLegend)
+            return
+        var items = legendItemsForKind(kind, overlayPts)
+        if (!items.length)
+            return
+        var swatch = 10
+        var swatchGap = 6
+        var itemGap = 20
+        var legendY = 14
+        ctx.font = "11px sans-serif"
+        ctx.textBaseline = "middle"
+        ctx.textAlign = "left"
+        var totalW = 0
+        for (var i = 0; i < items.length; ++i) {
+            if (i > 0)
+                totalW += itemGap
+            totalW += swatch + swatchGap + ctx.measureText(items[i].label).width
+        }
+        var x = padL + Math.max(0, (w - totalW) / 2)
+        for (var j = 0; j < items.length; ++j) {
+            var item = items[j]
+            ctx.fillStyle = item.color
+            ctx.fillRect(x, legendY - swatch / 2, swatch, swatch)
+            ctx.fillStyle = "#6B7280"
+            ctx.fillText(item.label, x + swatch + swatchGap, legendY)
+            x += swatch + swatchGap + ctx.measureText(item.label).width
+            if (j < items.length - 1)
+                x += itemGap
+        }
+    }
+
     function executePlotPaint(canvas) {
         if (root.suspendPaint || root._inPaint)
             return
@@ -264,23 +329,7 @@ Rectangle {
             ctx.fillText(useAdmittance ? "Im(Y) (S)" : "-Im(Z) (Ω)", -44, 0)
             ctx.restore()
         }
-        var legend1 = kind === "nyquist" ? qsTr("数据")
-                   : (kind === "bode" ? (useAdmittance ? "|Y|" : "Mod")
-                      : (kind === "residuals" ? "|ΔZ|" : (useAdmittance ? "Re(Y)" : "Re")))
-        var legend2 = kind === "nyquist" && overlayPts.length > 0 ? overlayLegend
-                   : (kind === "bode" ? "Phase"
-                      : (kind === "impedance" ? (useAdmittance ? "Im(Y)" : "Im")
-                         : (kind === "residuals" ? "Re(ΔZ)" : "")))
-        ctx.fillStyle = "#1996C6"
-        ctx.fillRect(padL + w / 2 - 46, 6, 10, 10)
-        ctx.fillStyle = "#6B7280"
-        ctx.fillText(legend1, padL + w / 2 - 30, 16)
-        if (legend2.length > 0) {
-            ctx.fillStyle = "#C76A34"
-            ctx.fillRect(padL + w / 2 + 20, 6, 10, 10)
-            ctx.fillStyle = "#6B7280"
-            ctx.fillText(legend2, padL + w / 2 + 36, 16)
-        }
+        drawPlotLegend(ctx, padL, w, kind, overlayPts)
         root._inPaint = false
     }
 
@@ -420,11 +469,16 @@ Rectangle {
                     function onHasPlotDataChanged() { root.schedulePaint() }
                     function onPlotDataReadyChanged() { root.schedulePaint() }
                     function onDataSetModeChanged() { root.schedulePaint() }
+                    function onSuspendPaintChanged() {
+                        if (!root.suspendPaint)
+                            root.schedulePaint()
+                    }
                 }
                 Connections {
                     target: root
                     function onCurrentTabIndexChanged() { root.schedulePaint() }
                     function onUseAdmittanceChanged() { root.schedulePaint() }
+                    function onShowLegendChanged() { root.schedulePaint() }
                 }
             }
         }
@@ -434,6 +488,20 @@ Rectangle {
             Layout.preferredHeight: 32
             Layout.leftMargin: 12
             CheckBox {
+                id: showLegendCheck
+                visible: root.hasPlotData
+                checked: root.showLegend
+                onToggled: root.showLegend = checked
+                text: qsTr("显示图例")
+                contentItem: Label {
+                    text: parent.text
+                    color: root.controlLabelColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    leftPadding: parent.indicator.width + 6
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            CheckBox {
                 id: showFreqCheck
                 visible: root.tabKind() === "nyquist"
                 checked: root.showFrequency
@@ -441,8 +509,8 @@ Rectangle {
                 text: qsTr("显示频率")
                 contentItem: Label {
                     text: parent.text
-                    color: theme ? theme.textPrimary : "#f0f0f0"
-                    font.pixelSize: 12
+                    color: root.controlLabelColor
+                    font.pixelSize: Theme.fontSizeSmall
                     leftPadding: parent.indicator.width + 6
                     verticalAlignment: Text.AlignVCenter
                 }
