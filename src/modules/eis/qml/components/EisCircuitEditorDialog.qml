@@ -47,6 +47,19 @@ Popup {
     property int mainTabIndex: 0
     property int sidebarTabIndex: 0
 
+    /** Node inspector — on root so Bound-mode handlers (Connections, onClicked) can read it. */
+    readonly property var selectedNode: {
+        var id = root.editor.selectedNodeId
+        if (id === 0)
+            return null
+        var list = root.editor.nodes || []
+        for (var i = 0; i < list.length; ++i) {
+            if (Number(list[i].id) === Number(id))
+                return list[i]
+        }
+        return null
+    }
+
     Overlay.modal: Rectangle { color: "#99000000" }
 
     background: Rectangle {
@@ -153,26 +166,6 @@ Popup {
                         root.editor.removeNode(id)
                     break
                 }
-            }
-        }
-    }
-    Keys.onPressed: function(event) {
-        if (!root.opened || root.mainTabIndex !== 0)
-            return
-        if (event.key !== Qt.Key_Delete && event.key !== Qt.Key_Backspace)
-            return
-        event.accepted = true
-        if (root.editor.removeSelectedNodes() > 0)
-            return
-        var id = root.editor.selectedNodeId
-        if (id === 0)
-            return
-        var list = root.editor.nodes || []
-        for (var i = 0; i < list.length; ++i) {
-            if (Number(list[i].id) === Number(id)) {
-                if (list[i].kind !== "we" && list[i].kind !== "cere")
-                    root.editor.removeNode(id)
-                break
             }
         }
     }
@@ -385,21 +378,10 @@ Popup {
                                 // Node inspector
                                 ColumnLayout {
                                     spacing: 6
-                                    property var selectedNode: {
-                                        var id = root.editor.selectedNodeId
-                                        if (id === 0)
-                                            return null
-                                        var list = root.editor.nodes || []
-                                        for (var i = 0; i < list.length; ++i) {
-                                            if (Number(list[i].id) === Number(id))
-                                                return list[i]
-                                        }
-                                        return null
-                                    }
 
                                     Label {
-                                        text: selectedNode
-                                              ? qsTr("Node: %1").arg(selectedNode.label || selectedNode.symbol)
+                                        text: root.selectedNode
+                                              ? qsTr("Node: %1").arg(root.selectedNode.label || root.selectedNode.symbol)
                                               : qsTr("Select a node on the diagram")
                                         wrapMode: Text.WordWrap
                                         font.pixelSize: root.de.fontSmall
@@ -410,17 +392,17 @@ Popup {
                                     TextField {
                                         id: nodeLabelField
                                         Layout.fillWidth: true
-                                        visible: selectedNode
-                                        readOnly: !selectedNode
-                                                 || selectedNode.kind === "we"
-                                                 || selectedNode.kind === "cere"
-                                        text: selectedNode ? (selectedNode.label || "") : ""
+                                        visible: root.selectedNode
+                                        readOnly: !root.selectedNode
+                                                 || root.selectedNode.kind === "we"
+                                                 || root.selectedNode.kind === "cere"
+                                        text: root.selectedNode ? (root.selectedNode.label || "") : ""
                                         placeholderText: qsTr("Label")
                                         font.pixelSize: root.de.fontSmall
                                         color: root.de.text
                                         onEditingFinished: {
-                                            if (selectedNode && !readOnly)
-                                                root.editor.setNodeLabel(selectedNode.id, text)
+                                            if (root.selectedNode && !readOnly)
+                                                root.editor.setNodeLabel(root.selectedNode.id, text)
                                         }
                                         background: Rectangle {
                                             color: root.de.canvasBg
@@ -432,21 +414,21 @@ Popup {
                                     TextField {
                                         id: containerInnerCdcField
                                         Layout.fillWidth: true
-                                        visible: selectedNode && selectedNode.kind === "container"
+                                        visible: root.selectedNode && root.selectedNode.kind === "container"
                                         placeholderText: qsTr("Inner CDC e.g. [RC]")
-                                        text: selectedNode && selectedNode.innerCdc ? selectedNode.innerCdc : ""
+                                        text: root.selectedNode && root.selectedNode.innerCdc ? root.selectedNode.innerCdc : ""
                                         font.pixelSize: root.de.fontSmall
                                         color: root.de.text
                                         Connections {
                                             target: root.editor
                                             function onGraphChanged() {
-                                                if (selectedNode && selectedNode.kind === "container")
-                                                    containerInnerCdcField.text = selectedNode.innerCdc || ""
+                                                if (root.selectedNode && root.selectedNode.kind === "container")
+                                                    containerInnerCdcField.text = root.selectedNode.innerCdc || ""
                                             }
                                         }
                                         onEditingFinished: {
-                                            if (selectedNode)
-                                                root.editor.setContainerInnerCdc(selectedNode.id, text)
+                                            if (root.selectedNode)
+                                                root.editor.setContainerInnerCdc(root.selectedNode.id, text)
                                         }
                                         background: Rectangle {
                                             color: root.de.canvasBg
@@ -457,24 +439,24 @@ Popup {
 
                                     EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
-                                        visible: selectedNode && selectedNode.kind === "container"
+                                        visible: root.selectedNode && root.selectedNode.kind === "container"
                                         style: root.de
                                         compact: true
                                         text: qsTr("Edit subcircuit…")
                                         onClicked: {
-                                            containerSubcircuitDialog.containerNodeId = selectedNode.id
+                                            containerSubcircuitDialog.containerNodeId = root.selectedNode.id
                                             containerSubcircuitDialog.open()
                                         }
                                     }
 
                                     RowLayout {
-                                        visible: selectedNode
-                                                 && (selectedNode.kind === "element"
-                                                     || selectedNode.kind === "container")
+                                        visible: root.selectedNode
+                                                 && (root.selectedNode.kind === "element"
+                                                     || root.selectedNode.kind === "container")
                                         Layout.fillWidth: true
                                         Label {
                                             Layout.fillWidth: true
-                                            text: selectedNode ? selectedNode.symbol : ""
+                                            text: root.selectedNode ? root.selectedNode.symbol : ""
                                             color: root.de.textDim
                                             font.pixelSize: root.de.fontSmall
                                         }
@@ -482,19 +464,19 @@ Popup {
                                             text: "?"
                                             ToolTip.visible: hovered
                                             ToolTip.text: root.elementDescription(
-                                                selectedNode ? selectedNode.symbol : "")
+                                                root.selectedNode ? root.selectedNode.symbol : "")
                                         }
                                     }
 
                                     EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
-                                        visible: selectedNode
+                                        visible: root.selectedNode
                                         style: root.de
                                         compact: true
                                         text: qsTr("Delete node")
-                                        enabled: selectedNode
-                                                 && selectedNode.kind !== "we"
-                                                 && selectedNode.kind !== "cere"
+                                        enabled: root.selectedNode
+                                                 && root.selectedNode.kind !== "we"
+                                                 && root.selectedNode.kind !== "cere"
                                         onClicked: {
                                             if (root.editor.removeSelectedNodes() === 0
                                                     && root.editor.selectedNodeId !== 0)
@@ -503,14 +485,14 @@ Popup {
                                     }
                                     EisComp.EisCircuitEditorButton {
                                         Layout.fillWidth: true
-                                        visible: selectedNode && selectedNode.hasInput
+                                        visible: root.selectedNode && root.selectedNode.hasInput
                                         style: root.de
                                         compact: true
                                         text: qsTr("Disconnect input")
                                         onClicked: {
                                             var links = root.editor.links || []
                                             for (var i = 0; i < links.length; ++i) {
-                                                if (links[i].to === selectedNode.id) {
+                                                if (links[i].to === root.selectedNode.id) {
                                                     root.editor.disconnectNodes(links[i].from, links[i].to)
                                                     break
                                                 }
@@ -541,7 +523,7 @@ Popup {
                     Layout.fillWidth: true
                     editor: root.editor
                     canvas: circuitCanvas
-                    style: root.de
+                    editorStyle: root.de
                 }
 
                 // --- Actions (DearEIS bottom-right) ---
@@ -647,7 +629,6 @@ Popup {
 
     EisComp.EisCircuitSubcircuitDialog {
         id: containerSubcircuitDialog
-        parent: root
         containerNodeId: 0
         onAccepted: {
             if (containerInnerCdcField.visible && root.editor.selectedNodeId > 0) {

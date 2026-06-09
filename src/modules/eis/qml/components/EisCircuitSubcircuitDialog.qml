@@ -13,6 +13,8 @@ import "." as EisComp
 Popup {
     id: root
 
+    parent: Overlay.overlay
+
     signal accepted()
     signal rejected()
 

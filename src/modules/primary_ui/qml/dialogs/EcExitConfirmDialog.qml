@@ -33,9 +33,11 @@ Popup {
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
-    Keys.onEscapePressed: function(event) {
-        event.accepted = true
-        root.triggerCancel()
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: root.opened
+        onActivated: root.triggerCancel()
     }
 
     Overlay.modal: Rectangle {

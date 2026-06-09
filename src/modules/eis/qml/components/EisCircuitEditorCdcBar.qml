@@ -11,7 +11,8 @@ Rectangle {
     id: root
 
     required property var editor
-    required property var style
+    /** Chrome tokens (EisCircuitEditorStyle). Not named `style` — avoids QML Controls name clash. */
+    required property var editorStyle
     /** Optional — explicit canvas refresh after Parse (Repeater cache). */
     property var canvas: null
 
@@ -44,8 +45,8 @@ Rectangle {
             root.canvas.forceGraphRefresh()
     }
 
-    color: style.panelBg
-    border.color: style.border
+    color: editorStyle.panelBg
+    border.color: editorStyle.border
     border.width: 1
 
     implicitHeight: content.implicitHeight + 20
@@ -71,27 +72,27 @@ Rectangle {
             spacing: 8
             Label {
                 text: qsTr("CDC 输入")
-                color: style.textDim
-                font.pixelSize: style.fontBody
+                color: editorStyle.textDim
+                font.pixelSize: editorStyle.fontBody
             }
             TextField {
                 id: cdcIn
                 Layout.fillWidth: true
                 selectByMouse: true
-                font.pixelSize: style.fontSmall
+                font.pixelSize: editorStyle.fontSmall
                 placeholderText: qsTr("e.g. R(RQ)(RQ)")
-                color: style.text
-                placeholderTextColor: style.textMuted
+                color: editorStyle.text
+                placeholderTextColor: editorStyle.textMuted
                 background: Rectangle {
-                    color: style.canvasBg
-                    border.color: style.border
-                    radius: style.radius
+                    color: editorStyle.canvasBg
+                    border.color: editorStyle.border
+                    radius: editorStyle.radius
                 }
                 Keys.onReturnPressed: root.runParse()
                 Keys.onEnterPressed: root.runParse()
             }
             EisComp.EisCircuitEditorButton {
-                style: style
+                style: root.editorStyle
                 compact: true
                 text: qsTr("Parse")
                 Layout.minimumWidth: implicitWidth
@@ -99,7 +100,7 @@ Rectangle {
                 onClicked: root.runParse()
             }
             EisComp.EisCircuitEditorButton {
-                style: style
+                style: root.editorStyle
                 compact: true
                 text: qsTr("Clear")
                 Layout.minimumWidth: implicitWidth
@@ -119,25 +120,25 @@ Rectangle {
             spacing: 8
             Label {
                 text: qsTr("Basic CDC")
-                color: style.textDim
-                font.pixelSize: style.fontSmall
+                color: editorStyle.textDim
+                font.pixelSize: editorStyle.fontSmall
             }
             TextField {
                 id: basicOut
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
-                font.pixelSize: style.fontSmall
-                color: root.editor.circuitValid ? style.text : style.error
+                font.pixelSize: editorStyle.fontSmall
+                color: root.editor.circuitValid ? editorStyle.text : editorStyle.error
                 font.family: "Consolas, monospace"
                 background: Rectangle {
-                    color: style.canvasBg
-                    border.color: style.border
-                    radius: style.radius
+                    color: editorStyle.canvasBg
+                    border.color: editorStyle.border
+                    radius: editorStyle.radius
                 }
             }
             EisComp.EisCircuitEditorButton {
-                style: style
+                style: root.editorStyle
                 compact: true
                 text: qsTr("复制到剪贴板")
                 enabled: basicOut.text.length > 0
@@ -155,25 +156,25 @@ Rectangle {
             spacing: 8
             Label {
                 text: qsTr("Extended CDC")
-                color: style.textDim
-                font.pixelSize: style.fontSmall
+                color: editorStyle.textDim
+                font.pixelSize: editorStyle.fontSmall
             }
             TextField {
                 id: extOut
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
-                font.pixelSize: style.fontSmall
-                color: root.editor.circuitValid ? style.text : style.error
+                font.pixelSize: editorStyle.fontSmall
+                color: root.editor.circuitValid ? editorStyle.text : editorStyle.error
                 font.family: "Consolas, monospace"
                 background: Rectangle {
-                    color: style.canvasBg
-                    border.color: style.border
-                    radius: style.radius
+                    color: editorStyle.canvasBg
+                    border.color: editorStyle.border
+                    radius: editorStyle.radius
                 }
             }
             EisComp.EisCircuitEditorButton {
-                style: style
+                style: root.editorStyle
                 compact: true
                 text: qsTr("复制到剪贴板")
                 enabled: extOut.text.length > 0
@@ -191,19 +192,19 @@ Rectangle {
             spacing: 8
             Label {
                 text: qsTr("Status")
-                color: style.textDim
-                font.pixelSize: style.fontSmall
+                color: editorStyle.textDim
+                font.pixelSize: editorStyle.fontSmall
             }
             TextField {
                 id: statusOut
                 Layout.fillWidth: true
                 readOnly: true
-                font.pixelSize: style.fontSmall
-                color: root.editor.circuitValid ? style.ok : style.error
+                font.pixelSize: editorStyle.fontSmall
+                color: root.editor.circuitValid ? editorStyle.ok : editorStyle.error
                 background: Rectangle {
-                    color: style.canvasBg
-                    border.color: style.border
-                    radius: style.radius
+                    color: editorStyle.canvasBg
+                    border.color: editorStyle.border
+                    radius: editorStyle.radius
                 }
             }
         }

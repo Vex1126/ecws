@@ -24,7 +24,6 @@ Item {
     property var _cachedDataSetSummaries: []
     property var _cachedSpectrumRows: []
     property bool _datasetCacheRefreshScheduled: false
-    property bool fittingTabLoaded: false
 
     function refreshDatasetPageCaches() {
         if (_datasetCacheRefreshScheduled)
@@ -194,10 +193,6 @@ Item {
             if (root.currentMainTabIndex === 1)
                 root.fitOutputRevision++
             root._fitPostInProgress = false
-            Qt.callLater(function() {
-                if (root.currentMainTabIndex === 1)
-                    root.fittingTabLoaded = true
-            })
         }
     }
 
@@ -256,14 +251,13 @@ Item {
         }
     }
 
-    Timer {
-        id: fitTabDeferTimer
-        interval: 600
-        repeat: false
-        onTriggered: {
-            if (root.currentMainTabIndex === 1)
-                root.fittingTabLoaded = true
-        }
+    function activateFitCircuitPreview() {
+        if (!fittingPageLoader.item)
+            return
+        if (root.circuitLayoutNodeCount() > 0)
+            fittingPageLoader.item.circuitPanelLoaded = true
+        else
+            fittingPageLoader.item.circuitPanelLoaded = false
     }
 
     function fitCircuitCdc() {
@@ -422,13 +416,9 @@ Item {
                             root.refreshDatasetPageCaches()
                         if (index === 1) {
                             root.refreshFitPageCaches(true)
-                            if (fittingPageLoader.item)
-                                fittingPageLoader.item.circuitPanelLoaded = false
-                            if (!root.fittingTabLoaded)
-                                fitTabDeferTimer.restart()
                             fitCircuitDeferTimer.restart()
+                            Qt.callLater(root.activateFitCircuitPreview)
                         } else {
-                            root.fittingTabLoaded = false
                             fitCircuitDeferTimer.stop()
                         }
                         if (index === 2) {
@@ -452,31 +442,9 @@ Item {
                 Loader {
                     id: fittingPageLoader
                     anchors.fill: parent
-                    active: root.currentMainTabIndex === 1 && root.fittingTabLoaded
+                    active: root.currentMainTabIndex === 1
                     sourceComponent: fittingPageComponent
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    visible: root.currentMainTabIndex === 1 && !root.fittingTabLoaded
-                    color: Theme.inesaHomeContentBg
-                    z: 1
-
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 12
-
-                        BusyIndicator {
-                            Layout.alignment: Qt.AlignHCenter
-                            running: parent.parent.visible
-                        }
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: qsTr("正在加载拟合页面…")
-                            color: Theme.textSecondary
-                            font.pixelSize: 13
-                        }
-                    }
+                    onLoaded: root.activateFitCircuitPreview()
                 }
 
                 Loader {
@@ -543,8 +511,6 @@ Item {
             } else if (root._autotestStep === 1) {
                 console.warn("[EIS autotest] switch to fitting tab (production circuit path)")
                 root.currentMainTabIndex = 1
-                if (!root.fittingTabLoaded)
-                    fitTabDeferTimer.restart()
                 fitCircuitDeferTimer.restart()
                 root._autotestLoaderWaits = 0
                 root._autotestCircuitWaits = 0
@@ -603,8 +569,6 @@ Item {
             } else if (root._integrationStep === 1) {
                 console.warn("[EIS integration] switch to fitting tab (production circuit path)")
                 root.currentMainTabIndex = 1
-                if (!root.fittingTabLoaded)
-                    fitTabDeferTimer.restart()
                 fitCircuitDeferTimer.restart()
                 root._integrationWaits = 0
                 root._integrationStep = 2

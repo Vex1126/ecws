@@ -74,10 +74,13 @@ Item {
     property int fitComboIndex: 0
     property int outputComboIndex: 0
     property bool _refreshingCombos: false
-    /** Right panel: DearEIS — circuit always on top; plots via staged Loader below. */
+    /** Right panel: DearEIS — circuit on top; plot tabs always visible (like simulation). */
     property bool heavyResultsEnabled: false
-    property bool heavyPlotLoaderActive: false
     property bool plotDataReady: false
+    property bool showPlotLegend: false
+    readonly property string plotEmptyMessage: root.uiBlocked
+        ? qsTr("正在拟合…")
+        : qsTr("执行拟合后显示 Nyquist/Bode 图")
     property var plotOverlayRows: []
     property bool showResidualsTab: false
     property var _pendingPerformFitSettings: null
@@ -144,7 +147,6 @@ Item {
         heavyResidualsTimer.stop()
         heavyLog("2 clearing heavy state")
         root.heavyResultsEnabled = false
-        root.heavyPlotLoaderActive = false
         root.plotOverlayRows = []
         root.plotDataReady = false
         root.showResidualsTab = false
@@ -156,7 +158,7 @@ Item {
         heavyLog("5 begin done")
     }
 
-    /** Keep plot Loader mounted; suspendPaint during fit avoids Canvas teardown stack overflow. */
+    /** Keep plot panel mounted; suspendPaint during fit avoids Canvas repaint storms. */
     function refreshHeavyPlotsInPlace() {
         heavyLog("refreshInPlace — loader stays active overlay="
                  + (root.fitRows ? root.fitRows.length : 0))
@@ -164,12 +166,13 @@ Item {
         heavyPlotLoaderTimer.stop()
         heavyOverlayTimer.stop()
         heavyResidualsTimer.stop()
-        if (!root.heavyPlotLoaderActive) {
+        if (!root.heavyResultsEnabled) {
             root.beginShowHeavyPlots()
             return
         }
         root.heavyResultsEnabled = true
         root.plotDataReady = true
+        root.showPlotLegend = true
         root.refreshPlotRowCaches()
         root.prepareHeavyPlotsRequested()
         if (root.fitRows && root.fitRows.length > 0)
@@ -179,7 +182,7 @@ Item {
     }
 
     function showHeavyPlotsAfterFit() {
-        if (root.heavyPlotLoaderActive)
+        if (root.plotDataReady && root.heavyResultsEnabled)
             root.refreshHeavyPlotsInPlace()
         else
             root.beginShowHeavyPlots()
@@ -439,9 +442,11 @@ Item {
                 root.heavyLog("7 heavyPlotLoaderTimer skipped enabled=" + root.heavyResultsEnabled)
                 return
             }
-            root.heavyLog("8 heavyPlotLoaderTimer — plotDataReady + heavyPlotLoaderActive")
+            root.heavyLog("8 heavyPlotLoaderTimer — plotDataReady=true")
             root.plotDataReady = true
-            root.heavyPlotLoaderActive = true
+            root.showPlotLegend = true
+            heavyOverlayTimer.restart()
+            heavyResidualsTimer.restart()
         }
     }
 
@@ -450,7 +455,7 @@ Item {
         interval: 600
         repeat: false
         onTriggered: {
-            if (!root.heavyResultsEnabled || !root.heavyPlotLoaderActive) {
+            if (!root.heavyResultsEnabled || !root.plotDataReady) {
                 root.heavyLog("9 heavyOverlayTimer skipped")
                 return
             }
@@ -466,7 +471,7 @@ Item {
         interval: 900
         repeat: false
         onTriggered: {
-            if (root.heavyResultsEnabled && root.heavyPlotLoaderActive) {
+            if (root.heavyResultsEnabled && root.plotDataReady) {
                 root.heavyLog("12 heavyResidualsTimer — showResidualsTab=true")
                 root.showResidualsTab = true
             }
@@ -612,7 +617,7 @@ Item {
         root.plotDataReady = false
         root.plotOverlayRows = []
         root.showResidualsTab = false
-        root.heavyPlotLoaderActive = false
+        root.showPlotLegend = false
         if (root.heavyResultsEnabled)
             heavyTeardownUnloadTimer.restart()
         else
@@ -673,7 +678,7 @@ Item {
     onDataRowsChanged: root.refreshPlotRowCaches()
 
     onFitRowsChanged: {
-        if (root.heavyPlotLoaderActive && root.heavyResultsEnabled && !root.uiBlocked
+        if (root.plotDataReady && root.heavyResultsEnabled && !root.uiBlocked
                 && root.fitRows && root.fitRows.length > 0)
             root.plotOverlayRows = root.cappedRowsForPlot(root.fitRows)
     }
@@ -686,10 +691,10 @@ Item {
             heavyResidualsTimer.stop()
         } else {
             root.stopHeavyPanelTimers()
-            root.heavyPlotLoaderActive = false
             root.plotDataReady = false
             root.plotOverlayRows = []
             root.showResidualsTab = false
+            root.showPlotLegend = false
         }
     }
 
@@ -1075,67 +1080,67 @@ Item {
                     }
                 }
 
-                Item {
+                Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    radius: Theme.radiusMedium
+                    color: "#FFFFFF"
+                    border.color: "#DCE3EB"
+                    border.width: 1
 
-                    Loader {
-                        id: heavyPlotLoader
+                    Item {
                         anchors.fill: parent
-                        active: root.heavyPlotLoaderActive
-                        sourceComponent: fitPlotOnlyComponent
-                        onStatusChanged: {
-                            if (status === Loader.Ready)
-                                root.heavyLog("plotLoader status=Ready")
-                            else if (status === Loader.Loading)
-                                root.heavyLog("plotLoader status=Loading")
-                            else if (status === Loader.Error)
-                                root.heavyLog("plotLoader status=Error")
-                        }
-                        onLoaded: {
-                            root.heavyLog("plotLoader onLoaded — schedule overlay/residual timers")
-                            heavyOverlayTimer.restart()
-                            heavyResidualsTimer.restart()
-                        }
-                    }
+                        anchors.margins: 8
 
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        width: Math.min(parent.width - 32, 360)
-                        spacing: 12
-                        visible: !root.heavyResultsEnabled && !root.heavyPlotLoaderActive
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: root.hasFitResult
-                                ? qsTr("正在加载图表…")
-                                : qsTr("执行拟合后显示 Nyquist/Bode 图")
-                            color: Theme.textDisabled
-                            font.pixelSize: 13
-                            wrapMode: Text.WordWrap
-                            horizontalAlignment: Text.AlignHCenter
+                        EisComp.EisPlotPanel {
+                            id: fitPlotPanel
+                            anchors.fill: parent
+                            theme: root.theme
+                            rows: root.plotDataRowsCached
+                            overlayRows: root.plotOverlayRows
+                            overlayLegend: qsTr("拟合")
+                            includeResidualsTab: root.showResidualsTab
+                            showFrequency: false
+                            plotDataReady: root.plotDataReady
+                            showLegend: root.showPlotLegend
+                            suspendPaint: root.uiBlocked
+                            maxPlotPoints: root.maxPlotPoints
+                            emptyPlotMessage: root.plotEmptyMessage
+                            Component.onCompleted: {
+                                root.heavyLog("plotPanel Component.onCompleted rows=" + rows.length
+                                             + " overlay=" + overlayRows.length + " ready=" + plotDataReady)
+                            }
+                            onPlotDataReadyChanged: {
+                                if (plotDataReady)
+                                    root.heavyLog("plotPanel plotDataReady=true")
+                            }
                         }
-                    }
 
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.margins: 12
-                        visible: root.uiBlocked && root.heavyPlotLoaderActive
-                        z: 2
-                        radius: 4
-                        color: "#E8EEF5"
-                        opacity: 0.92
-                        border.color: "#C5D0DC"
-                        border.width: 1
-                        implicitWidth: plotBusyBadgeLabel.implicitWidth + 16
-                        implicitHeight: plotBusyBadgeLabel.implicitHeight + 8
-                        Label {
-                            id: plotBusyBadgeLabel
+                        ColumnLayout {
                             anchors.centerIn: parent
-                            text: qsTr("正在拟合…")
-                            color: Theme.textSecondary
-                            font.pixelSize: 12
+                            spacing: 10
+                            visible: !fitPlotPanel.hasPlotData
+                            width: Math.min(parent.width - 32, 280)
+
+                            SVG {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+                                iconName: root.uiBlocked ? "activity" : "lineChart"
+                                iconColor: Theme.textDisabled
+                                strokeWidth: 1.5
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.hasFitResult && !root.plotDataReady
+                                      ? qsTr("正在加载图表…")
+                                      : root.plotEmptyMessage
+                                color: root.uiBlocked ? Theme.textSecondary : Theme.textDisabled
+                                font.pixelSize: 13
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment: Text.AlignHCenter
+                            }
                         }
                     }
                 }
@@ -1155,40 +1160,6 @@ Item {
         darkTheme: false
         onAccepted: function(cdc) { root.acceptCircuit(cdc) }
         onRejected: root.restoreCircuitPreviewAfterEditor()
-    }
-
-    Component {
-        id: fitPlotOnlyComponent
-        Rectangle {
-            radius: Theme.radiusMedium
-            color: "#FFFFFF"
-            border.color: "#DCE3EB"
-            border.width: 1
-            implicitWidth: parent ? parent.width : 320
-            implicitHeight: parent ? parent.height : 240
-
-            EisComp.EisPlotPanel {
-                id: heavyPlotPanel
-                anchors.fill: parent
-                anchors.margins: 8
-                rows: root.plotDataRowsCached
-                overlayRows: root.plotOverlayRows
-                overlayLegend: qsTr("拟合")
-                includeResidualsTab: root.showResidualsTab
-                showFrequency: false
-                plotDataReady: root.plotDataReady
-                suspendPaint: root.uiBlocked
-                maxPlotPoints: root.maxPlotPoints
-                Component.onCompleted: {
-                    root.heavyLog("plotPanel Component.onCompleted rows=" + rows.length
-                                 + " overlay=" + overlayRows.length + " ready=" + plotDataReady)
-                }
-                onPlotDataReadyChanged: {
-                    if (plotDataReady)
-                        root.heavyLog("plotPanel plotDataReady=true")
-                }
-            }
-        }
     }
 
 }
