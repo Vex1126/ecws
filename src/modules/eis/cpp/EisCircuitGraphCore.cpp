@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <functional>
 
 #include <utility>
 
@@ -194,8 +195,10 @@ int EisCircuitGraphCore::addNodeInternal(NodeKind kind, const QString &label, co
 {
     Node node;
     if (kind == NodeKind::Dummy) {
+        // DearEIS add_dummy_node: element=None, label="Dummy"
         node.id = m_nextDummyId--;
-        node.label = QStringLiteral("•");
+        node.label = QStringLiteral("Dummy");
+        node.symbol = QString();
         node.kind = NodeKind::Dummy;
     } else if (kind == NodeKind::Container) {
         node.id = m_nextElementId++;
@@ -270,26 +273,133 @@ void EisCircuitGraphCore::autoWireSingleSeriesElement(int middleNodeId)
 
 namespace {
 
-EisCdcAst unwrapSingletonGroups(EisCdcAst ast)
+struct CdcLayoutInput {
+    QString symbol;
+    bool isConnection = false;
+    EisCdcAstKind connKind = EisCdcAstKind::Series;
+    int connToken = 0;
+    EisCdcAst element;
+    /** Parenthesized subcircuit (…[RC]…) as parallel member → Container node (DearEIS appendix C). */
+    QString containerInnerCdc;
+};
+
+struct NodeStackSlot {
+    bool isList = false;
+    int nodeId = 0;
+    QVector<int> listIds;
+
+    static NodeStackSlot single(int id)
+    {
+        NodeStackSlot slot;
+        slot.nodeId = id;
+        return slot;
+    }
+
+    static NodeStackSlot branchList() { return NodeStackSlot{true, 0, {}}; }
+};
+
+void appendAstToInputStack(const EisCdcAst &ast, QVector<CdcLayoutInput> &out, int &tokenSeq);
+
+/** Emit parallel member AST nodes (flatten RQ/RL shorthand — matches pyimpspec circuit.to_stack). */
+void appendParallelMemberStack(const EisCdcAst &ast, QVector<CdcLayoutInput> &out, int &tokenSeq,
+                               bool singletonParenthesizedSubcircuit)
 {
-    while (ast.kind == EisCdcAstKind::Parallel && ast.children.size() == 1)
-        ast = ast.children.front();
-    while (ast.kind == EisCdcAstKind::Series && ast.children.size() == 1)
-        ast = ast.children.front();
-    return ast;
+    const EisCdcAst node = expandCompositeShorthand(ast);
+    if (node.kind == EisCdcAstKind::Parallel) {
+        for (const EisCdcAst &child : node.children) {
+            appendParallelMemberStack(child, out, tokenSeq,
+                                    node.children.size() == 1
+                                        && child.kind == EisCdcAstKind::Series);
+        }
+        return;
+    }
+    if (node.kind == EisCdcAstKind::Series) {
+        if (singletonParenthesizedSubcircuit) {
+            QString inner = astToBasicCdc(node);
+            if (!inner.startsWith(QLatin1Char('[')))
+                inner = QLatin1Char('[') + inner + QLatin1Char(']');
+            CdcLayoutInput item;
+            item.symbol = QStringLiteral("Ctr");
+            item.element.kind = EisCdcAstKind::Element;
+            item.element.element = QStringLiteral("Ctr");
+            item.containerInnerCdc = inner;
+            out.append(item);
+            return;
+        }
+        appendAstToInputStack(node, out, tokenSeq);
+        return;
+    }
+    out.append({node.element, false, EisCdcAstKind::Element, 0, node, {}});
+}
+
+void appendAstToInputStack(const EisCdcAst &ast, QVector<CdcLayoutInput> &out, int &tokenSeq)
+{
+    const EisCdcAst node = expandCompositeShorthand(ast);
+    if (node.kind == EisCdcAstKind::Series) {
+        const int tid = ++tokenSeq;
+        out.append({QStringLiteral("["), true, EisCdcAstKind::Series, tid, {}});
+        for (const EisCdcAst &child : node.children)
+            appendAstToInputStack(child, out, tokenSeq);
+        out.append({QStringLiteral("]"), true, EisCdcAstKind::Series, tid, {}});
+        return;
+    }
+    if (node.kind == EisCdcAstKind::Parallel) {
+        const int tid = ++tokenSeq;
+        out.append({QStringLiteral("("), true, EisCdcAstKind::Parallel, tid, {}});
+        for (const EisCdcAst &child : node.children) {
+            appendParallelMemberStack(child, out, tokenSeq,
+                                    node.children.size() == 1
+                                        && child.kind == EisCdcAstKind::Series);
+        }
+        out.append({QStringLiteral(")"), true, EisCdcAstKind::Parallel, tid, {}});
+        return;
+    }
+    out.append({node.element, false, EisCdcAstKind::Element, 0, node, {}});
+}
+
+QVector<CdcLayoutInput> buildCdcInputStack(const EisCdcAst &root)
+{
+    QVector<CdcLayoutInput> out;
+    int tokenSeq = 0;
+    appendAstToInputStack(root, out, tokenSeq);
+    return out;
 }
 
 } // namespace
 
-int EisCircuitGraphCore::expandAst(const EisCdcAst &ast, int fromId, int col, int row, int &maxCol)
+int EisCircuitGraphCore::generateNodesFromCdcAst(const EisCdcAst &root)
 {
-    maxCol = qMax(maxCol, col);
+    QVector<CdcLayoutInput> input = buildCdcInputStack(root);
+    if (input.isEmpty())
+        return 1;
 
-    if (ast.kind == EisCdcAstKind::Element) {
-        const EisCdcAst expanded = expandCompositeShorthand(ast);
-        if (expanded.kind != EisCdcAstKind::Element)
-            return expandAst(expanded, fromId, col, row, maxCol);
+    QVector<CdcLayoutInput> elementStack;
+    QStringList symbolStack;
+    QVector<NodeStackSlot> nodeStack = {NodeStackSlot::single(kWeId)};
 
+    const auto gridPos = [this](int x, int y) {
+        return QPointF(kXOffset + x * kXStep, kYOffset + y * kYStep);
+    };
+    const auto isDummyNode = [this](int id) {
+        const Node *n = findNode(id);
+        return n && n->kind == NodeKind::Dummy;
+    };
+    const auto elementStackIs = [&](int indexFromEnd, EisCdcAstKind kind) {
+        const int idx = elementStack.size() - indexFromEnd;
+        return idx >= 0 && idx < elementStack.size() && elementStack.at(idx).isConnection
+               && elementStack.at(idx).connKind == kind;
+    };
+
+    const auto addLayoutNodeAt = [&](const CdcLayoutInput &layoutItem, int x, int y) {
+        if (!layoutItem.containerInnerCdc.isEmpty()) {
+            const QPointF pos = gridPos(x, y);
+            const int id = addNodeInternal(NodeKind::Container, QStringLiteral("Ctr"),
+                                           QStringLiteral("Ctr"), pos.x(), pos.y());
+            if (Node *n = findNode(id))
+                n->innerCdc = layoutItem.containerInnerCdc;
+            return id;
+        }
+        const EisCdcAst &ast = layoutItem.element;
         EisElementRegistry::ElementDef def;
         if (EisElementRegistry::instance().lookup(ast.element, &def) && def.isContainer) {
             const QString sym = ast.element;
@@ -297,88 +407,242 @@ int EisCircuitGraphCore::expandAst(const EisCdcAst &ast, int fromId, int col, in
                 def.category == QLatin1String("user") ? sym : QStringLiteral("Ctr");
             const QString nodeSym =
                 def.category == QLatin1String("user") ? sym : QStringLiteral("Ctr");
-            const int id = addNodeInternal(NodeKind::Container, lbl, nodeSym,
-                                           kXOffset + col * kXStep, kYOffset + row * kYStep);
+            const QPointF pos = gridPos(x, y);
+            const int id = addNodeInternal(NodeKind::Container, lbl, nodeSym, pos.x(), pos.y());
             if (Node *n = findNode(id)) {
                 n->innerCdc = def.innerCdc;
                 n->extendedSuffix = ast.extendedSuffix;
             }
-            linkNodes(fromId, id);
-            maxCol = qMax(maxCol, col);
             return id;
         }
-        const int id = addNodeInternal(NodeKind::Element, ast.element, ast.element,
-                                       kXOffset + col * kXStep, kYOffset + row * kYStep);
+        const QPointF pos = gridPos(x, y);
+        const int id =
+            addNodeInternal(NodeKind::Element, ast.element, ast.element, pos.x(), pos.y());
         if (Node *n = findNode(id))
             n->extendedSuffix = ast.extendedSuffix;
-        linkNodes(fromId, id);
-        maxCol = qMax(maxCol, col);
         return id;
-    }
+    };
 
-    if (ast.kind == EisCdcAstKind::Series) {
-        int tail = fromId;
-        int c = col;
-        for (const EisCdcAst &rawChild : ast.children) {
-            const EisCdcAst child = expandCompositeShorthand(rawChild);
-            if (child.kind == EisCdcAstKind::Parallel && child.children.size() == 1) {
-                const EisCdcAst inner = unwrapSingletonParallel(child.children.front());
-                // (RQ)/(RL) → R||Q / R||L: lay out parallel branches, not Ctr wrapper
-                if (inner.kind == EisCdcAstKind::Parallel && inner.children.size() >= 2) {
-                    tail = expandAst(inner, tail, c, row, maxCol);
+    const auto addDummyAt = [&](int x, int y) {
+        const QPointF pos = gridPos(x, y);
+        return addNodeInternal(NodeKind::Dummy, QString(), QString(), pos.x(), pos.y());
+    };
+
+    std::function<CdcLayoutInput()> popInput;
+    std::function<QPair<int, int>(const CdcLayoutInput &, int, int)> processSeriesElement;
+    std::function<QPair<int, int>(int, int)> processSeriesDummy;
+    std::function<QPair<int, int>(int, int, int)> processSeries;
+    std::function<QPair<int, int>(const CdcLayoutInput &, int, int)> processParallelElement;
+    std::function<QPair<int, int>(int, int)> processParallelDummy;
+    std::function<QPair<int, int>(int, int, int)> processParallel;
+
+    popInput = [&]() {
+        CdcLayoutInput item = input.takeFirst();
+        symbolStack.append(item.symbol);
+        elementStack.append(item);
+        return item;
+    };
+
+    processSeriesElement = [&](const CdcLayoutInput &item, int x, int y) {
+        const int nodeId = addLayoutNodeAt(item, x, y);
+        if (nodeStack.last().isList) {
+            if (elementStack.size() > 2 && elementStackIs(3, EisCdcAstKind::Parallel)) {
+                if (symbolStack.size() >= 2
+                    && symbolStack.at(symbolStack.size() - 2) == QLatin1String(")")) {
+                    const QVector<int> ends = nodeStack.takeLast().listIds;
+                    for (int otherId : ends)
+                        linkNodes(otherId, nodeId);
                 } else {
-                    QString innerCdc = astToBasicCdc(unwrapSingletonGroups(child.children.front()));
-                    if (!innerCdc.startsWith(QLatin1Char('[')))
-                        innerCdc = QLatin1Char('[') + innerCdc + QLatin1Char(']');
-                    const int cid =
-                        addNodeInternal(NodeKind::Container, QStringLiteral("Ctr"), QStringLiteral("Ctr"),
-                                        kXOffset + c * kXStep, kYOffset + row * kYStep);
-                    if (Node *n = findNode(cid))
-                        n->innerCdc = innerCdc;
-                    linkNodes(tail, cid);
-                    tail = cid;
+                    int otherId = 0;
+                    const NodeStackSlot &prev = nodeStack.at(nodeStack.size() - 2);
+                    if (prev.nodeId == kWeId || isDummyNode(prev.nodeId)
+                        || (!prev.isList && nodeStack.last().isList)) {
+                        otherId = prev.nodeId;
+                    } else {
+                        otherId = nodeStack.at(nodeStack.size() - 2).nodeId;
+                        nodeStack.remove(nodeStack.size() - 2);
+                    }
+                    linkNodes(otherId, nodeId);
                 }
             } else {
-                tail = expandAst(child, tail, c, row, maxCol);
+                const QVector<int> ends = nodeStack.takeLast().listIds;
+                for (int otherId : ends)
+                    linkNodes(otherId, nodeId);
             }
-            c = maxCol + 1;
+        } else {
+            int otherId = 0;
+            if (nodeStack.last().nodeId == kWeId)
+                otherId = kWeId;
+            else
+                otherId = nodeStack.takeLast().nodeId;
+            linkNodes(otherId, nodeId);
         }
-        return tail;
+
+        nodeStack.append(NodeStackSlot::single(nodeId));
+        elementStack.pop_back();
+        return QPair<int, int>{1, 0};
+    };
+
+    processSeriesDummy = [&](int x, int y) {
+        if (!elementStack.isEmpty() && elementStackIs(1, EisCdcAstKind::Parallel)
+            && nodeStack.last().isList && symbolStack.size() >= 2
+            && symbolStack.at(symbolStack.size() - 2) == QLatin1String(")")
+            && symbolStack.last() == QLatin1String("]")) {
+            const int dummyId = addDummyAt(x, y);
+            const QVector<int> ends = nodeStack.takeLast().listIds;
+            for (int otherId : ends)
+                linkNodes(otherId, dummyId);
+            nodeStack.append(NodeStackSlot::single(dummyId));
+            return QPair<int, int>{1, 0};
+        }
+        return QPair<int, int>{0, 0};
+    };
+
+    processParallelElement = [&](const CdcLayoutInput &item, int x, int y) {
+        const int nodeId = addLayoutNodeAt(item, x, y);
+        const int fromId = nodeStack.at(nodeStack.size() - 2).nodeId;
+        linkNodes(fromId, nodeId);
+        nodeStack.last().listIds.append(nodeId);
+        elementStack.pop_back();
+        return QPair<int, int>{1, 1};
+    };
+
+    processParallelDummy = [&](int x, int y) {
+        if (!nodeStack.last().isList)
+            return QPair<int, int>{0, 0};
+
+        if (elementStack.size() > 2 && elementStackIs(2, EisCdcAstKind::Series)) {
+            const int dummyId = addDummyAt(x, y);
+            if (symbolStack.size() >= 2 && symbolStack.at(symbolStack.size() - 2) == QLatin1String("[")
+                && symbolStack.last() == QLatin1String("(")) {
+                const int fromId = nodeStack.at(nodeStack.size() - 2).nodeId;
+                linkNodes(fromId, dummyId);
+            } else {
+                const QVector<int> ends = nodeStack.takeLast().listIds;
+                for (int otherId : ends)
+                    linkNodes(otherId, dummyId);
+            }
+            nodeStack.append(NodeStackSlot::single(dummyId));
+            return QPair<int, int>{1, 0};
+        }
+
+        if (symbolStack.last() == QLatin1String("(")
+            && (symbolStack.size() >= 2
+                && (symbolStack.at(symbolStack.size() - 2) == QLatin1String(")")
+                    || (symbolStack.size() >= 3
+                        && symbolStack.at(symbolStack.size() - 2) == QLatin1String("]")
+                        && symbolStack.at(symbolStack.size() - 3) == QLatin1String(")"))))) {
+            const int dummyId = addDummyAt(x, y);
+            const QVector<int> ends = nodeStack.takeLast().listIds;
+            for (int otherId : ends)
+                linkNodes(otherId, dummyId);
+            nodeStack.append(NodeStackSlot::single(dummyId));
+            return QPair<int, int>{1, 0};
+        }
+
+        return QPair<int, int>{0, 0};
+    };
+
+    processParallel = [&](int connToken, int x, int y) {
+        int width = 0;
+        int height = 0;
+        const auto dummyWh = processParallelDummy(x, y);
+        const int dummyWidth = dummyWh.first;
+
+        nodeStack.append(NodeStackSlot::branchList());
+        CdcLayoutInput item = popInput();
+        while (!(item.isConnection && item.connKind == EisCdcAstKind::Parallel
+                 && item.connToken == connToken)) {
+            if (item.isConnection && item.connKind == EisCdcAstKind::Series) {
+                const auto wh = processSeries(item.connToken, x + dummyWidth, y + height);
+                width = qMax(width, wh.first);
+                height += wh.second;
+            } else if (item.isConnection && item.connKind == EisCdcAstKind::Parallel) {
+                const auto wh = processParallel(item.connToken, x + dummyWidth, y + height);
+                width = qMax(width, wh.first);
+                height += wh.second;
+            } else {
+                const auto wh = processParallelElement(item, x + dummyWidth, y + height);
+                width = qMax(width, wh.first);
+                height += wh.second;
+            }
+            if (input.isEmpty())
+                break;
+            item = popInput();
+        }
+
+        elementStack.pop_back();
+        elementStack.pop_back();
+
+        if (nodeStack.size() > 1 && !nodeStack.at(nodeStack.size() - 2).isList
+            && nodeStack.at(nodeStack.size() - 2).nodeId != kWeId)
+            nodeStack.remove(nodeStack.size() - 2);
+
+        return QPair<int, int>{qMax(1, width + dummyWidth), qMax(1, height)};
+    };
+
+    processSeries = [&](int connToken, int x, int y) {
+        int width = 0;
+        int height = 0;
+        CdcLayoutInput item = popInput();
+        while (!(item.isConnection && item.connKind == EisCdcAstKind::Series
+                 && item.connToken == connToken)) {
+            if (item.isConnection && item.connKind == EisCdcAstKind::Series) {
+                const auto wh = processSeries(item.connToken, x + width, y);
+                width += wh.first;
+                height = qMax(height, wh.second);
+            } else if (item.isConnection && item.connKind == EisCdcAstKind::Parallel) {
+                const auto wh = processParallel(item.connToken, x + width, y);
+                width += wh.first;
+                height = qMax(height, wh.second);
+            } else {
+                const auto wh = processSeriesElement(item, x + width, y);
+                width += wh.first;
+            }
+            if (input.isEmpty())
+                break;
+            item = popInput();
+        }
+
+        elementStack.pop_back();
+        elementStack.pop_back();
+
+        const auto dummyWh = processSeriesDummy(x + width, y);
+        width += dummyWh.first;
+
+        if (nodeStack.size() > 1 && nodeStack.at(nodeStack.size() - 2).isList) {
+            nodeStack[nodeStack.size() - 2].listIds.append(nodeStack.last().nodeId);
+            nodeStack.pop_back();
+        }
+
+        return QPair<int, int>{qMax(1, width), qMax(1, height)};
+    };
+
+    CdcLayoutInput first = popInput();
+    if (!(first.symbol == QLatin1String("[") && first.isConnection
+          && first.connKind == EisCdcAstKind::Series))
+        return 1;
+
+    const int width = processSeries(first.connToken, 1, 0).first;
+
+    if (nodeStack.isEmpty() || nodeStack.first().nodeId != kWeId)
+        return width;
+    nodeStack.removeFirst();
+    if (nodeStack.size() != 1)
+        return width;
+
+    const NodeStackSlot &tail = nodeStack.last();
+    if (tail.isList) {
+        for (int id : tail.listIds)
+            linkNodes(id, kCeReId);
+    } else {
+        linkNodes(tail.nodeId, kCeReId);
     }
 
-    if (ast.kind == EisCdcAstKind::Parallel) {
-        const int dummy = addNodeInternal(NodeKind::Dummy, QString(), QString(),
-                                          kXOffset + col * kXStep, kYOffset + row * kYStep);
-        linkNodes(fromId, dummy);
-        QVector<int> ends;
-        int branchIndex = 0;
-        for (const EisCdcAst &child : ast.children) {
-            int mc = col + 1;
-            EisCdcAst branchAst = unwrapSingletonParallel(expandCompositeShorthand(child));
-            int branchFrom = dummy;
-            const bool wrapGroup = branchAst.kind == EisCdcAstKind::Parallel
-                                   && branchAst.children.size() == 1;
-            if (wrapGroup) {
-                branchAst = branchAst.children.front();
-                const int group = addNodeInternal(NodeKind::Dummy, QString(), QString(),
-                                                  kXOffset + (col + 1) * kXStep,
-                                                  kYOffset + (row + branchIndex) * kYStep);
-                linkNodes(dummy, group);
-                branchFrom = group;
-            }
-            ends.append(expandAst(branchAst, branchFrom, col + 1, row + branchIndex, mc));
-            maxCol = qMax(maxCol, mc);
-            ++branchIndex;
-        }
-        const int merge = addNodeInternal(NodeKind::Dummy, QString(), QString(),
-                                          kXOffset + (maxCol + 1) * kXStep, kYOffset + row * kYStep);
-        for (int endId : ends)
-            linkNodes(endId, merge);
-        maxCol = qMax(maxCol, maxCol + 1);
-        return merge;
-    }
+    if (Node *ce = findNode(kCeReId))
+        ce->pos = gridPos(width + 1, 0);
 
-    return fromId;
+    return width;
 }
 
 bool EisCircuitGraphCore::loadFromCdc(const QString &cdc, QString *errorOut)
@@ -405,11 +669,7 @@ bool EisCircuitGraphCore::loadFromCdc(const QString &cdc, QString *errorOut)
         root = EisCdcAst{EisCdcAstKind::Series, {}, {}, {root}};
     m_graphEdited = false;
 
-    int maxCol = 1;
-    const int tail = expandAst(root, kWeId, 1, 0, maxCol);
-    linkNodes(tail, kCeReId);
-    if (Node *ce = findNode(kCeReId))
-        ce->pos.setX(kXOffset + (maxCol + 2) * kXStep);
+    generateNodesFromCdcAst(root);
     return true;
 }
 

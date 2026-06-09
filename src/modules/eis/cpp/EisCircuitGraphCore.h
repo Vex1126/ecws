@@ -72,7 +72,7 @@ private:
     void linkNodes(int fromId, int toId);
     void unlinkNodes(int fromId, int toId);
     void autoWireSingleSeriesElement(int middleNodeId);
-    int expandAst(const EisCdcAst &ast, int fromId, int col, int row, int &maxCol);
+    int generateNodesFromCdcAst(const EisCdcAst &root);
     void walkNodes(int nodeId, QStringList &stack, QSet<int> &visited, QSet<int> &pending,
                    QString &statusMessage, bool &circuitValid);
 

@@ -123,6 +123,52 @@ int main(int argc, char *argv[])
         }
     }
 
+    // GE04a: UI addDummy — DearEIS add_dummy_node (element=None, label=Dummy)
+    {
+        EisCircuitGraphCore graph;
+        graph.clear();
+        graph.initTerminals();
+        const int dummyId = graph.addDummy(120, 100);
+        const auto &nodes = graph.nodes();
+        bool found = false;
+        for (const auto &n : nodes) {
+            if (n.id != dummyId)
+                continue;
+            found = true;
+            if (n.kind != EisCircuitGraphCore::NodeKind::Dummy || n.label != QStringLiteral("Dummy")
+                || !n.symbol.isEmpty()) {
+                std::fprintf(stderr,
+                             "[GE04a] id=%d kind=%d label=%s symbol=%s\n",
+                             n.id, static_cast<int>(n.kind), n.label.toUtf8().constData(),
+                             n.symbol.toUtf8().constData());
+                ++g_failures;
+            }
+        }
+        if (!found) {
+            std::fprintf(stderr, "[GE04a] dummy node missing\n");
+            ++g_failures;
+        } else if (g_failures == 0) {
+            std::fprintf(stderr, "[GE04a] OK Dummy label, empty symbol\n");
+        }
+    }
+
+    // GE04b: Parsed parallel dummies use DearEIS label (not layout bullet)
+    {
+        EisCircuitGraphCore graph;
+        graph.loadFromCdc(QStringLiteral("R(RC)"));
+        for (const auto &n : graph.nodes()) {
+            if (n.kind != EisCircuitGraphCore::NodeKind::Dummy)
+                continue;
+            if (n.label != QStringLiteral("Dummy") || !n.symbol.isEmpty()) {
+                std::fprintf(stderr, "[GE04b] dummy id=%d label=%s symbol=%s\n", n.id,
+                             n.label.toUtf8().constData(), n.symbol.toUtf8().constData());
+                ++g_failures;
+            }
+        }
+        if (g_failures == 0)
+            std::fprintf(stderr, "[GE04b] OK parsed dummy labels\n");
+    }
+
     // GE04: Dummy parallel two branches (R || C)
     {
         EisCircuitGraphCore graph;
@@ -171,7 +217,9 @@ int main(int argc, char *argv[])
         EisCircuitGraphCore graph;
         graph.clear();
         graph.initTerminals();
-        graph.addElement(QStringLiteral("R"), 100, 100);
+        const int r = graph.addElement(QStringLiteral("R"), 100, 100);
+        graph.disconnectNodes(r, EisCircuitGraphCore::kCeReId);
+        graph.disconnectNodes(EisCircuitGraphCore::kWeId, r);
         const auto rebuilt = graph.rebuildCdc();
         if (rebuilt.valid) {
             std::fprintf(stderr, "[GE06] expected invalid circuit\n");
@@ -192,7 +240,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    // R(RQ)(RQ): RQ expands to R||Q nodes (not Ctr-wrapped); CDC roundtrip keeps RQ shorthand
+    // R(RQ)(RQ): DearEIS layout — one junction Dummy between parallels, none before CE+RE
     {
         EisCircuitGraphCore graph;
         if (!graph.loadFromCdc(QStringLiteral("R(RQ)(RQ)"))) {
@@ -202,6 +250,9 @@ int main(int argc, char *argv[])
             int rCount = 0;
             int qCount = 0;
             int rqContainers = 0;
+            int dummyCount = 0;
+            int dummyLinkedToCe = 0;
+            int ceInputs = 0;
             for (const auto &n : graph.nodes()) {
                 if (n.symbol == QLatin1String("R"))
                     ++rCount;
@@ -210,20 +261,57 @@ int main(int argc, char *argv[])
                 if (n.kind == EisCircuitGraphCore::NodeKind::Container
                     && n.innerCdc.contains(QStringLiteral("RQ"), Qt::CaseInsensitive))
                     ++rqContainers;
+                if (n.kind == EisCircuitGraphCore::NodeKind::Dummy) {
+                    ++dummyCount;
+                    if (n.outputs.contains(EisCircuitGraphCore::kCeReId))
+                        ++dummyLinkedToCe;
+                }
+                if (n.id == EisCircuitGraphCore::kCeReId)
+                    ceInputs = n.inputs.size();
             }
             const auto rebuilt = graph.rebuildCdc();
             const bool layoutOk = rCount >= 3 && qCount >= 2 && rqContainers == 0;
+            const bool dummyOk = dummyCount == 1 && dummyLinkedToCe == 0 && ceInputs == 2;
             const bool cdcOk = rebuilt.valid && rebuilt.basicCdc.contains(QStringLiteral("RQ"));
-            if (!layoutOk || !cdcOk) {
+            if (!layoutOk || !dummyOk || !cdcOk) {
                 std::fprintf(stderr,
-                             "[RQ-layout] r=%d q=%d rqCtr=%d valid=%d cdc=%s\n",
-                             rCount, qCount, rqContainers, rebuilt.valid ? 1 : 0,
-                             rebuilt.basicCdc.toUtf8().constData());
+                             "[RQ-layout] r=%d q=%d rqCtr=%d dummy=%d dummy->CE=%d ceIn=%d valid=%d cdc=%s\n",
+                             rCount, qCount, rqContainers, dummyCount, dummyLinkedToCe, ceInputs,
+                             rebuilt.valid ? 1 : 0, rebuilt.basicCdc.toUtf8().constData());
                 ++g_failures;
             } else {
-                std::fprintf(stderr, "[RQ-layout] OK r=%d q=%d %s\n", rCount, qCount,
-                             rebuilt.basicCdc.toUtf8().constData());
+                std::fprintf(stderr, "[RQ-layout] OK r=%d q=%d dummy=%d %s\n", rCount, qCount,
+                             dummyCount, rebuilt.basicCdc.toUtf8().constData());
             }
+        }
+    }
+
+    // R(RQ)(RQ): equal grid column spacing (DearEIS x_step)
+    {
+        EisCircuitGraphCore graph;
+        graph.loadFromCdc(QStringLiteral("R(RQ)(RQ)"));
+        QSet<qint64> colSet;
+        const qreal x0 = 24.0;
+        const qreal xStep = 30.0 + 48.0;
+        for (const auto &n : graph.nodes()) {
+            if (n.kind == EisCircuitGraphCore::NodeKind::We
+                || n.kind == EisCircuitGraphCore::NodeKind::CeRe)
+                continue;
+            const qint64 col = qRound64((n.pos.x() - x0) / xStep);
+            colSet.insert(col);
+        }
+        QList<qint64> cols = colSet.values();
+        std::sort(cols.begin(), cols.end());
+        bool evenSpacing = cols.size() >= 2;
+        for (int i = 1; i < cols.size() && evenSpacing; ++i) {
+            if (cols.at(i) - cols.at(i - 1) != 1)
+                evenSpacing = false;
+        }
+        if (!evenSpacing) {
+            std::fprintf(stderr, "[RQ-spacing] uneven columns\n");
+            ++g_failures;
+        } else {
+            std::fprintf(stderr, "[RQ-spacing] OK cols=%d\n", cols.size());
         }
     }
 
