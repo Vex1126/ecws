@@ -72,6 +72,13 @@ Rectangle {
     property real _hoverTooltipY: 0
 
     readonly property real nyquistHitRadius: 12
+    /** Per-tab plot view (zoom/pan), keyed by tabKind(). */
+    property var _plotViewStates: ({})
+    property bool _plotPanning: false
+    property real _plotPanLastX: 0
+    property real _plotPanLastY: 0
+    readonly property real plotZoomMinSpanFactor: 0.08
+    readonly property real plotZoomMaxSpanFactor: 12
 
     function extendPlotRange(series, kind, residualMode) {
         var minX = 1e99, maxX = -1e99, minY1 = 1e99, maxY1 = -1e99, minY2 = 1e99, maxY2 = -1e99
@@ -225,51 +232,312 @@ Rectangle {
         return v.toExponential(2)
     }
 
-    /** Nyquist: pad data extent and snap to readable tick steps on each axis. */
-    function nyquistAxisExtents(dataRange) {
+    /**
+     * DearEIS Nyquist uses equal_aspects=True — same Ω-per-pixel on Re and -Im axes.
+     * Shared by auto-fit, wheel zoom, and pan so arc shape never stretches.
+     */
+    function nyquistEqualAspectExtents(dataRange, plotW, plotH, centerX, centerY) {
         var margin = 0.08
-        var xSpan = dataRange.maxX - dataRange.minX
-        var ySpan = dataRange.maxY1 - dataRange.minY1
-        if (xSpan < 1e-9)
-            xSpan = Math.max(Math.abs(dataRange.minX), 1)
-        if (ySpan < 1e-9)
-            ySpan = Math.max(Math.abs(dataRange.minY1), 1)
+        var cx = centerX !== undefined ? centerX
+            : (dataRange.minX + dataRange.maxX) / 2
+        var cy = centerY !== undefined ? centerY
+            : (dataRange.minY1 + dataRange.maxY1) / 2
+        var dx = (dataRange.maxX - dataRange.minX) * (1 + margin)
+        var dy = (dataRange.maxY1 - dataRange.minY1) * (1 + margin)
+        if (dx < 1e-9)
+            dx = Math.max(Math.abs(cx) * 0.2, 1)
+        if (dy < 1e-9)
+            dy = Math.max(Math.abs(cy) * 0.2, 1)
 
-        var rawMinX = dataRange.minX - xSpan * margin
-        var rawMaxX = dataRange.maxX + xSpan * margin
-        var rawMinY = dataRange.minY1 - ySpan * margin
-        var rawMaxY = dataRange.maxY1 + ySpan * margin
+        var pw = Math.max(plotW, 1)
+        var ph = Math.max(plotH, 1)
+        var dataPerPx = Math.max(dx / pw, dy / ph)
+        var halfW = dataPerPx * pw / 2
+        var halfH = dataPerPx * ph / 2
 
-        var xStep = niceTickStep(rawMaxX - rawMinX, 6)
-        var yStep = niceTickStep(rawMaxY - rawMinY, 6)
-        var xb = snapAxisBounds(rawMinX, rawMaxX, xStep)
-        var yb = snapAxisBounds(rawMinY, rawMaxY, yStep)
+        var minX = cx - halfW
+        var maxX = cx + halfW
+        var minY = cy - halfH
+        var maxY = cy + halfH
         return {
-            minX: xb.min,
-            maxX: xb.max,
-            minY1: yb.min,
-            maxY1: yb.max,
-            minY2: yb.min,
-            maxY2: yb.max,
+            minX: minX,
+            maxX: maxX,
+            minY1: minY,
+            maxY1: maxY,
+            minY2: minY,
+            maxY2: maxY,
+            xTickStep: niceTickStep(maxX - minX, 6),
+            yTickStep: niceTickStep(maxY - minY, 6)
+        }
+    }
+
+    function nyquistViewFromFocus(focusX, focusY, relX, relY, halfW, halfH) {
+        return {
+            minX: focusX - relX * 2 * halfW,
+            maxX: focusX + (1 - relX) * 2 * halfW,
+            minY: focusY - (1 - relY) * 2 * halfH,
+            maxY: focusY + relY * 2 * halfH
+        }
+    }
+
+    function freqPlotAxisExtents(dataRange) {
+        var margin = 0.08
+        var axes = ensureNonZeroSpan(dataRange)
+        var xSpan = (axes.maxX - axes.minX) * (1 + margin)
+        var y1Span = (axes.maxY1 - axes.minY1) * (1 + margin)
+        var y2Span = (axes.maxY2 - axes.minY2) * (1 + margin)
+        var cx = (axes.minX + axes.maxX) / 2
+        var cy1 = (axes.minY1 + axes.maxY1) / 2
+        var cy2 = (axes.minY2 + axes.maxY2) / 2
+        var xStep = niceTickStep(xSpan, 6)
+        var y1Step = niceTickStep(y1Span, 6)
+        var y2Step = niceTickStep(y2Span, 6)
+        var xSnap = snapAxisBounds(cx - xSpan / 2, cx + xSpan / 2, xStep)
+        var y1Snap = snapAxisBounds(cy1 - y1Span / 2, cy1 + y1Span / 2, y1Step)
+        var y2Snap = snapAxisBounds(cy2 - y2Span / 2, cy2 + y2Span / 2, y2Step)
+        return {
+            minX: xSnap.min,
+            maxX: xSnap.max,
+            minY1: y1Snap.min,
+            maxY1: y1Snap.max,
+            minY2: y2Snap.min,
+            maxY2: y2Snap.max,
             xTickStep: xStep,
-            yTickStep: yStep
+            yTickStep: y1Step,
+            y2TickStep: y2Step
         }
     }
 
     function resolvePlotAxes(kind, dataRange, plotW, plotH) {
-        var axes = ensureNonZeroSpan(dataRange)
-        if (kind !== "nyquist")
-            return axes
-        var n = nyquistAxisExtents(axes)
-        axes.minX = n.minX
-        axes.maxX = n.maxX
-        axes.minY1 = n.minY1
-        axes.maxY1 = n.maxY1
-        axes.minY2 = n.minY2
-        axes.maxY2 = n.maxY2
-        axes.xTickStep = n.xTickStep
-        axes.yTickStep = n.yTickStep
+        if (kind === "nyquist")
+            return nyquistEqualAspectExtents(ensureNonZeroSpan(dataRange), plotW, plotH)
+        return freqPlotAxisExtents(dataRange)
+    }
+
+    function plotMetrics(kind) {
+        var padL = 56
+        var padR = (kind === "bode" || kind === "impedance" || kind === "residuals") ? 48 : 20
+        var padT = 28
+        var padB = 44
+        var cw = plotCanvas.width
+        var ch = plotCanvas.height
+        return {
+            padL: padL,
+            padR: padR,
+            padT: padT,
+            padB: padB,
+            w: cw - padL - padR,
+            h: ch - padT - padB
+        }
+    }
+
+    function plotDataRange(kind) {
+        var pts = visiblePointsSortedByFreq()
+        var overlayPts = visiblePointsSortedByFreq(overlayRows)
+        var resPts = kind === "residuals" ? residualPoints() : []
+        return collectSeriesRange(kind, pts, overlayPts, resPts)
+    }
+
+    function freshPlotViewState() {
+        return {
+            custom: false,
+            minX: 0,
+            maxX: 0,
+            minY1: 0,
+            maxY1: 0,
+            minY2: 0,
+            maxY2: 0,
+            baseAxes: null
+        }
+    }
+
+    function plotViewState(kind) {
+        if (!root._plotViewStates[kind])
+            root._plotViewStates[kind] = freshPlotViewState()
+        return root._plotViewStates[kind]
+    }
+
+    function axesFromViewState(state) {
+        return {
+            minX: state.minX,
+            maxX: state.maxX,
+            minY1: state.minY1,
+            maxY1: state.maxY1,
+            minY2: state.minY2,
+            maxY2: state.maxY2,
+            xTickStep: niceTickStep(state.maxX - state.minX, 6),
+            yTickStep: niceTickStep(state.maxY1 - state.minY1, 6),
+            y2TickStep: niceTickStep(state.maxY2 - state.minY2, 6)
+        }
+    }
+
+    function autoPlotAxes(kind, plotW, plotH) {
+        var axes = resolvePlotAxes(kind, plotDataRange(kind), plotW, plotH)
+        plotViewState(kind).baseAxes = axes
         return axes
+    }
+
+    function currentPlotAxes(kind, plotW, plotH) {
+        var state = plotViewState(kind)
+        if (state.custom)
+            return axesFromViewState(state)
+        return autoPlotAxes(kind, plotW, plotH)
+    }
+
+    function resetAllPlotViews() {
+        root._plotViewStates = {}
+        root._plotPanning = false
+    }
+
+    function ensurePlotCustomView(kind) {
+        var state = plotViewState(kind)
+        if (state.custom)
+            return
+        var m = plotMetrics(kind)
+        if (m.w <= 0 || m.h <= 0)
+            return
+        var axes = currentPlotAxes(kind, m.w, m.h)
+        state.minX = axes.minX
+        state.maxX = axes.maxX
+        state.minY1 = axes.minY1
+        state.maxY1 = axes.maxY1
+        state.minY2 = axes.minY2
+        state.maxY2 = axes.maxY2
+        state.custom = true
+    }
+
+    function beginPlotPan(mouseX, mouseY) {
+        if (!root.hasPlotData)
+            return
+        var kind = root.tabKind()
+        root.ensurePlotCustomView(kind)
+        root._plotPanning = true
+        root._plotPanLastX = mouseX
+        root._plotPanLastY = mouseY
+        root.clearNyquistHover()
+    }
+
+    function applyPlotPanDelta(kind, dx, dy) {
+        if (!root._plotPanning)
+            return
+        var state = plotViewState(kind)
+        if (!state.custom)
+            return
+        var m = plotMetrics(kind)
+        if (m.w <= 0 || m.h <= 0)
+            return
+        var xSpan = state.maxX - state.minX
+        var y1Span = state.maxY1 - state.minY1
+        var y2Span = state.maxY2 - state.minY2
+        state.minX += -dx / m.w * xSpan
+        state.maxX += -dx / m.w * xSpan
+        state.minY1 += dy / m.h * y1Span
+        state.maxY1 += dy / m.h * y1Span
+        state.minY2 += dy / m.h * y2Span
+        state.maxY2 += dy / m.h * y2Span
+        root.schedulePaint()
+    }
+
+    function endPlotPan() {
+        root._plotPanning = false
+    }
+
+    function screenToPlotData(px, py, padL, padT, w, h, axes) {
+        var vx = axes.minX + (px - padL) / w * (axes.maxX - axes.minX)
+        var vy = axes.maxY1 - (py - padT) / h * (axes.maxY1 - axes.minY1)
+        return { x: vx, y: vy }
+    }
+
+    function clampZoomSpan(span, baseSpan) {
+        return Math.max(baseSpan * root.plotZoomMinSpanFactor,
+                        Math.min(baseSpan * root.plotZoomMaxSpanFactor, span))
+    }
+
+    function xViewFromFocus(focusX, relX, span, baseSpan, factor) {
+        var newSpan = clampZoomSpan(span * factor, baseSpan)
+        return {
+            minX: focusX - relX * newSpan,
+            maxX: focusX + (1 - relX) * newSpan
+        }
+    }
+
+    function yViewFromFocus(focusY, relY, span, baseSpan, factor) {
+        var newSpan = clampZoomSpan(span * factor, baseSpan)
+        return {
+            minY: focusY - (1 - relY) * newSpan,
+            maxY: focusY + relY * newSpan
+        }
+    }
+
+    /** Wheel zoom toward cursor; Nyquist keeps equal aspect, other tabs zoom X/Y independently. */
+    function applyPlotWheelZoom(localX, localY, angleDeltaY) {
+        if (!root.hasPlotData || angleDeltaY === 0)
+            return
+        var kind = root.tabKind()
+        var m = plotMetrics(kind)
+        if (m.w <= 0 || m.h <= 0)
+            return
+        if (localX < m.padL || localX > m.padL + m.w
+                || localY < m.padT || localY > m.padT + m.h)
+            return
+
+        var axes = currentPlotAxes(kind, m.w, m.h)
+        var factor = Math.pow(1.15, -angleDeltaY / 120)
+        var relX = (localX - m.padL) / m.w
+        var relY = (localY - m.padT) / m.h
+        var state = plotViewState(kind)
+
+        if (!state.baseAxes)
+            autoPlotAxes(kind, m.w, m.h)
+        var base = state.baseAxes
+
+        if (kind === "nyquist") {
+            var focus = screenToPlotData(localX, localY, m.padL, m.padT, m.w, m.h, axes)
+            var xSpan = (axes.maxX - axes.minX) * factor
+            var ySpan = (axes.maxY1 - axes.minY1) * factor
+            var dataPerPx = Math.max(xSpan / m.w, ySpan / m.h)
+            var halfW = dataPerPx * m.w / 2
+            var halfH = dataPerPx * m.h / 2
+            if (base) {
+                var pw = Math.max(m.w, 1)
+                var ph = Math.max(m.h, 1)
+                var baseDataPerPx = Math.max((base.maxX - base.minX) / pw,
+                                             (base.maxY1 - base.minY1) / ph)
+                var targetDataPerPx = Math.max(baseDataPerPx * root.plotZoomMinSpanFactor,
+                                               Math.min(baseDataPerPx * root.plotZoomMaxSpanFactor,
+                                                        dataPerPx))
+                halfW = targetDataPerPx * pw / 2
+                halfH = targetDataPerPx * ph / 2
+            }
+            var view = nyquistViewFromFocus(focus.x, focus.y, relX, relY, halfW, halfH)
+            state.minX = view.minX
+            state.maxX = view.maxX
+            state.minY1 = view.minY
+            state.maxY1 = view.maxY
+            state.minY2 = view.minY
+            state.maxY2 = view.maxY
+        } else {
+            var focusX = axes.minX + relX * (axes.maxX - axes.minX)
+            var focusY1 = axes.maxY1 - relY * (axes.maxY1 - axes.minY1)
+            var focusY2 = axes.maxY2 - relY * (axes.maxY2 - axes.minY2)
+            var xView = xViewFromFocus(focusX, relX, axes.maxX - axes.minX,
+                                     base.maxX - base.minX, factor)
+            var y1View = yViewFromFocus(focusY1, relY, axes.maxY1 - axes.minY1,
+                                        base.maxY1 - base.minY1, factor)
+            var y2View = yViewFromFocus(focusY2, relY, axes.maxY2 - axes.minY2,
+                                        base.maxY2 - base.minY2, factor)
+            state.minX = xView.minX
+            state.maxX = xView.maxX
+            state.minY1 = y1View.minY
+            state.maxY1 = y1View.maxY
+            state.minY2 = y2View.minY
+            state.maxY2 = y2View.maxY
+        }
+
+        state.custom = true
+        root.schedulePaint()
+        if (root.showFrequency && kind === "nyquist")
+            root.updateNyquistHover(localX, localY)
     }
 
     function drawUniformGrid(ctx, padL, padT, w, h) {
@@ -327,6 +595,66 @@ Rectangle {
                 ctx.lineTo(padL + w, py)
                 ctx.stroke()
                 ctx.fillText(formatAxisTick(yv), padL - 6, py)
+            }
+        }
+    }
+
+    function drawDualAxisGridAndTicks(ctx, padL, padT, w, h, padR, axes) {
+        ctx.strokeStyle = "#E5EAF1"
+        ctx.lineWidth = 1
+        ctx.fillStyle = "#6B7280"
+        ctx.font = "11px sans-serif"
+
+        var minX = axes.minX
+        var maxX = axes.maxX
+        var minY1 = axes.minY1
+        var maxY1 = axes.maxY1
+        var minY2 = axes.minY2
+        var maxY2 = axes.maxY2
+        var xTickStep = axes.xTickStep
+        var yTickStep = axes.yTickStep
+        var y2TickStep = axes.y2TickStep || axes.yTickStep
+        var xSpan = maxX - minX
+        var y1Span = maxY1 - minY1
+        var y2Span = maxY2 - minY2
+        if (xSpan <= 0 || y1Span <= 0)
+            return
+
+        if (xTickStep > 0) {
+            var xStart = Math.ceil(minX / xTickStep - 1e-9) * xTickStep
+            ctx.textAlign = "center"
+            ctx.textBaseline = "top"
+            for (var xv = xStart; xv <= maxX + xTickStep * 0.001; xv += xTickStep) {
+                var px = padL + (xv - minX) / xSpan * w
+                ctx.beginPath()
+                ctx.moveTo(px, padT)
+                ctx.lineTo(px, padT + h)
+                ctx.stroke()
+                ctx.fillText(formatAxisTick(xv), px, padT + h + 4)
+            }
+        }
+
+        if (yTickStep > 0) {
+            var yStart = Math.ceil(minY1 / yTickStep - 1e-9) * yTickStep
+            ctx.textAlign = "right"
+            ctx.textBaseline = "middle"
+            for (var yv = yStart; yv <= maxY1 + yTickStep * 0.001; yv += yTickStep) {
+                var py = padT + (maxY1 - yv) / y1Span * h
+                ctx.beginPath()
+                ctx.moveTo(padL, py)
+                ctx.lineTo(padL + w, py)
+                ctx.stroke()
+                ctx.fillText(formatAxisTick(yv), padL - 6, py)
+            }
+        }
+
+        if (y2Span > 0 && y2TickStep > 0) {
+            var y2Start = Math.ceil(minY2 / y2TickStep - 1e-9) * y2TickStep
+            ctx.textAlign = "left"
+            ctx.textBaseline = "middle"
+            for (var y2v = y2Start; y2v <= maxY2 + y2TickStep * 0.001; y2v += y2TickStep) {
+                var py2 = padT + (maxY2 - y2v) / y2Span * h
+                ctx.fillText(formatAxisTick(y2v), padL + w + 6, py2)
             }
         }
     }
@@ -419,9 +747,13 @@ Rectangle {
         var ctx = canvas.getContext("2d")
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         var kind = tabKind()
-        var padL = 56, padR = kind === "bode" ? 48 : 20, padT = 28, padB = 44
-        var w = canvas.width - padL - padR
-        var h = canvas.height - padT - padB
+        var metrics = plotMetrics(kind)
+        var padL = metrics.padL
+        var padR = metrics.padR
+        var padT = metrics.padT
+        var padB = metrics.padB
+        var w = metrics.w
+        var h = metrics.h
         if (w <= 0 || h <= 0) {
             root._inPaint = false
             return
@@ -459,7 +791,7 @@ Rectangle {
             root._inPaint = false
             return
         }
-        var axes = resolvePlotAxes(kind, collectSeriesRange(kind, pts, overlayPts, resPts), w, h)
+        var axes = currentPlotAxes(kind, w, h)
         var minX = axes.minX
         var maxX = axes.maxX
         var minY1 = axes.minY1
@@ -470,7 +802,7 @@ Rectangle {
             drawNyquistGridAndTicks(ctx, padL, padT, w, h, minX, maxX, minY1, maxY1,
                                     axes.xTickStep, axes.yTickStep)
         else
-            drawUniformGrid(ctx, padL, padT, w, h)
+            drawDualAxisGridAndTicks(ctx, padL, padT, w, h, padR, axes)
         if (kind === "residuals" && resPts.length > 0) {
             var s0 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
             drawSeriesXY(ctx, s0.xs, s0.ys, "#1996C6", "#1996C6", true)
@@ -621,24 +953,14 @@ Rectangle {
     function nyquistScreenPoints() {
         if (!root.hasPlotData || root.tabKind() !== "nyquist")
             return []
-        var padL = 56
-        var padR = 20
-        var padT = 28
-        var padB = 44
-        var cw = plotCanvas.width
-        var ch = plotCanvas.height
-        if (cw <= 0 || ch <= 0)
-            return []
-        var w = cw - padL - padR
-        var h = ch - padT - padB
-        if (w <= 0 || h <= 0)
+        var m = plotMetrics("nyquist")
+        if (m.w <= 0 || m.h <= 0)
             return []
         var pts = visiblePointsSortedByFreq()
         if (!pts.length)
             return []
-        var overlayPts = visiblePointsSortedByFreq(overlayRows)
-        var axes = resolvePlotAxes("nyquist", collectSeriesRange("nyquist", pts, overlayPts, []), w, h)
-        var xy = seriesXY(pts, "nyquist", false, padL, w, padT, h,
+        var axes = currentPlotAxes("nyquist", m.w, m.h)
+        var xy = seriesXY(pts, "nyquist", false, m.padL, m.w, m.padT, m.h,
                            axes.minX, axes.maxX, axes.minY1, axes.maxY1, axes.minY2, axes.maxY2, false)
         var out = []
         for (var i = 0; i < pts.length && i < xy.xs.length; ++i) {
@@ -721,10 +1043,14 @@ Rectangle {
                 Connections {
                     target: root
                     function onRowsChanged() {
+                        root.resetAllPlotViews()
                         root.clearNyquistHover()
                         root.schedulePaint()
                     }
-                    function onOverlayRowsChanged() { root.schedulePaint() }
+                    function onOverlayRowsChanged() {
+                        root.resetAllPlotViews()
+                        root.schedulePaint()
+                    }
                     function onHasPlotDataChanged() { root.schedulePaint() }
                     function onPlotDataReadyChanged() { root.schedulePaint() }
                     function onDataSetModeChanged() { root.schedulePaint() }
@@ -736,24 +1062,59 @@ Rectangle {
                 Connections {
                     target: root
                     function onCurrentTabIndexChanged() {
+                        root.endPlotPan()
                         root.clearNyquistHover()
                         root.schedulePaint()
                     }
-                    function onUseAdmittanceChanged() { root.schedulePaint() }
+                    function onUseAdmittanceChanged() {
+                        root.resetAllPlotViews()
+                        root.schedulePaint()
+                    }
                     function onShowLegendChanged() { root.schedulePaint() }
                     function onShowFrequencyChanged() { root.clearNyquistHover() }
                 }
             }
 
             MouseArea {
+                id: plotMouse
                 anchors.fill: plotCanvas
                 hoverEnabled: true
-                acceptedButtons: Qt.NoButton
-                enabled: root.showFrequency && root.tabKind() === "nyquist" && root.hasPlotData
-                onPositionChanged: function(mouse) {
-                    root.updateNyquistHover(mouse.x, mouse.y)
+                acceptedButtons: Qt.LeftButton
+                enabled: root.hasPlotData
+                cursorShape: root._plotPanning ? Qt.ClosedHandCursor
+                                               : (containsMouse ? Qt.OpenHandCursor : Qt.ArrowCursor)
+                onPressed: function(mouse) {
+                    if (mouse.button === Qt.LeftButton) {
+                        root.beginPlotPan(mouse.x, mouse.y)
+                        mouse.accepted = true
+                    }
                 }
-                onExited: root.clearNyquistHover()
+                onPositionChanged: function(mouse) {
+                    if (root._plotPanning) {
+                        var dx = mouse.x - root._plotPanLastX
+                        var dy = mouse.y - root._plotPanLastY
+                        root._plotPanLastX = mouse.x
+                        root._plotPanLastY = mouse.y
+                        root.applyPlotPanDelta(root.tabKind(), dx, dy)
+                        mouse.accepted = true
+                        return
+                    }
+                    if (root.showFrequency && root.tabKind() === "nyquist")
+                        root.updateNyquistHover(mouse.x, mouse.y)
+                }
+                onReleased: function(mouse) {
+                    if (mouse.button === Qt.LeftButton)
+                        root.endPlotPan()
+                }
+                onCanceled: root.endPlotPan()
+                onExited: {
+                    root.endPlotPan()
+                    root.clearNyquistHover()
+                }
+                onWheel: function(wheel) {
+                    root.applyPlotWheelZoom(wheel.x, wheel.y, wheel.angleDelta.y)
+                    wheel.accepted = true
+                }
             }
 
             Rectangle {
