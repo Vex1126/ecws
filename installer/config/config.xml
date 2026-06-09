@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Installer>
+  <Name>电化学工作站</Name>
+  <Version>3.2.1</Version>
+  <Title>电化学工作站 瀹夎绋嬪簭</Title>
+  <Publisher>上海仪电科学仪器股份有限公司</Publisher>
+  <ProductUrl>https://www.inesa.com</ProductUrl>
+  <StartMenuDir>INESA</StartMenuDir>
+  <TargetDir>@ApplicationsDir@/INESA/ecws</TargetDir>
+  <WizardStyle>Modern</WizardStyle>
+  <WizardDefaultWidth>640</WizardDefaultWidth>
+  <WizardDefaultHeight>480</WizardDefaultHeight>
+  <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
+  <AllowSpaceInPath>true</AllowSpaceInPath>
+  <MaintenanceToolName>maintenancetool</MaintenanceToolName>
+  <SupportsModify>true</SupportsModify>
+  <ControlScript>controller.js</ControlScript>
+</Installer>

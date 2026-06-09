@@ -154,3 +154,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
         add_dependencies(daemon deploy_ec_brand_config)
     endif()
 endif()
+
+if(WIN32)
+    include("${CMAKE_SOURCE_DIR}/cmake/WindowsPackaging.cmake")
+endif()

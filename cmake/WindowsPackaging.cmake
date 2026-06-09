@@ -1,0 +1,120 @@
+# Windows installer / packaging (CPack NSIS + stage target for Qt IFW).
+# Build installer:
+#   cmake --build <build-dir> --config Release --target daemon
+#   cmake --build <build-dir> --target stage-windows-installer
+#   powershell -File scripts/build-windows-installer.ps1
+# Or CPack only:
+#   cmake --install <build-dir> --prefix <stage-dir>
+#   cpack -G NSIS
+
+if(NOT WIN32)
+    return()
+endif()
+
+set(EC_HOST_APP_NAME "电化学工作站")
+set(EC_HOST_APP_VENDOR "上海仪电科学仪器股份有限公司")
+set(EC_HOST_APP_VERSION "3.2.1")
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
+    file(READ "${CMAKE_SOURCE_DIR}/config/brand-config.json" _ec_brand_json)
+    string(REGEX MATCH "\"name\"[[:space:]]*:[[:space:]]*\"([^\"]+)\"" _ "${_ec_brand_json}")
+    if(CMAKE_MATCH_1)
+        set(EC_HOST_APP_NAME "${CMAKE_MATCH_1}")
+    endif()
+    string(REGEX MATCH "\"company\"[[:space:]]*:[[:space:]]*\"([^\"]+)\"" _ "${_ec_brand_json}")
+    if(CMAKE_MATCH_1)
+        set(EC_HOST_APP_VENDOR "${CMAKE_MATCH_1}")
+    endif()
+    string(REGEX MATCH "\"version\"[[:space:]]*:[[:space:]]*\"V?([^\"]+)\"" _ "${_ec_brand_json}")
+    if(CMAKE_MATCH_1)
+        set(EC_HOST_APP_VERSION "${CMAKE_MATCH_1}")
+    endif()
+endif()
+
+set(_EC_PKG_DATA_DIR "${CMAKE_SOURCE_DIR}/installer/packages/com.mshost.core/data")
+
+if(TARGET daemon)
+    set(_MINGW_BIN_DIR "")
+    if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        get_filename_component(_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    endif()
+
+    set(_QT_ROOT "")
+    if(Qt6_DIR)
+        get_filename_component(_QT_ROOT "${Qt6_DIR}/../../.." ABSOLUTE)
+    endif()
+
+    set(_STAGE_COMMANDS
+        COMMAND ${CMAKE_COMMAND}
+            -DDEPLOY_DIR="${CMAKE_BINARY_DIR}/bin"
+            -DQT_ROOT="${_QT_ROOT}"
+            -DCMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+            -DCMAKE_BINARY_DIR="${CMAKE_BINARY_DIR}"
+            -DQt6_DIR="${Qt6_DIR}"
+            -DMINGW_BIN_DIR="${_MINGW_BIN_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/deploy_qt_runtime.cmake"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${_EC_PKG_DATA_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_EC_PKG_DATA_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_BINARY_DIR}/bin"
+            "${_EC_PKG_DATA_DIR}"
+    )
+    list(APPEND _STAGE_COMMANDS
+        COMMAND ${CMAKE_COMMAND}
+            -DDATA_DIR="${_EC_PKG_DATA_DIR}"
+            -DMINGW_BIN_DIR="${_MINGW_BIN_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/prune_package_data.cmake"
+    )
+
+    add_custom_target(stage-windows-installer
+        ${_STAGE_COMMANDS}
+        DEPENDS daemon
+        COMMENT "Stage bin/ + Qt runtime for Windows installer (installer/packages/com.mshost.core/data)"
+    )
+endif()
+
+# --- cmake --install rules (used by CPack NSIS; component avoids submodule install conflicts) ---
+install(DIRECTORY "${CMAKE_BINARY_DIR}/bin/"
+    DESTINATION .
+    COMPONENT runtime
+    USE_SOURCE_PERMISSIONS
+    PATTERN "*_selftest.exe" EXCLUDE
+    PATTERN "*.pdb" EXCLUDE
+    PATTERN "*.dll.a" EXCLUDE
+)
+
+if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    get_filename_component(_MINGW_BIN_INSTALL "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(_mingw_rt IN ITEMS libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll winpthread-1.dll)
+        if(EXISTS "${_MINGW_BIN_INSTALL}/${_mingw_rt}")
+            install(FILES "${_MINGW_BIN_INSTALL}/${_mingw_rt}" DESTINATION . COMPONENT runtime OPTIONAL)
+        endif()
+    endforeach()
+endif()
+
+set(CPACK_COMPONENTS_ALL runtime)
+
+include(InstallRequiredSystemLibraries)
+
+set(CPACK_PACKAGE_NAME "${EC_HOST_APP_NAME}")
+set(CPACK_PACKAGE_VENDOR "${EC_HOST_APP_VENDOR}")
+set(CPACK_PACKAGE_VERSION "${EC_HOST_APP_VERSION}")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Electrochemical Workstation host software")
+# NSIS 需使用反斜杠；INESA/ecws 在部分环境下会显示/创建成 INESAecws
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "INESA\\ecws")
+set(CPACK_PACKAGE_FILE_NAME "ec-host-${EC_HOST_APP_VERSION}-win64")
+
+set(CPACK_GENERATOR "NSIS")
+set(CPACK_NSIS_PACKAGE_NAME "${EC_HOST_APP_NAME}")
+set(CPACK_NSIS_DISPLAY_NAME "${EC_HOST_APP_NAME} ${EC_HOST_APP_VERSION}")
+set(CPACK_NSIS_HELP_LINK "https://www.inesa.com")
+set(CPACK_NSIS_URL_INFO_ABOUT "https://www.inesa.com")
+set(CPACK_NSIS_CONTACT "support@inesa.com")
+set(CPACK_NSIS_MODIFY_PATH OFF)
+set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
+set(CPACK_PACKAGE_EXECUTABLES "host-daemon;${EC_HOST_APP_NAME}")
+set(CPACK_CREATE_DESKTOP_LINKS "host-daemon")
+set(CPACK_NSIS_MENU_LINKS "host-daemon.exe" "${EC_HOST_APP_NAME}")
+
+include(CPack)

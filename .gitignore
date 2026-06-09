@@ -41,6 +41,8 @@ out/
 
 ### Installer ###
 installer/packages/com.mshost.core/data/
+dist/
+build-installer-test/
 
 ### Docs ###
 /docs/
