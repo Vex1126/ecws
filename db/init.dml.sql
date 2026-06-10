@@ -1,44 +1,22 @@
 
 
 -- =========================================================
+-- 方法库参数/规则明细种子数据
+-- 执行顺序：
+--   tables.ddl.sql
+--   -> init_method_catalog.sql
+--   -> init_dml_cv.sql
+--   -> init.dml.sql
+--   -> init_dml_remaining_25.sql
+-- 31 个系统方法主记录由 init_method_catalog.sql 写入
+-- =========================================================
+
+-- =========================================================
 -- 初始化：线性扫描伏安法（LSV）
 -- =========================================================
 
 -- -----------------------------
--- 1. 方法主表
--- -----------------------------
-INSERT INTO ec_method (
-    method_code,
-    method_name_cn,
-    method_name_en,
-    category_code,
-    icon,
-    description,
-    sort_no,
-    status,
-    version_no,
-    creator,
-    modifier,
-    is_deleted
-)
-VALUES (
-    'LSV',
-    '线性扫描伏安法',
-    'Linear Sweep Voltammetry',
-    'voltammetry',
-    'icon-lsv',
-    '线性扫描伏安法（LSV）用于在单一方向上连续扫描电位，记录电流-电位关系，常用于极化行为、析氢析氧、电极反应起始电位等分析。',
-    20,
-    1,
-    1,
-    'system',
-    'system',
-    0
-);
-
-
--- -----------------------------
--- 2. 参数字典表
+-- 1. 参数字典表
 --    仅插入 LSV 当前需要的参数定义
 -- -----------------------------
 INSERT INTO ec_param_def (
@@ -730,40 +708,7 @@ WHERE method_code = 'LSV'
 -- =========================================================
 
 -- -----------------------------
--- 1. 方法主表
--- -----------------------------
-INSERT INTO ec_method (
-    method_code,
-    method_name_cn,
-    method_name_en,
-    category_code,
-    icon,
-    description,
-    sort_no,
-    status,
-    version_no,
-    creator,
-    modifier,
-    is_deleted
-)
-VALUES (
-    'DPV',
-    '差分脉冲伏安法',
-    'Differential Pulse Voltammetry',
-    'pulse_voltammetry',
-    'icon-dpv',
-    '差分脉冲伏安法（DPV）在阶梯扫描基础上叠加脉冲，通过比较脉冲前后电流差来突出法拉第电流响应，适合痕量分析和峰分辨增强。',
-    30,
-    1,
-    1,
-    'system',
-    'system',
-    0
-);
-
-
--- -----------------------------
--- 2. 参数字典表
+-- 1. 参数字典表
 --    仅插入 DPV 当前需要的参数定义
 -- -----------------------------
 INSERT INTO ec_param_def (
@@ -1336,40 +1281,7 @@ WHERE method_code = 'DPV'
 -- =========================================================
 
 -- -----------------------------
--- 1. 方法主表
--- -----------------------------
-INSERT INTO ec_method (
-    method_code,
-    method_name_cn,
-    method_name_en,
-    category_code,
-    icon,
-    description,
-    sort_no,
-    status,
-    version_no,
-    creator,
-    modifier,
-    is_deleted
-)
-VALUES (
-    'SWV',
-    '方波伏安法',
-    'Square Wave Voltammetry',
-    'pulse_voltammetry',
-    'icon-swv',
-    '方波伏安法（SWV）在阶梯基准电位上叠加高频方波，分别采集正向与反向电流并求差，适合快速扫描和弱信号峰检测。',
-    40,
-    1,
-    1,
-    'system',
-    'system',
-    0
-);
-
-
--- -----------------------------
--- 2. 参数字典表
+-- 1. 参数字典表
 --    仅插入 SWV 当前需要的参数定义
 -- -----------------------------
 INSERT INTO ec_param_def (
@@ -1809,40 +1721,7 @@ WHERE method_code = 'SWV'
 -- =========================================================
 
 -- -----------------------------
--- 1. 方法主表
--- -----------------------------
-INSERT INTO ec_method (
-    method_code,
-    method_name_cn,
-    method_name_en,
-    category_code,
-    icon,
-    description,
-    sort_no,
-    status,
-    version_no,
-    creator,
-    modifier,
-    is_deleted
-)
-VALUES (
-    'NPV',
-    '常规脉冲伏安法',
-    'Normal Pulse Voltammetry',
-    'pulse_voltammetry',
-    'icon-npv',
-    '常规脉冲伏安法（NPV）通过施加一系列逐步变化的脉冲电位，并在脉冲末端采样电流，用于分析电极过程和提升法拉第响应分辨能力。',
-    50,
-    1,
-    1,
-    'system',
-    'system',
-    0
-);
-
-
--- -----------------------------
--- 2. 参数字典表
+-- 1. 参数字典表
 --    仅插入 NPV 当前需要的参数定义
 -- -----------------------------
 INSERT INTO ec_param_def (
@@ -2327,40 +2206,7 @@ WHERE method_code = 'NPV'
 -- =========================================================
 
 -- -----------------------------
--- 1. 方法主表
--- -----------------------------
-INSERT INTO ec_method (
-    method_code,
-    method_name_cn,
-    method_name_en,
-    category_code,
-    icon,
-    description,
-    sort_no,
-    status,
-    version_no,
-    creator,
-    modifier,
-    is_deleted
-)
-VALUES (
-    'SCV',
-    '阶梯波伏安法',
-    'Staircase Voltammetry',
-    'voltammetry',
-    'icon-scv',
-    '阶梯波伏安法（SCV）通过阶梯方式逐步改变电位，并在每个阶跃末端采样电流，用于稳态或准稳态电流响应分析。',
-    70,
-    1,
-    1,
-    'system',
-    'system',
-    0
-);
-
-
--- -----------------------------
--- 2. 参数字典表
+-- 1. 参数字典表
 -- -----------------------------
 INSERT INTO ec_param_def (
     param_code, param_name_cn, param_name_en, data_type, unit,
@@ -2837,3 +2683,108 @@ WHERE method_code = 'SCV'
       WHERE r.method_id = ec_method.id
         AND r.rule_code = 'scv_segments_range_check'
   );
+
+
+-- =========================================================
+-- 规则关联参数（LSV / DPV / SWV / NPV / SCV）
+-- =========================================================
+
+-- LSV
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'lsv_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role UNION ALL
+    SELECT 'lsv_init_final_diff_min', 'final_e', 'input' UNION ALL
+    SELECT 'lsv_scan_range_max_13_1', 'init_e', 'input' UNION ALL
+    SELECT 'lsv_scan_range_max_13_1', 'final_e', 'input' UNION ALL
+    SELECT 'lsv_auto_sens_scan_rate_hint', 'auto_sens', 'input' UNION ALL
+    SELECT 'lsv_auto_sens_scan_rate_hint', 'scan_rate', 'input' UNION ALL
+    SELECT 'lsv_sensitivity_disable_when_auto', 'auto_sens', 'condition' UNION ALL
+    SELECT 'lsv_sensitivity_disable_when_auto', 'sensitivity', 'target' UNION ALL
+    SELECT 'lsv_aux_signal_scan_rate_hint', 'aux_signal_rec', 'input' UNION ALL
+    SELECT 'lsv_aux_signal_scan_rate_hint', 'scan_rate', 'input'
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'LSV'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
+
+-- DPV
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'dpv_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role UNION ALL
+    SELECT 'dpv_init_final_diff_min', 'final_e', 'input' UNION ALL
+    SELECT 'dpv_pulse_width_half_period', 'pulse_width', 'input' UNION ALL
+    SELECT 'dpv_pulse_width_half_period', 'pulse_period', 'input' UNION ALL
+    SELECT 'dpv_sample_width_half_pulse', 'sample_width', 'input' UNION ALL
+    SELECT 'dpv_sample_width_half_pulse', 'pulse_width', 'input' UNION ALL
+    SELECT 'dpv_negative_amplitude_hint', 'amplitude', 'input'
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'DPV'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
+
+-- SWV
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'swv_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role UNION ALL
+    SELECT 'swv_init_final_diff_min', 'final_e', 'input' UNION ALL
+    SELECT 'swv_frequency_range_check', 'frequency', 'input' UNION ALL
+    SELECT 'swv_amplitude_range_check', 'amplitude', 'input'
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'SWV'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
+
+-- NPV
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'npv_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role UNION ALL
+    SELECT 'npv_init_final_diff_min', 'final_e', 'input' UNION ALL
+    SELECT 'npv_pulse_width_half_period', 'pulse_width', 'input' UNION ALL
+    SELECT 'npv_pulse_width_half_period', 'pulse_period', 'input' UNION ALL
+    SELECT 'npv_sample_width_half_pulse', 'sample_width', 'input' UNION ALL
+    SELECT 'npv_sample_width_half_pulse', 'pulse_width', 'input'
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'NPV'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
+
+-- SCV
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'scv_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role UNION ALL
+    SELECT 'scv_init_final_diff_min', 'final_e', 'input' UNION ALL
+    SELECT 'scv_sample_width_half_step', 'sample_width', 'input' UNION ALL
+    SELECT 'scv_sample_width_half_step', 'step_period', 'input' UNION ALL
+    SELECT 'scv_segments_range_check', 'segments', 'input'
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'SCV'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
+
+
+-- param_count 同步见 init_dml_remaining_25.sql 末尾（全部 31 法方法）

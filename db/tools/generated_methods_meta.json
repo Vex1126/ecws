@@ -1,0 +1,444 @@
+{
+  "TAFEL": {
+    "sheet": "Tafel图（TAFEL）",
+    "param_count": 8,
+    "note_count": 4,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "incr_e",
+      "sweep_segments",
+      "scan_rate",
+      "quiet_time",
+      "sensitivity",
+      "auto_sens"
+    ]
+  },
+  "CA": {
+    "sheet": "计时电流法（CA）",
+    "param_count": 10,
+    "note_count": 7,
+    "rule_count": 2,
+    "params": [
+      "init_e",
+      "high_e",
+      "low_e",
+      "init_pn",
+      "num_steps",
+      "pulse_width",
+      "sample_interval",
+      "quiet_time",
+      "sensitivity",
+      "aux_signal_rec"
+    ]
+  },
+  "CC": {
+    "sheet": "计时电量法（CC）",
+    "param_count": 7,
+    "note_count": 10,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "num_steps",
+      "pulse_width",
+      "sample_interval",
+      "quiet_time",
+      "sensitivity"
+    ]
+  },
+  "DNPV": {
+    "sheet": "差分常规脉冲伏安法（DNPV）",
+    "param_count": 11,
+    "note_count": 4,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "incr_e",
+      "amplitude",
+      "pulse_width_1",
+      "pulse_width_2",
+      "sample_width",
+      "pulse_period",
+      "quiet_time",
+      "sensitivity",
+      "open_circuit"
+    ]
+  },
+  "i-t": {
+    "sheet": "电流-时间曲线（i-t）",
+    "param_count": 7,
+    "note_count": 4,
+    "rule_count": 0,
+    "params": [
+      "init_e",
+      "sample_interval",
+      "run_time",
+      "quiet_time",
+      "scales_during_run",
+      "sensitivity",
+      "aux_signal_rec"
+    ]
+  },
+  "DPA": {
+    "sheet": "差分脉冲电流检测（DPA）",
+    "param_count": 12,
+    "note_count": 4,
+    "rule_count": 0,
+    "params": [
+      "init_e",
+      "cleaning_e",
+      "cleaning_time",
+      "pulse_e1",
+      "pulse_t1",
+      "pulse_e2",
+      "pulse_t2",
+      "num_cycles",
+      "quiet_time",
+      "scales_during_run",
+      "sensitivity",
+      "open_circ_clean"
+    ]
+  },
+  "BE": {
+    "sheet": "控制电位电解库仑法（BE）",
+    "param_count": 5,
+    "note_count": 7,
+    "rule_count": 0,
+    "params": [
+      "electrolysis_e",
+      "end_current_ratio",
+      "data_stor_int",
+      "preelec_e",
+      "preelec_t"
+    ]
+  },
+  "SSF": {
+    "sheet": "扫描-阶跃混合方法（SSF）",
+    "param_count": 10,
+    "note_count": 5,
+    "rule_count": 0,
+    "params": [
+      "sweep_init_e",
+      "sweep_final_e",
+      "sweep_scan_rate",
+      "step_step_e",
+      "step_step_time",
+      "step_init_e",
+      "step_sweep_sample_int",
+      "step_step_sample_int",
+      "step_quiet_time",
+      "step_sensitivity"
+    ]
+  },
+  "STEP": {
+    "sheet": "多电位阶跃方法（STEP）",
+    "param_count": 9,
+    "note_count": 5,
+    "rule_count": 0,
+    "params": [
+      "step_seq_1_12",
+      "step_e",
+      "step_time",
+      "init_e",
+      "no_of_cycles",
+      "smpl_intv",
+      "quiet_time",
+      "sensitivity",
+      "e1_on"
+    ]
+  },
+  "PSA": {
+    "sheet": "电位溶出分析（PSA）",
+    "param_count": 6,
+    "note_count": 7,
+    "rule_count": 0,
+    "params": [
+      "deposition_e",
+      "deposit_time",
+      "final_e",
+      "stripping_curr",
+      "sample_interval",
+      "quiet_time"
+    ]
+  },
+  "OCPT": {
+    "sheet": "开路电压-时间曲线（OCPT）",
+    "param_count": 4,
+    "note_count": 2,
+    "rule_count": 0,
+    "params": [
+      "run_time",
+      "sample_interval",
+      "high_e_limit",
+      "low_e_limit"
+    ]
+  },
+  "ACV": {
+    "sheet": "交流（含相敏）伏安法（ACV）",
+    "param_count": 10,
+    "note_count": 5,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "incr_e",
+      "amplitude",
+      "frequency",
+      "sample_period",
+      "quiet_time",
+      "sensitivity",
+      "bias_dc_current",
+      "auto_sens"
+    ]
+  },
+  "SHACV": {
+    "sheet": "二次谐波交流（含相敏）伏安法（SHACV）",
+    "param_count": 10,
+    "note_count": 5,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "incr_e",
+      "amplitude",
+      "frequency",
+      "sample_period",
+      "quiet_time",
+      "sensitivity",
+      "bias_dc_current",
+      "auto_sens"
+    ]
+  },
+  "FTACV": {
+    "sheet": "傅里叶变换交流伏安法（FTACV）",
+    "param_count": 9,
+    "note_count": 5,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "frequency",
+      "amplitude",
+      "total_data_point",
+      "data_points_per_sine",
+      "sweep_segments",
+      "quiet_time",
+      "sensitivity"
+    ]
+  },
+  "DDPA": {
+    "sheet": "双差分脉冲电流检测（DDPA）",
+    "param_count": 19,
+    "note_count": 5,
+    "rule_count": 0,
+    "params": [
+      "first_dpa_cleaning_e1",
+      "first_dpa_cleaning_time",
+      "first_dpa_pulse_e1",
+      "first_dpa_pulse_t1",
+      "first_dpa_pulse_e2",
+      "first_dpa_pulse_t2",
+      "first_dpa_open_circ_clean",
+      "second_dpa_cleaning_e2",
+      "second_dpa_cleaning_time",
+      "second_dpa_pulse_e1",
+      "second_dpa_pulse_t1",
+      "second_dpa_pulse_e2",
+      "second_dpa_pulse_t2",
+      "second_dpa_open_circ_clean",
+      "second_dpa_init_e",
+      "second_dpa_num_cycles",
+      "second_dpa_quiet_time",
+      "second_dpa_scales_during_run",
+      "second_dpa_sensitivity"
+    ]
+  },
+  "TPA": {
+    "sheet": "三脉冲电流检测（TPA）",
+    "param_count": 14,
+    "note_count": 5,
+    "rule_count": 0,
+    "params": [
+      "e1",
+      "duration_1",
+      "open_circuit",
+      "e2",
+      "duration_2",
+      "e3",
+      "duration_3",
+      "incr_e",
+      "init_e",
+      "final_e",
+      "num_cycles",
+      "quiet_time",
+      "scales_during_run",
+      "sensitivity"
+    ]
+  },
+  "IPAD": {
+    "sheet": "积分脉冲电流检测（IPAD）",
+    "param_count": 16,
+    "note_count": 3,
+    "rule_count": 0,
+    "params": [
+      "step1_start_start_e",
+      "step1_start_hold_time",
+      "step2_for_scan_peak_e",
+      "step2_for_scan_scan_time",
+      "step3_rev_scan_return_e",
+      "step3_rev_scan_scan_time",
+      "step4_hold_hold_e",
+      "step4_hold_hold_time",
+      "step5_oxidation_oxd_e",
+      "step5_oxidation_oxd_time",
+      "step6_reduction_red_e",
+      "step6_reduction_red_time",
+      "step6_reduction_global",
+      "step6_reduction_num_cycles",
+      "step6_reduction_quiet_time",
+      "step6_reduction_sensitivity"
+    ]
+  },
+  "HMV": {
+    "sheet": "流体力学调制伏安法（HMV）",
+    "param_count": 8,
+    "note_count": 3,
+    "rule_count": 1,
+    "params": [
+      "init_e",
+      "final_e",
+      "incr_e",
+      "rot_rate",
+      "modul_freq",
+      "modul_amp",
+      "quiet_time",
+      "sensitivity"
+    ]
+  },
+  "IMP": {
+    "sheet": "交流阻抗测量（IMP）",
+    "param_count": 16,
+    "note_count": 4,
+    "rule_count": 0,
+    "params": [
+      "init_e",
+      "high_freq",
+      "low_freq",
+      "amplitude",
+      "quiet_time",
+      "sensitivity_scale",
+      "meas_mode",
+      "avrg_high",
+      "avrg_low",
+      "cycles_01_1hz",
+      "cycles_01_1",
+      "cycles_1e3_1e2",
+      "cycles_1e4_1e3",
+      "cycles_1e5_1e4",
+      "points",
+      "bias_dc_current"
+    ]
+  },
+  "IMPT": {
+    "sheet": "交流阻抗-时间分析（IMPT）",
+    "param_count": 9,
+    "note_count": 4,
+    "rule_count": 0,
+    "params": [
+      "init_e",
+      "amplitude",
+      "frequency",
+      "sample_interval",
+      "run_time",
+      "cycles",
+      "quiet_time",
+      "bias_dc_current",
+      "sensitivity_scale"
+    ]
+  },
+  "IMPE": {
+    "sheet": "交流阻抗-电位测量（IMPE）",
+    "param_count": 10,
+    "note_count": 2,
+    "rule_count": 0,
+    "params": [
+      "parameter",
+      "init_e",
+      "final_e",
+      "incr_e",
+      "amplitude",
+      "frequency",
+      "cycles",
+      "quiet_time",
+      "bias_dc_current",
+      "sensitivity_scale"
+    ]
+  },
+  "CP": {
+    "sheet": "计时电位法（CP）",
+    "param_count": 13,
+    "note_count": 7,
+    "rule_count": 0,
+    "params": [
+      "cathodic_current",
+      "anodic_current",
+      "high_e_limit",
+      "high_e_hold_t",
+      "low_e_limit",
+      "low_e_hold_t",
+      "cathodic_time",
+      "anodic_time",
+      "initial_polarity",
+      "data_stor_intvl",
+      "num_of_segments",
+      "curr_switch_prior",
+      "aux_signal_rec"
+    ]
+  },
+  "CPCR": {
+    "sheet": "电流扫描计时电位法（CPCR）",
+    "param_count": 6,
+    "note_count": 6,
+    "rule_count": 0,
+    "params": [
+      "init_current",
+      "final_current",
+      "scan_rate",
+      "high_e_limit",
+      "low_e_limit",
+      "data_stor_intvl"
+    ]
+  },
+  "ISTEP": {
+    "sheet": "多电流阶跃法（ISTEP）",
+    "param_count": 7,
+    "note_count": 4,
+    "rule_count": 0,
+    "params": [
+      "step_seq_1_12",
+      "step_i",
+      "step_time",
+      "high_e_limit",
+      "low_e_limit",
+      "no_of_cycles",
+      "smpl_intv"
+    ]
+  },
+  "ECN": {
+    "sheet": "电化学噪声测量（ECN）",
+    "param_count": 6,
+    "note_count": 0,
+    "rule_count": 0,
+    "params": [
+      "sample_interval",
+      "run_time",
+      "quiet_time",
+      "sensitivity",
+      "potential_gain",
+      "meas_mode"
+    ]
+  }
+}
