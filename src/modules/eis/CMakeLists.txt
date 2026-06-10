@@ -163,7 +163,7 @@ if(TARGET eisplugin)
     # deploy-check / 子进程从 Ms/EIS 目录加载插件时需能解析 MinGW 运行时
     if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         get_filename_component(_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-        foreach(_mingw_runtime IN ITEMS libgcc_s_seh-1.dll libstdc++-6.dll winpthread-1.dll)
+        foreach(_mingw_runtime IN ITEMS libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll winpthread-1.dll)
             if(EXISTS "${_MINGW_BIN_DIR}/${_mingw_runtime}")
                 add_custom_command(TARGET eisplugin POST_BUILD
                     COMMAND ${CMAKE_COMMAND} -E copy_if_different
