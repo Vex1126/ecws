@@ -1,6 +1,9 @@
 HELP.md
 .qtcreator
+
+### CMake / build output ###
 build/
+build-*/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
@@ -42,7 +45,6 @@ out/
 ### Installer ###
 installer/packages/com.mshost.core/data/
 dist/
-build-installer-test/
 
 ### Docs ###
 /docs/
@@ -54,10 +56,6 @@ logs/
 ### test ###
 /test/
 
-build-local/
-build-win-Debug/
-build-win-Release/
-build-mingw65-Debug/
 __pycache__/
 *.pyc
 
