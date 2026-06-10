@@ -1,15 +1,22 @@
 #include "MethodLibraryStore.h"
+#include "MethodLibraryDatabase.h"
 
-#include <QtCore/QDate>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QLoggingCategory>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QUrl>
 #include <QtQml/QQmlEngine>
 #include <QQmlEngine>
 #include <QJSEngine>
+
+Q_LOGGING_CATEGORY(mlStoreLog, "method.library.store")
 
 namespace Ms {
 
@@ -23,61 +30,30 @@ QVariantMap methodFromJson(const QJsonObject &obj)
     return m;
 }
 
-QJsonObject methodToJson(const QVariantMap &method)
-{
-    QJsonObject obj;
-    for (auto it = method.cbegin(); it != method.cend(); ++it)
-        obj.insert(it.key(), QJsonValue::fromVariant(it.value()));
-    return obj;
-}
-
 } // namespace
+
+MethodLibraryStore::~MethodLibraryStore() = default;
 
 MethodLibraryStore::MethodLibraryStore(QObject *parent)
     : QObject(parent)
 {
-    loadPersistedData();
-    if (m_favorites.isEmpty()) {
+    if (!ensureDatabase()) {
+        qCWarning(mlStoreLog) << "Using in-memory fallback for custom methods and favorites";
         m_favorites = QStringList{QStringLiteral("SYS-001"),
                                   QStringLiteral("SYS-014"),
                                   QStringLiteral("SYS-027")};
-        persistFavorites();
+        m_customMethods = fallbackCustomMethods();
+        return;
     }
-    if (m_customMethods.isEmpty()) {
-        m_customMethods = QVariantList{
-            makeMethod(QStringLiteral("USR-001"),
-                       QStringLiteral("锂电池快速筛选"),
-                       QStringLiteral("Li-Battery Quick Screen"),
-                       QStringLiteral("自定义"),
-                       QStringLiteral("custom"),
-                       QStringLiteral("基于CV+EIS的快速筛选流程"),
-                       16,
-                       QStringLiteral("star"),
-                       QStringLiteral("张研究员"),
-                       QStringLiteral("2026-05-15")),
-            makeMethod(QStringLiteral("USR-002"),
-                       QStringLiteral("腐蚀评估组合"),
-                       QStringLiteral("Corrosion Assessment"),
-                       QStringLiteral("自定义"),
-                       QStringLiteral("custom"),
-                       QStringLiteral("Tafel+EIS腐蚀测试"),
-                       14,
-                       QStringLiteral("star"),
-                       QStringLiteral("李工程师"),
-                       QStringLiteral("2026-05-10")),
-            makeMethod(QStringLiteral("USR-003"),
-                       QStringLiteral("传感器性能测试"),
-                       QStringLiteral("Sensor Performance"),
-                       QStringLiteral("自定义"),
-                       QStringLiteral("custom"),
-                       QStringLiteral("DPV+计时电流组合"),
-                       12,
-                       QStringLiteral("star"),
-                       QStringLiteral("王博士"),
-                       QStringLiteral("2026-05-08")),
-        };
-        persistCustomMethods();
-    }
+
+    migrateFromQSettingsIfNeeded();
+    reloadFavoritesFromDatabase();
+    reloadCustomMethodsFromDatabase();
+
+    if (m_favorites.isEmpty())
+        seedDefaultFavorites();
+    if (m_customMethods.isEmpty())
+        seedDemoCustomMethods();
 }
 
 MethodLibraryStore *MethodLibraryStore::create(QQmlEngine *engine, QJSEngine *jsEngine)
@@ -112,7 +88,254 @@ QVariantMap MethodLibraryStore::makeMethod(const QString &id,
         m.insert(QStringLiteral("createdBy"), createdBy);
     if (!lastModified.isEmpty())
         m.insert(QStringLiteral("lastModified"), lastModified);
+    m.insert(QStringLiteral("diagramId"), diagramIdForNameEn(nameEn));
     return m;
+}
+
+QString MethodLibraryStore::diagramIdForNameEn(const QString &nameEn) const
+{
+    const auto trimmed = nameEn.trimmed();
+    if (trimmed.isEmpty())
+        return QString();
+    return trimmed.toLower().replace(QLatin1Char('-'), QLatin1Char('_'));
+}
+
+QString MethodLibraryStore::diagramUrl(const QString &diagramId) const
+{
+    if (diagramId.trimmed().isEmpty())
+        return QString();
+
+    const QString id = diagramId.trimmed();
+    const QString relDir = QStringLiteral("Ms/MethodLibrary/assets/diagrams/");
+    const QString binDir = QDir(QCoreApplication::applicationDirPath()).filePath(relDir);
+    const QString qrcPrefix = QStringLiteral("qrc:/qt/qml/Ms/MethodLibrary/assets/diagrams/");
+
+    const QString fileName = id + QStringLiteral(".png");
+    const QString deployed = QDir(binDir).filePath(fileName);
+    if (QFile::exists(deployed))
+        return QUrl::fromLocalFile(deployed).toString();
+
+    return qrcPrefix + fileName;
+}
+
+bool MethodLibraryStore::ensureDatabase() const
+{
+    if (m_databaseReady)
+        return m_database && m_database->isOpen();
+
+    m_databaseReady = true;
+    if (!m_database)
+        m_database = std::make_unique<MethodLibraryDatabase>();
+
+    const QString bundlePath = QDir(QCoreApplication::applicationDirPath())
+                                   .filePath(QStringLiteral("db/method_library.db"));
+    if (!m_database->openUserDatabase(bundlePath)) {
+        qCWarning(mlStoreLog) << "Method library database unavailable:" << m_database->lastError();
+        return false;
+    }
+    return true;
+}
+
+QString MethodLibraryStore::resolveMethodCode(const QString &methodId,
+                                              const QString &methodNameEn) const
+{
+    const auto id = methodId.trimmed();
+    if (ensureDatabase() && !id.isEmpty()) {
+        if (id.startsWith(QStringLiteral("USR-"), Qt::CaseInsensitive)) {
+            const auto code = m_database->methodCodeForUserUid(id);
+            if (!code.isEmpty() && code != QStringLiteral("CUSTOM"))
+                return code.toUpper();
+        } else {
+            const auto code = m_database->methodCodeForUid(id);
+            if (!code.isEmpty())
+                return code.toUpper();
+        }
+    }
+
+    const auto nameEn = methodNameEn.trimmed();
+    if (!nameEn.isEmpty() && !nameEn.contains(QLatin1Char(' ')))
+        return nameEn.toUpper();
+
+    return {};
+}
+
+void MethodLibraryStore::reloadCustomMethodsFromDatabase()
+{
+    if (!ensureDatabase())
+        return;
+    m_customMethods = m_database->loadCustomMethodCards(QString::fromUtf8(kDefaultUserId));
+}
+
+void MethodLibraryStore::reloadFavoritesFromDatabase()
+{
+    if (!ensureDatabase())
+        return;
+    m_favorites = m_database->loadFavorites(QString::fromUtf8(kDefaultUserId));
+}
+
+void MethodLibraryStore::migrateFromQSettingsIfNeeded()
+{
+    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
+                       QSettings::IniFormat);
+
+    bool migrated = false;
+
+    const auto raw = settings.value(QStringLiteral("method_library/custom_methods")).toString();
+    if (!raw.isEmpty()) {
+        const auto doc = QJsonDocument::fromJson(raw.toUtf8());
+        if (doc.isArray()) {
+            for (const auto &value : doc.array()) {
+                const auto method = methodFromJson(value.toObject());
+                const auto uid = method.value(QStringLiteral("id")).toString().trimmed();
+                if (uid.isEmpty() || m_database->userMethodExists(uid))
+                    continue;
+
+                qint64 sourceId = 0;
+                const auto methodCode = method.value(QStringLiteral("methodCode")).toString();
+                if (!methodCode.isEmpty())
+                    sourceId = m_database->systemMethodIdForCode(methodCode);
+
+                const auto creator = method.value(QStringLiteral("createdBy")).toString();
+                m_database->insertUserMethod(
+                    uid,
+                    method.value(QStringLiteral("name")).toString(),
+                    method.value(QStringLiteral("nameEn")).toString(),
+                    method.value(QStringLiteral("description")).toString(),
+                    method.value(QStringLiteral("parameters")).toInt(),
+                    sourceId,
+                    creator.isEmpty() ? QStringLiteral("当前用户") : creator,
+                    QString::fromUtf8(kDefaultUserId));
+                migrated = true;
+            }
+        }
+        settings.remove(QStringLiteral("method_library/custom_methods"));
+    }
+
+    const auto fav = settings.value(QStringLiteral("method_library/favorites")).toStringList();
+    if (!fav.isEmpty()) {
+        for (const auto &ref : fav)
+            m_database->setFavorite(ref, true, QString::fromUtf8(kDefaultUserId));
+        settings.remove(QStringLiteral("method_library/favorites"));
+        migrated = true;
+    }
+
+    if (migrated)
+        qCInfo(mlStoreLog) << "Migrated method library data from QSettings to database";
+}
+
+void MethodLibraryStore::seedDefaultFavorites()
+{
+    const QStringList defaults{QStringLiteral("SYS-001"),
+                               QStringLiteral("SYS-014"),
+                               QStringLiteral("SYS-027")};
+    for (const auto &ref : defaults)
+        m_database->setFavorite(ref, true, QString::fromUtf8(kDefaultUserId));
+    reloadFavoritesFromDatabase();
+}
+
+void MethodLibraryStore::seedDemoCustomMethods()
+{
+    struct DemoRow {
+        const char *uid;
+        const char *name;
+        const char *nameEn;
+        const char *description;
+        int parameters;
+        const char *sourceSys;
+        const char *creator;
+    };
+
+    static const DemoRow demos[] = {
+        { "USR-001", "锂电池快速筛选", "Li-Battery Quick Screen",
+          "基于CV+EIS的快速筛选流程", 16, "SYS-001", "张研究员" },
+        { "USR-002", "腐蚀评估组合", "Corrosion Assessment",
+          "Tafel+EIS腐蚀测试", 14, "SYS-003", "李工程师" },
+        { "USR-003", "传感器性能测试", "Sensor Performance",
+          "DPV+计时电流组合", 12, "SYS-008", "王博士" },
+    };
+
+    for (const auto &row : demos) {
+        if (m_database->userMethodExists(QString::fromUtf8(row.uid)))
+            continue;
+        const qint64 sourceId = m_database->systemMethodIdForUid(QString::fromUtf8(row.sourceSys));
+        m_database->insertUserMethod(QString::fromUtf8(row.uid),
+                                     QString::fromUtf8(row.name),
+                                     QString::fromUtf8(row.nameEn),
+                                     QString::fromUtf8(row.description),
+                                     row.parameters,
+                                     sourceId,
+                                     QString::fromUtf8(row.creator),
+                                     QString::fromUtf8(kDefaultUserId));
+    }
+    reloadCustomMethodsFromDatabase();
+}
+
+qint64 MethodLibraryStore::resolveSourceMethodId(const QVariantMap &method) const
+{
+    if (!ensureDatabase())
+        return 0;
+
+    const auto id = method.value(QStringLiteral("id")).toString();
+    if (id.startsWith(QStringLiteral("SYS-"), Qt::CaseInsensitive))
+        return m_database->systemMethodIdForUid(id);
+    if (id.startsWith(QStringLiteral("USR-"), Qt::CaseInsensitive))
+        return m_database->userMethodSourceIdForUid(id);
+    return 0;
+}
+
+QVariantList MethodLibraryStore::fallbackCustomMethods() const
+{
+    return QVariantList{
+        makeMethod(QStringLiteral("USR-001"),
+                   QStringLiteral("锂电池快速筛选"),
+                   QStringLiteral("Li-Battery Quick Screen"),
+                   QStringLiteral("自定义"),
+                   QStringLiteral("custom"),
+                   QStringLiteral("基于CV+EIS的快速筛选流程"),
+                   16,
+                   QStringLiteral("star"),
+                   QStringLiteral("张研究员"),
+                   QStringLiteral("2026-05-15")),
+        makeMethod(QStringLiteral("USR-002"),
+                   QStringLiteral("腐蚀评估组合"),
+                   QStringLiteral("Corrosion Assessment"),
+                   QStringLiteral("自定义"),
+                   QStringLiteral("custom"),
+                   QStringLiteral("Tafel+EIS腐蚀测试"),
+                   14,
+                   QStringLiteral("star"),
+                   QStringLiteral("李工程师"),
+                   QStringLiteral("2026-05-10")),
+        makeMethod(QStringLiteral("USR-003"),
+                   QStringLiteral("传感器性能测试"),
+                   QStringLiteral("Sensor Performance"),
+                   QStringLiteral("自定义"),
+                   QStringLiteral("custom"),
+                   QStringLiteral("DPV+计时电流组合"),
+                   12,
+                   QStringLiteral("star"),
+                   QStringLiteral("王博士"),
+                   QStringLiteral("2026-05-08")),
+    };
+}
+
+void MethodLibraryStore::ensureSystemMethodsLoaded() const
+{
+    if (m_systemMethodsLoaded)
+        return;
+    m_systemMethodsLoaded = true;
+
+    if (ensureDatabase()) {
+        m_systemMethodsCache = m_database->loadSystemMethodCards();
+        if (!m_systemMethodsCache.isEmpty()) {
+            qCInfo(mlStoreLog) << "Loaded" << m_systemMethodsCache.size()
+                               << "system methods from database";
+            return;
+        }
+        qCWarning(mlStoreLog) << "No system methods in database, using fallback list";
+    }
+
+    m_systemMethodsCache = fallbackSystemMethods();
 }
 
 int MethodLibraryStore::systemMethodCount() const
@@ -121,6 +344,12 @@ int MethodLibraryStore::systemMethodCount() const
 }
 
 QVariantList MethodLibraryStore::systemMethods() const
+{
+    ensureSystemMethodsLoaded();
+    return m_systemMethodsCache;
+}
+
+QVariantList MethodLibraryStore::fallbackSystemMethods() const
 {
     return QVariantList{
         makeMethod(QStringLiteral("SYS-001"), QStringLiteral("循环伏安法"), QStringLiteral("CV"),
@@ -219,13 +448,15 @@ QVariantList MethodLibraryStore::systemMethods() const
     };
 }
 
+
 bool MethodLibraryStore::matchesSearch(const QVariantMap &method, const QString &query) const
 {
     if (query.trimmed().isEmpty())
         return true;
     const auto q = query.trimmed().toLower();
     return method.value(QStringLiteral("name")).toString().toLower().contains(q)
-           || method.value(QStringLiteral("nameEn")).toString().toLower().contains(q);
+           || method.value(QStringLiteral("nameEn")).toString().toLower().contains(q)
+           || method.value(QStringLiteral("methodCode")).toString().toLower().contains(q);
 }
 
 QVariantList MethodLibraryStore::filteredMethods(const QString &searchQuery,
@@ -283,11 +514,19 @@ bool MethodLibraryStore::isFavorite(const QString &id) const
 
 void MethodLibraryStore::toggleFavorite(const QString &id)
 {
-    if (m_favorites.contains(id))
-        m_favorites.removeAll(id);
+    const auto ref = id.trimmed();
+    if (ref.isEmpty())
+        return;
+
+    const bool favorited = !m_favorites.contains(ref);
+    if (ensureDatabase())
+        m_database->setFavorite(ref, favorited, QString::fromUtf8(kDefaultUserId));
+
+    if (favorited)
+        m_favorites.append(ref);
     else
-        m_favorites.append(id);
-    persistFavorites();
+        m_favorites.removeAll(ref);
+
     emit favoritesChanged();
 }
 
@@ -301,76 +540,82 @@ bool MethodLibraryStore::createCustomMethod(const QString &baseMethodId,
                                             const QString &nameEn)
 {
     const auto base = methodById(baseMethodId);
-    if (base.isEmpty() || name.trimmed().isEmpty())
+    if (base.isEmpty() || name.trimmed().isEmpty() || !ensureDatabase())
         return false;
 
-    auto custom = base;
-    custom.insert(QStringLiteral("id"),
-                  QStringLiteral("USR-%1").arg(QDateTime::currentMSecsSinceEpoch()));
-    custom.insert(QStringLiteral("name"), name.trimmed());
-    custom.insert(QStringLiteral("nameEn"),
-                  nameEn.trimmed().isEmpty() ? base.value(QStringLiteral("nameEn")).toString()
-                                             : nameEn.trimmed());
-    custom.insert(QStringLiteral("type"), QStringLiteral("custom"));
-    custom.insert(QStringLiteral("category"), QStringLiteral("自定义"));
-    custom.insert(QStringLiteral("icon"), QStringLiteral("star"));
-    custom.insert(QStringLiteral("createdBy"), QStringLiteral("当前用户"));
-    custom.insert(QStringLiteral("lastModified"), QDate::currentDate().toString(Qt::ISODate));
+    const qint64 sourceId = resolveSourceMethodId(base);
+    const auto newId = QStringLiteral("USR-%1").arg(QDateTime::currentMSecsSinceEpoch());
+    const auto nameEnFinal = nameEn.trimmed().isEmpty()
+                                 ? base.value(QStringLiteral("nameEn")).toString()
+                                 : nameEn.trimmed();
 
-    m_customMethods.append(custom);
-    persistCustomMethods();
+    if (!m_database->insertUserMethod(newId,
+                                      name.trimmed(),
+                                      nameEnFinal,
+                                      base.value(QStringLiteral("description")).toString(),
+                                      base.value(QStringLiteral("parameters")).toInt(),
+                                      sourceId,
+                                      QStringLiteral("当前用户"),
+                                      QString::fromUtf8(kDefaultUserId)))
+        return false;
+
+    reloadCustomMethodsFromDatabase();
     emit customMethodsChanged();
     return true;
 }
 
 bool MethodLibraryStore::deleteCustomMethod(const QString &id)
 {
-    for (int i = 0; i < m_customMethods.size(); ++i) {
-        const auto method = m_customMethods.at(i).toMap();
-        if (method.value(QStringLiteral("id")).toString() != id)
-            continue;
-        if (method.value(QStringLiteral("type")).toString() != QStringLiteral("custom"))
-            return false;
-        m_customMethods.removeAt(i);
-        if (m_favorites.contains(id)) {
-            m_favorites.removeAll(id);
-            persistFavorites();
-            emit favoritesChanged();
-        }
-        persistCustomMethods();
-        emit customMethodsChanged();
-        return true;
+    const auto method = methodById(id);
+    if (method.isEmpty()
+        || method.value(QStringLiteral("type")).toString() != QStringLiteral("custom")
+        || !ensureDatabase())
+        return false;
+
+    if (!m_database->softDeleteUserMethod(id, QString::fromUtf8(kDefaultUserId)))
+        return false;
+
+    if (m_favorites.contains(id)) {
+        m_database->setFavorite(id, false, QString::fromUtf8(kDefaultUserId));
+        m_favorites.removeAll(id);
+        emit favoritesChanged();
     }
-    return false;
+
+    reloadCustomMethodsFromDatabase();
+    emit customMethodsChanged();
+    return true;
 }
 
 QVariantMap MethodLibraryStore::copyCustomMethod(const QString &id)
 {
     const auto source = methodById(id);
-    if (source.isEmpty())
+    if (source.isEmpty() || !ensureDatabase())
         return {};
 
-    auto copy = source;
-    copy.insert(QStringLiteral("id"),
-                QStringLiteral("USR-%1").arg(QDateTime::currentMSecsSinceEpoch()));
-    copy.insert(QStringLiteral("name"), source.value(QStringLiteral("name")).toString() + QStringLiteral(" (副本)"));
-    copy.insert(QStringLiteral("type"), QStringLiteral("custom"));
-    copy.insert(QStringLiteral("category"), QStringLiteral("自定义"));
-    copy.insert(QStringLiteral("icon"), QStringLiteral("star"));
-    copy.insert(QStringLiteral("createdBy"), QStringLiteral("当前用户"));
-    copy.insert(QStringLiteral("lastModified"), QDate::currentDate().toString(Qt::ISODate));
+    const qint64 sourceMethodId = resolveSourceMethodId(source);
+    const auto newId = QStringLiteral("USR-%1").arg(QDateTime::currentMSecsSinceEpoch());
+    const auto copyName = source.value(QStringLiteral("name")).toString() + QStringLiteral(" (副本)");
 
-    m_customMethods.append(copy);
-    persistCustomMethods();
+    if (!m_database->insertUserMethod(newId,
+                                      copyName,
+                                      source.value(QStringLiteral("nameEn")).toString(),
+                                      source.value(QStringLiteral("description")).toString(),
+                                      source.value(QStringLiteral("parameters")).toInt(),
+                                      sourceMethodId,
+                                      QStringLiteral("当前用户"),
+                                      QString::fromUtf8(kDefaultUserId)))
+        return {};
+
+    reloadCustomMethodsFromDatabase();
     emit customMethodsChanged();
-    return copy;
+    return methodById(newId);
 }
 
-QVariantList MethodLibraryStore::parameterConfig(const QString &methodId,
-                                                 const QString &methodNameEn) const
+QVariantList MethodLibraryStore::fallbackParameterConfig(const QString &methodId,
+                                                         const QString &methodNameEn) const
 {
-    Q_UNUSED(methodId)
-    if (methodNameEn == QStringLiteral("CV") || methodId == QStringLiteral("SYS-001")) {
+    if (methodNameEn.compare(QStringLiteral("CV"), Qt::CaseInsensitive) == 0
+        || methodId == QStringLiteral("SYS-001")) {
         return QVariantList{
             QVariantMap{{QStringLiteral("name"), QStringLiteral("初始电位 (V)")},
                         {QStringLiteral("range"), QStringLiteral("-10~10")},
@@ -401,6 +646,7 @@ QVariantList MethodLibraryStore::parameterConfig(const QString &methodId,
             QVariantMap{{QStringLiteral("name"), QStringLiteral("扫描段数")},
                         {QStringLiteral("range"), QStringLiteral("1 - 1000000")},
                         {QStringLiteral("description"), QStringLiteral("扫描段数（每段为半周期）")},
+                        {QStringLiteral("validateMessage"), QStringLiteral("请输入正整数")},
                         {QStringLiteral("type"), QStringLiteral("number")},
                         {QStringLiteral("defaultValue"), 2}},
             QVariantMap{{QStringLiteral("name"), QStringLiteral("采样间隔 (V)")},
@@ -432,8 +678,7 @@ QVariantList MethodLibraryStore::parameterConfig(const QString &methodId,
                         {QStringLiteral("range"), QStringLiteral("勾选/取消")},
                         {QStringLiteral("description"), QStringLiteral("记录外部信号")},
                         {QStringLiteral("type"), QStringLiteral("checkbox")},
-                        {QStringLiteral("defaultValue"), false},
-                        {QStringLiteral("highlight"), true}},
+                        {QStringLiteral("defaultValue"), false}},
         };
     }
 
@@ -457,45 +702,170 @@ QVariantList MethodLibraryStore::parameterConfig(const QString &methodId,
     };
 }
 
-void MethodLibraryStore::persistCustomMethods()
+QVariantList MethodLibraryStore::parameterConfig(const QString &methodId,
+                                                 const QString &methodNameEn) const
 {
-    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
-                       QSettings::IniFormat);
-    QJsonArray arr;
-    for (const auto &entry : m_customMethods)
-        arr.append(methodToJson(entry.toMap()));
-    settings.setValue(QStringLiteral("method_library/custom_methods"),
-                      QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+    const auto methodCode = resolveMethodCode(methodId, methodNameEn);
+    if (ensureDatabase() && !methodCode.isEmpty()) {
+        const auto rows = m_database->loadParameterConfig(methodCode);
+        if (!rows.isEmpty())
+            return rows;
+        qCWarning(mlStoreLog) << "No DB params for method" << methodCode << ", using fallback";
+    }
+
+    return fallbackParameterConfig(methodId, methodNameEn);
 }
 
-void MethodLibraryStore::persistFavorites()
+namespace {
+
+QVariant normalizeParamValueForValidation(const QVariant &raw, const QString &uiType)
 {
-    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
-                       QSettings::IniFormat);
-    settings.setValue(QStringLiteral("method_library/favorites"), m_favorites);
+    if (uiType == QStringLiteral("checkbox"))
+        return raw.toBool() || raw.toInt() == 1 ? 1 : 0;
+    return raw;
 }
 
-void MethodLibraryStore::loadPersistedData()
+QVariant parseStoredParamValue(const QString &raw, const QVariantMap &paramDef)
 {
-    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
-                       QSettings::IniFormat);
+    const auto type = paramDef.value(QStringLiteral("type")).toString();
+    if (type == QStringLiteral("checkbox"))
+        return raw == QStringLiteral("1")
+               || raw.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0;
+    if (type == QStringLiteral("number")) {
+        bool ok = false;
+        const double n = raw.toDouble(&ok);
+        return ok ? QVariant(n) : QVariant(raw);
+    }
+    if (type == QStringLiteral("select")) {
+        const auto entries = paramDef.value(QStringLiteral("optionEntries")).toList();
+        for (const auto &entry : entries) {
+            const auto map = entry.toMap();
+            if (map.value(QStringLiteral("value")).toString() == raw)
+                return map.value(QStringLiteral("label"));
+        }
+    }
+    return raw;
+}
 
-    const auto fav = settings.value(QStringLiteral("method_library/favorites")).toStringList();
-    if (!fav.isEmpty())
-        m_favorites = fav;
+} // namespace
 
-    const auto raw = settings.value(QStringLiteral("method_library/custom_methods")).toString();
-    if (raw.isEmpty())
-        return;
+QVariantMap MethodLibraryStore::buildParamMaps(const QVariantList &config,
+                                               const QVariantMap &paramValuesByName,
+                                               QVariantMap *valuesByCodeOut) const
+{
+    QVariantMap nameByCode;
+    if (!valuesByCodeOut)
+        return nameByCode;
 
-    const auto doc = QJsonDocument::fromJson(raw.toUtf8());
-    if (!doc.isArray())
-        return;
+    valuesByCodeOut->clear();
+    for (const auto &entry : config) {
+        const auto param = entry.toMap();
+        const auto name = param.value(QStringLiteral("name")).toString();
+        const auto code = param.value(QStringLiteral("code")).toString();
+        if (name.isEmpty() || code.isEmpty())
+            continue;
 
-    m_customMethods.clear();
-    const auto arr = doc.array();
-    for (const auto &value : arr)
-        m_customMethods.append(methodFromJson(value.toObject()));
+        nameByCode.insert(code, name);
+        QVariant raw = paramValuesByName.value(name);
+        const auto type = param.value(QStringLiteral("type")).toString();
+        if (type == QStringLiteral("select")) {
+            const auto entries = param.value(QStringLiteral("optionEntries")).toList();
+            for (const auto &optionEntry : entries) {
+                const auto optionMap = optionEntry.toMap();
+                if (optionMap.value(QStringLiteral("label")).toString() == raw.toString()) {
+                    raw = optionMap.value(QStringLiteral("value"));
+                    break;
+                }
+            }
+        }
+        valuesByCodeOut->insert(code, normalizeParamValueForValidation(raw, type));
+    }
+    return nameByCode;
+}
+
+QVariantMap MethodLibraryStore::savedParamValues(const QString &methodId,
+                                                const QString &methodNameEn) const
+{
+    QVariantMap out;
+    if (!methodId.startsWith(QStringLiteral("USR-"), Qt::CaseInsensitive) || !ensureDatabase())
+        return out;
+
+    const auto config = parameterConfig(methodId, methodNameEn);
+    const auto savedByCode = m_database->loadUserMethodParamValues(methodId,
+                                                                   QString::fromUtf8(kDefaultUserId));
+    for (const auto &entry : config) {
+        const auto param = entry.toMap();
+        const auto name = param.value(QStringLiteral("name")).toString();
+        const auto code = param.value(QStringLiteral("code")).toString();
+        if (name.isEmpty() || code.isEmpty() || !savedByCode.contains(code))
+            continue;
+        out.insert(name, parseStoredParamValue(savedByCode.value(code).toString(), param));
+    }
+    return out;
+}
+
+QVariantMap MethodLibraryStore::saveMethodParameters(const QString &methodId,
+                                                     const QString &methodNameEn,
+                                                     const QVariantMap &paramValuesByName)
+{
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("errors"), QVariantList{});
+    result.insert(QStringLiteral("message"), QString());
+
+    const auto config = parameterConfig(methodId, methodNameEn);
+    QVariantMap valuesByCode;
+    const auto nameByCode = buildParamMaps(config, paramValuesByName, &valuesByCode);
+    const auto methodCode = resolveMethodCode(methodId, methodNameEn);
+
+    if (!ensureDatabase() || methodCode.isEmpty()) {
+        result.insert(QStringLiteral("message"), QStringLiteral("数据库不可用或方法无效"));
+        return result;
+    }
+
+    const auto validation = m_database->validateMethodParameters(methodCode, valuesByCode);
+    QVariantList errors = validation.value(QStringLiteral("errors")).toList();
+    QVariantList enrichedErrors;
+    QStringList lines;
+
+    for (const auto &entry : errors) {
+        auto err = entry.toMap();
+        const auto code = err.value(QStringLiteral("paramCode")).toString();
+        if (err.value(QStringLiteral("paramName")).toString().isEmpty() && nameByCode.contains(code))
+            err.insert(QStringLiteral("paramName"), nameByCode.value(code));
+
+        const auto paramName = err.value(QStringLiteral("paramName")).toString();
+        const auto message = err.value(QStringLiteral("message")).toString();
+        if (!paramName.isEmpty() && !message.isEmpty())
+            lines.append(QStringLiteral("%1：%2").arg(paramName, message));
+        else if (!message.isEmpty())
+            lines.append(message);
+        else if (!paramName.isEmpty())
+            lines.append(paramName);
+        enrichedErrors.append(err);
+    }
+
+    if (!enrichedErrors.isEmpty()) {
+        result.insert(QStringLiteral("errors"), enrichedErrors);
+        result.insert(QStringLiteral("message"), lines.join(QStringLiteral("\n")));
+        return result;
+    }
+
+    if (methodId.startsWith(QStringLiteral("USR-"), Qt::CaseInsensitive)) {
+        if (!m_database->saveUserMethodParamValues(methodId,
+                                                   valuesByCode,
+                                                   QString::fromUtf8(kDefaultUserId))) {
+            result.insert(QStringLiteral("message"),
+                          m_database->lastError().isEmpty()
+                              ? QStringLiteral("参数保存失败")
+                              : m_database->lastError());
+            return result;
+        }
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("message"), QStringLiteral("参数已保存"));
+    return result;
 }
 
 } // namespace Ms

@@ -15,7 +15,6 @@ Item {
     property string searchQuery: ""
     property string selectedCategory: "all"
     property string viewMode: "all"
-    property var editingMethod: null
 
     readonly property var categories: [
         "all", "伏安法", "阶跃法", "计时法", "脉冲法",
@@ -198,6 +197,8 @@ Item {
                     iconName: "lock"
                     iconBgColor: "#1A206DB1"
                     iconColor: Theme.inesaPrimaryBlue
+                    clickable: true
+                    onClicked: root.viewMode = "system"
                 }
 
                 MlStatCard {
@@ -207,6 +208,8 @@ Item {
                     iconName: "flaskConical"
                     iconBgColor: "#1A59B7BE"
                     iconColor: "#59B7BE"
+                    clickable: true
+                    onClicked: root.viewMode = "custom"
                 }
 
                 MlStatCard {
@@ -227,6 +230,8 @@ Item {
                     iconName: "flaskConical"
                     iconBgColor: "#1A52C41A"
                     iconColor: "#52C41A"
+                    clickable: true
+                    onClicked: root.viewMode = "all"
                 }
             }
 
@@ -389,8 +394,8 @@ Item {
                                     return favs.indexOf(methodId) !== -1
                                 }
                                 onFavoriteToggled: MethodLibraryStore.toggleFavorite(methodId)
-                                onViewRequested: root.editingMethod = modelData
-                                onEditRequested: root.editingMethod = modelData
+                                onViewRequested: editorDialog.openForMethod(modelData, true)
+                                onEditRequested: editorDialog.openForMethod(modelData, false)
                                 onCopyRequested: {
                                     MethodLibraryStore.copyCustomMethod(String(modelData.id || ""))
                                 }
@@ -445,17 +450,8 @@ Item {
     MlMethodEditorDialog {
         id: editorDialog
         parent: Overlay.overlay
-        methodId: editingMethod ? String(editingMethod.id || "") : ""
-        methodName: editingMethod ? String(editingMethod.name || "") : ""
-        methodNameEn: editingMethod ? String(editingMethod.nameEn || "") : ""
-        onClosed: editingMethod = null
         onSaveRequested: function(parameters) {
             console.log("[MethodLibrary] save parameters:", JSON.stringify(parameters))
         }
-    }
-
-    onEditingMethodChanged: {
-        if (editingMethod)
-            editorDialog.open()
     }
 }

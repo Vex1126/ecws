@@ -95,7 +95,7 @@ Item {
             Repeater {
                 model: [
                     { icon: String(root.selectedDevice.status) === "online" ? "power" : "link", text: String(root.selectedDevice.status) === "online" ? qsTr("断开设备") : qsTr("连接设备"), fill: String(root.selectedDevice.status) === "online" ? "#F59E0B" : Theme.inesaPrimaryBlue, fg: "#FFFFFF" },
-                    { icon: "gear", text: qsTr("设备配置"), fill: "#FFFFFF", fg: Theme.textPrimary, border: Theme.borderColor },
+                    { icon: "settings", text: qsTr("设备配置"), fill: "#FFFFFF", fg: Theme.textPrimary, border: Theme.borderColor },
                     { icon: "refresh", text: qsTr("刷新状态"), fill: "#FFFFFF", fg: Theme.textPrimary, border: Theme.borderColor }
                 ]
 
@@ -166,7 +166,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
                 title: qsTr("基本信息")
-                iconName: "gear"
+                iconName: "settings"
                 iconColor: Theme.inesaPrimaryBlue
                 showReadonlyBadge: root.selectedOnlineAndActivated
 

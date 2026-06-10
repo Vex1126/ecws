@@ -250,7 +250,8 @@ Popup {
                                         }
 
                                         Label {
-                                            text: String(modelData.nameEn || "") + " • " + String(modelData.category || "")
+                                            text: (String(modelData.methodCode || modelData.nameEn || ""))
+                                                  + " • " + String(modelData.category || "")
                                             font.pixelSize: 12
                                             color: "#86909C"
                                         }
@@ -296,7 +297,8 @@ Popup {
                             wrapMode: Text.WordWrap
                             text: root.selectedBaseMethod
                                   ? (String(root.selectedBaseMethod.name) + " ("
-                                     + String(root.selectedBaseMethod.nameEn) + ") - "
+                                     + String(root.selectedBaseMethod.methodCode
+                                              || root.selectedBaseMethod.nameEn) + ") - "
                                      + qsTr("将复制其参数配置"))
                                   : ""
                             font.pixelSize: 13

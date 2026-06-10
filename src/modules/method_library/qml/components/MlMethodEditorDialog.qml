@@ -10,7 +10,13 @@ Popup {
     property string methodId: ""
     property string methodName: ""
     property string methodNameEn: ""
+    property string diagramId: ""
+    property bool readOnly: false
     property var paramValues: ({})
+
+    readonly property string displayMethodName: root.methodNameEn.length > 0
+                                               ? (root.methodName + " (" + root.methodNameEn + ")")
+                                               : root.methodName
 
     signal saveRequested(var parameters)
 
@@ -19,8 +25,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     padding: 0
     anchors.centerIn: Overlay.overlay
-    width: Math.min(Overlay.overlay ? Overlay.overlay.width * 0.9 : 960, 960)
-    height: Math.min(Overlay.overlay ? Overlay.overlay.height * 0.9 : 800, 800)
+    width: Math.min(Overlay.overlay ? Overlay.overlay.width * 0.92 : 1100, 1100)
+    height: Math.min(Overlay.overlay ? Overlay.overlay.height * 0.9 : 820, 820)
 
     property string activeTab: "technical"
     property var parameters: []
@@ -35,52 +41,142 @@ Popup {
 
     function reloadParameters() {
         parameters = MethodLibraryStore.parameterConfig(methodId, methodNameEn)
+        var saved = MethodLibraryStore.savedParamValues(methodId, methodNameEn)
         var values = {}
         for (var i = 0; i < parameters.length; ++i) {
             var p = parameters[i]
-            values[p.name] = p.defaultValue
+            values[p.name] = (saved[p.name] !== undefined) ? saved[p.name] : p.defaultValue
         }
         initialValues = values
         paramValues = values
+    }
+
+    function formatValidationDetail(errors) {
+        var lines = []
+        if (!errors)
+            return ""
+        for (var i = 0; i < errors.length; ++i) {
+            var item = errors[i]
+            var name = String(item.paramName || "").trim()
+            var msg = String(item.message || "").trim()
+            if (name.length > 0 && msg.length > 0)
+                lines.push("• " + name + "：" + msg)
+            else if (msg.length > 0)
+                lines.push("• " + msg)
+            else if (name.length > 0)
+                lines.push("• " + name)
+        }
+        return lines.join("\n")
+    }
+
+    function saveParameters() {
+        var result = MethodLibraryStore.saveMethodParameters(methodId, methodNameEn, paramValues)
+        if (result.ok) {
+            initialValues = JSON.parse(JSON.stringify(paramValues))
+            saveRequested(paramValues)
+            root.close()
+            return
+        }
+        var errors = result.errors || []
+        var detail = formatValidationDetail(errors)
+        validationTipsDialog.showError(
+            qsTr("参数校验失败"),
+            detail.length > 0 ? qsTr("以下参数不符合规则：") : String(result.message || qsTr("参数校验失败")),
+            detail
+        )
     }
 
     function resetValues() {
         paramValues = JSON.parse(JSON.stringify(initialValues))
     }
 
-    onOpened: reloadParameters()
+    readonly property real techParamColRatio: 0.22
+    readonly property real techValueColRatio: 0.28
+    readonly property real techDescColRatio: 0.50
 
-    ColumnLayout {
-        anchors.fill: parent
+    function paramFullDescription(param) {
+        if (!param)
+            return ""
+        var parts = []
+        var desc = String(param.description || "").trim()
+        if (desc.length > 0)
+            parts.push(desc)
+        var range = String(param.range || "").trim()
+        if (range.length > 0)
+            parts.push(qsTr("范围：") + range)
+        var limit = String(param.validateMessage || "").trim()
+        if (limit.length > 0)
+            parts.push(qsTr("限制：") + limit)
+        return parts.join("；")
+    }
+
+    function openForMethod(method, viewOnly) {
+        if (!method)
+            return
+        readOnly = viewOnly === true
+        methodId = String(method.id || "")
+        methodName = String(method.name || "")
+        var code = String(method.methodCode || "")
+        methodNameEn = code.length > 0 ? code : String(method.nameEn || "")
+        diagramId = String(method.diagramId || MethodLibraryStore.diagramIdForNameEn(methodNameEn))
+        reloadParameters()
+        open()
+    }
+
+    onClosed: readOnly = false
+
+    onOpened: {
+        if (methodId.length > 0 || methodNameEn.length > 0)
+            reloadParameters()
+    }
+
+    onMethodIdChanged: if (opened) reloadParameters()
+    onMethodNameEnChanged: if (opened) reloadParameters()
+
+    contentItem: ColumnLayout {
         spacing: 0
 
-        RowLayout {
+        Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 72
-            Layout.leftMargin: 24
-            Layout.rightMargin: 24
 
             ColumnLayout {
-                Layout.fillWidth: true
+                anchors.left: parent.left
+                anchors.leftMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: closeButton.left
+                anchors.rightMargin: 12
                 spacing: 4
 
                 Label {
-                    text: methodName + qsTr(" - 参数编辑")
+                    Layout.fillWidth: true
+                    text: root.readOnly
+                          ? (root.displayMethodName + qsTr(" - 详情"))
+                          : root.methodName
                     font.pixelSize: 18
                     font.weight: Font.Medium
                     color: "#1D2129"
+                    elide: Text.ElideRight
                 }
 
                 Label {
-                    text: methodNameEn + qsTr(" - 方法参数设置")
+                    Layout.fillWidth: true
+                    visible: !root.readOnly
+                    text: root.methodNameEn + qsTr(" - 方法参数设置")
                     font.pixelSize: 14
                     color: "#86909C"
+                    elide: Text.ElideRight
                 }
             }
 
             Rectangle {
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
+                id: closeButton
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.top: parent.top
+                anchors.topMargin: 16
+                width: 32
+                height: 32
                 radius: 8
                 color: closeMouse.containsMouse ? "#F5F5F5" : "transparent"
 
@@ -182,18 +278,26 @@ Popup {
                 implicitHeight: activeTab === "technical" ? technicalPanel.implicitHeight
                                 : (activeTab === "filter" ? filterPanel.implicitHeight : advancedPanel.implicitHeight)
 
-                Column {
+                RowLayout {
                     id: technicalPanel
                     width: parent.width
                     visible: root.activeTab === "technical"
                     spacing: 16
 
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.floor(technicalPanel.width * 0.38)
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 16
+
                     Rectangle {
-                        width: parent.width
+                        id: techParamCard
+                        Layout.fillWidth: true
                         radius: 8
                         color: "#FFFFFF"
                         border.width: 1
                         border.color: "#E8E8E8"
+                        clip: true
                         implicitHeight: techTable.implicitHeight
 
                         Column {
@@ -202,19 +306,43 @@ Popup {
 
                             Rectangle {
                                 width: parent.width
-                                height: 44
+                                height: 34
                                 color: "#80F5F5F5"
-                                border.width: 1
-                                border.color: "#E8E8E8"
 
-                                Row {
+                                RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 16
                                     anchors.rightMargin: 16
+                                    spacing: 8
 
-                                    Label { width: parent.width * 0.25; anchors.verticalCenter: parent.verticalCenter; text: qsTr("参数"); font.pixelSize: 14; font.weight: Font.Medium; color: "#1D2129" }
-                                    Label { width: parent.width * 0.35; anchors.verticalCenter: parent.verticalCenter; text: qsTr("范围"); font.pixelSize: 14; font.weight: Font.Medium; color: "#1D2129" }
-                                    Label { width: parent.width * 0.40; anchors.verticalCenter: parent.verticalCenter; text: qsTr("说明"); font.pixelSize: 14; font.weight: Font.Medium; color: "#1D2129" }
+                                    Label {
+                                        Layout.preferredWidth: (parent.width - 16) * root.techParamColRatio
+                                        text: qsTr("参数")
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: "#1D2129"
+                                    }
+                                    Label {
+                                        Layout.preferredWidth: (parent.width - 16) * root.techValueColRatio
+                                        text: qsTr("值")
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: "#1D2129"
+                                    }
+                                    Label {
+                                        Layout.preferredWidth: (parent.width - 16) * root.techDescColRatio
+                                        text: qsTr("说明")
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: "#1D2129"
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 1
+                                    color: "#E8E8E8"
                                 }
                             }
 
@@ -223,37 +351,62 @@ Popup {
 
                                 delegate: Rectangle {
                                     required property var modelData
+                                    required property int index
                                     width: parent.width
-                                    height: 52
-                                    color: modelData.highlight ? "#0DFF7D00" : "transparent"
-                                    border.width: 1
-                                    border.color: "#E8E8E8"
+                                    height: 32
+                                    readonly property bool zebraStripe: index % 2 === 1
+                                    readonly property string fullDescription: root.paramFullDescription(modelData)
+                                    color: paramRowHover.hovered
+                                           ? "#14206DB1"
+                                           : (zebraStripe ? "#33F5F5F5" : "transparent")
+
+                                    HoverHandler {
+                                        id: paramRowHover
+                                    }
+
+                                    ToolTip {
+                                        visible: paramRowHover.hovered && fullDescription.length > 0
+                                        text: fullDescription
+                                        delay: 350
+                                    }
 
                                     RowLayout {
+                                        id: paramRow
                                         anchors.fill: parent
                                         anchors.leftMargin: 16
                                         anchors.rightMargin: 16
                                         spacing: 8
 
                                         Label {
-                                            Layout.preferredWidth: parent.width * 0.25
+                                            Layout.preferredWidth: (paramRow.width - 16) * root.techParamColRatio
                                             text: String(modelData.name || "")
-                                            font.pixelSize: 14
+                                            font.pixelSize: 12
                                             color: "#1D2129"
                                             elide: Text.ElideRight
                                         }
 
                                         Item {
-                                            Layout.preferredWidth: parent.width * 0.35
+                                            Layout.preferredWidth: (paramRow.width - 16) * root.techValueColRatio
+                                            Layout.preferredHeight: 26
 
                                             TextField {
                                                 visible: modelData.type === "number"
                                                 anchors.fill: parent
+                                                readOnly: root.readOnly
                                                 text: String(root.paramValues[modelData.name] ?? "")
-                                                font.pixelSize: 13
-                                                padding: 6
-                                                background: Rectangle { radius: 4; border.width: 1; border.color: "#E8E8E8"; color: "#FFFFFF" }
+                                                font.pixelSize: 12
+                                                padding: 4
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                color: root.readOnly ? "#86909C" : "#1D2129"
+                                                background: Rectangle {
+                                                    radius: 4
+                                                    border.width: 1
+                                                    border.color: "#E8E8E8"
+                                                    color: root.readOnly ? "#F7F8FA" : "#FFFFFF"
+                                                }
                                                 onTextChanged: {
+                                                    if (root.readOnly)
+                                                        return
                                                     var v = parseFloat(text)
                                                     root.paramValues[modelData.name] = isNaN(v) ? text : v
                                                 }
@@ -262,41 +415,61 @@ Popup {
                                             ComboBox {
                                                 visible: modelData.type === "select"
                                                 anchors.fill: parent
+                                                enabled: !root.readOnly
                                                 model: modelData.options || []
-                                                font.pixelSize: 13
+                                                font.pixelSize: 12
                                                 Component.onCompleted: {
                                                     var val = root.paramValues[modelData.name]
                                                     currentIndex = Math.max(0, (modelData.options || []).indexOf(val))
                                                 }
-                                                onActivated: root.paramValues[modelData.name] = currentText
+                                                onActivated: {
+                                                    if (!root.readOnly)
+                                                        root.paramValues[modelData.name] = currentText
+                                                }
                                             }
 
-                                            Row {
+                                            Rectangle {
                                                 visible: modelData.type === "checkbox"
-                                                spacing: 8
-                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.fill: parent
+                                                radius: 4
+                                                color: root.readOnly ? "#F7F8FA" : "#FFFFFF"
 
                                                 CheckBox {
-                                                    checked: !!root.paramValues[modelData.name]
-                                                    onToggled: root.paramValues[modelData.name] = checked
-                                                }
-
-                                                Label {
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: 8
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: root.paramValues[modelData.name] ? qsTr("勾选") : qsTr("取消")
-                                                    font.pixelSize: 13
-                                                    color: "#86909C"
+                                                    enabled: !root.readOnly
+                                                    padding: 0
+                                                    leftPadding: 0
+                                                    rightPadding: 0
+                                                    topPadding: 0
+                                                    bottomPadding: 0
+                                                    scale: 0.82
+                                                    transformOrigin: Item.Left
+                                                    checked: !!root.paramValues[modelData.name]
+                                                    onToggled: {
+                                                        if (!root.readOnly)
+                                                            root.paramValues[modelData.name] = checked
+                                                    }
                                                 }
                                             }
                                         }
 
                                         Label {
-                                            Layout.fillWidth: true
-                                            text: String(modelData.description || "")
-                                            font.pixelSize: 13
+                                            Layout.preferredWidth: (paramRow.width - 16) * root.techDescColRatio
+                                            text: fullDescription
+                                            font.pixelSize: 11
                                             color: "#86909C"
-                                            wrapMode: Text.WordWrap
+                                            elide: Text.ElideRight
                                         }
+                                    }
+
+                                    Rectangle {
+                                        visible: index < root.parameters.length - 1
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: 1
+                                        color: "#E8E8E8"
                                     }
                                 }
                             }
@@ -304,7 +477,7 @@ Popup {
                     }
 
                     Rectangle {
-                        width: parent.width
+                        Layout.fillWidth: true
                         radius: 8
                         color: "#1A59B7BE"
                         border.width: 1
@@ -323,6 +496,16 @@ Popup {
                             Label { text: "• " + qsTr("修改后点击\"保存参数\"使设置生效"); font.pixelSize: 12; color: "#86909C" }
                             Label { text: "• " + qsTr("点击\"重置\"恢复默认参数值"); font.pixelSize: 12; color: "#86909C" }
                         }
+                    }
+                    }
+
+                    MlMethodDiagram {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.floor(technicalPanel.width * 0.58)
+                        Layout.minimumWidth: 320
+                        Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
+                        Layout.preferredHeight: Math.max(320, techTable.implicitHeight + tipCol.implicitHeight + 48)
+                        diagramId: root.diagramId
                     }
                 }
 
@@ -517,12 +700,14 @@ Popup {
 
         Rectangle {
             Layout.fillWidth: true
+            visible: !root.readOnly
             height: 1
             color: "#E8E8E8"
         }
 
         RowLayout {
             Layout.fillWidth: true
+            visible: !root.readOnly
             Layout.preferredHeight: 64
             Layout.leftMargin: 24
             Layout.rightMargin: 24
@@ -601,12 +786,14 @@ Popup {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.saveRequested(root.paramValues)
-                        root.close()
-                    }
+                    onClicked: root.saveParameters()
                 }
             }
         }
+    }
+
+    MlTipsDialog {
+        id: validationTipsDialog
+        dialogWidth: 480
     }
 }

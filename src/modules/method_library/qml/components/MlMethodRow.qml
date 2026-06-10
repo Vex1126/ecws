@@ -24,6 +24,10 @@ Rectangle {
 
     readonly property bool isSystem: String(methodData.type || "") === "system"
     readonly property string category: String(methodData.category || "")
+    readonly property string displayNameShort: {
+        var code = String(methodData.methodCode || "")
+        return code.length > 0 ? code : String(methodData.nameEn || "")
+    }
 
     function categoryStyle(cat) {
         switch (cat) {
@@ -112,7 +116,7 @@ Rectangle {
                 }
 
                 Label {
-                    text: String(methodData.nameEn || "")
+                    text: displayNameShort
                     font.pixelSize: 13
                     color: "#86909C"
                 }
