@@ -39,7 +39,7 @@ Item {
             text: root.value
             font.pixelSize: root.rowFontSize
             font.weight: Font.Medium
-            font.family: root.valueMono ? "Consolas" : undefined
+            font.family: root.valueMono ? "Consolas" : ""
             color: root.valueColor
             horizontalAlignment: Text.AlignRight
         }

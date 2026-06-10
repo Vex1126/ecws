@@ -1,0 +1,104 @@
+#pragma once
+
+#include <QtCore/QHash>
+#include <QtCore/QObject>
+#include <QtCore/QString>
+#include <QtCore/QVariantList>
+#include <QtCore/QVariantMap>
+#include <QtQml/qqmlregistration.h>
+#include <QQmlEngine>
+#include <QJSEngine>
+
+namespace Ms {
+
+class ExperimentSequenceStore : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(int activeChannel READ activeChannel WRITE setActiveChannel NOTIFY activeChannelChanged)
+    Q_PROPERTY(QString selectedSequenceId READ selectedSequenceId NOTIFY selectionChanged)
+    Q_PROPERTY(int availableChannels READ availableChannels CONSTANT)
+    Q_PROPERTY(int totalChannels READ totalChannels CONSTANT)
+    Q_PROPERTY(int maxSequencesPerChannel READ maxSequencesPerChannel CONSTANT)
+    Q_PROPERTY(QVariantList currentChannelSequences READ currentChannelSequences NOTIFY channelDataChanged)
+    Q_PROPERTY(QVariantMap selectedSequence READ selectedSequence NOTIFY selectionChanged)
+    Q_PROPERTY(bool canExecute READ canExecute NOTIFY selectionChanged)
+    Q_PROPERTY(bool canLock READ canLock NOTIFY selectionChanged)
+    Q_PROPERTY(bool canUnlock READ canUnlock NOTIFY selectionChanged)
+    Q_PROPERTY(bool hasRunningInChannel READ hasRunningInChannel NOTIFY channelDataChanged)
+
+public:
+    explicit ExperimentSequenceStore(QObject *parent = nullptr);
+
+    static ExperimentSequenceStore *create(QQmlEngine *engine, QJSEngine *jsEngine);
+
+    int activeChannel() const { return m_activeChannel; }
+    void setActiveChannel(int channel);
+
+    QString selectedSequenceId() const { return m_selectedSequenceIds.value(m_activeChannel); }
+    int availableChannels() const { return 3; }
+    int totalChannels() const { return 16; }
+    int maxSequencesPerChannel() const { return 10; }
+
+    QVariantList currentChannelSequences() const;
+    QVariantMap selectedSequence() const;
+    bool canExecute() const;
+    bool canLock() const;
+    bool canUnlock() const;
+    bool hasRunningInChannel() const;
+
+    Q_INVOKABLE QVariantList sequenceModules() const;
+    Q_INVOKABLE QVariantList filteredMethods(const QString &searchQuery) const;
+    Q_INVOKABLE bool channelHasSequences(int channel) const;
+    Q_INVOKABLE bool channelHasRunning(int channel) const;
+    Q_INVOKABLE bool createSequence(const QString &name);
+    Q_INVOKABLE void selectSequence(const QString &sequenceId);
+    Q_INVOKABLE void toggleLock();
+    Q_INVOKABLE void execute();
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void moveStep(const QString &stepId, const QString &direction);
+    Q_INVOKABLE void deleteStep(const QString &stepId);
+    Q_INVOKABLE void addStep(const QString &type, const QString &itemId, const QString &name);
+    Q_INVOKABLE void updateStepConfig(const QString &stepId, const QVariantMap &config);
+    Q_INVOKABLE void renameSequence(const QString &name);
+    Q_INVOKABLE void updateParameters(const QVariantMap &parameters);
+    Q_INVOKABLE QVariantMap defaultParameters() const;
+
+signals:
+    void activeChannelChanged();
+    void channelDataChanged();
+    void selectionChanged();
+    void sequenceRunningChanged(int channelId, const QVariantMap &runningInfo);
+
+private:
+    QVariantMap makeDefaultParameters() const;
+    QVariantMap makeSequence(const QString &id,
+                             const QString &name,
+                             int channelId,
+                             const QVariantList &steps,
+                             bool isLocked,
+                             bool isRunning,
+                             const QString &createdAt,
+                             const QVariantMap &parameters) const;
+    QVariantMap makeStep(const QString &id,
+                         int ns,
+                         const QString &type,
+                         const QString &name,
+                         const QString &methodId = QString(),
+                         const QVariantMap &config = QVariantMap()) const;
+    QVariantList systemMethods() const;
+    QVariantList customMethods() const;
+    void initDefaultData();
+    void renumberSteps(QVariantList &steps) const;
+    void persist();
+    void loadPersistedData();
+    void notifyChannelAndSelection();
+
+    QHash<int, QVariantList> m_channelSequences;
+    QHash<int, QString> m_selectedSequenceIds;
+    int m_activeChannel = 0;
+};
+
+} // namespace Ms

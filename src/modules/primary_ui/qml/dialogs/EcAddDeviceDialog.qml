@@ -150,7 +150,7 @@ Popup {
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: 13
         font.weight: headerStyle ? Font.Medium : Font.Normal
-        font.family: valueMono ? "Consolas" : undefined
+        font.family: valueMono ? "Consolas" : ""
         color: Theme.textPrimary
         elide: Text.ElideRight
     }

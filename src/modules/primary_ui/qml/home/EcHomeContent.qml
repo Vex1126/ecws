@@ -3,6 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.PrimaryUI 1.0
+import Ms.GlobalSetting 1.0 as GlobalSetting
+import Ms.MethodLibrary 1.0 as MethodLibrary
+import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
 import "ec" as Ec
 import QmlBenchtop 1.0
 
@@ -49,6 +52,9 @@ Item {
         case "nav_ops_debug": return "ops_debug"
         case "content_help": return "about"
         case "proc_eis_fitting": return "eis_workspace"
+        case "global_settings": return "global_settings"
+        case "acq_ms_method": return "method_library"
+        case "acq_sequence": return "experiments_seq"
         default: return ""
         }
     }
@@ -142,6 +148,9 @@ Item {
                         case "ops_debug": return opsDebugComponent
                         case "about": return aboutComponent
                         case "eis_workspace": return eisWorkspaceComponent
+                        case "global_settings": return globalSettingsComponent
+                        case "method_library": return methodLibraryComponent
+                        case "experiments_seq": return experimentsSeqComponent
                         default: return dashboardComponent
                         }
                     }
@@ -192,6 +201,33 @@ Item {
     Component {
         id: aboutComponent
         AboutView { anchors.fill: parent }
+    }
+
+    Component {
+        id: globalSettingsComponent
+
+        GlobalSetting.MainView {
+            anchors.fill: parent
+            onBackRequested: root.currentCenterPage = "home"
+        }
+    }
+
+    Component {
+        id: methodLibraryComponent
+
+        MethodLibrary.MainView {
+            anchors.fill: parent
+            onBackRequested: root.currentCenterPage = "home"
+        }
+    }
+
+    Component {
+        id: experimentsSeqComponent
+
+        ExperimentsSeq.MainView {
+            anchors.fill: parent
+            onBackRequested: root.currentCenterPage = "home"
+        }
     }
 
     Component {

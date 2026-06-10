@@ -49,6 +49,16 @@ cmake --build build
 
 每个模块会生成对应的 DLL（Windows）或 .so（Linux）文件。
 
+## Windows 安装程序
+
+生成离线安装包（Qt Installer Framework，备选 CPack NSIS）：
+
+```powershell
+powershell -File scripts/build-windows-installer.ps1
+```
+
+产物默认输出到 `dist/`。详见 [installer/README.md](installer/README.md)。
+
 ## `qt_commons` 依赖与分支
 
 主工程依赖的公共包位于 `qt_commons/`。以下为当前开发环境中的分支绑定信息（更新时间：2026-05-26）：
