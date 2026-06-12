@@ -106,7 +106,7 @@
     "sheet": "控制电位电解库仑法（BE）",
     "param_count": 5,
     "note_count": 7,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "electrolysis_e",
       "end_current_ratio",
@@ -119,7 +119,7 @@
     "sheet": "扫描-阶跃混合方法（SSF）",
     "param_count": 10,
     "note_count": 5,
-    "rule_count": 0,
+    "rule_count": 2,
     "params": [
       "sweep_init_e",
       "sweep_final_e",
@@ -137,7 +137,7 @@
     "sheet": "多电位阶跃方法（STEP）",
     "param_count": 9,
     "note_count": 5,
-    "rule_count": 0,
+    "rule_count": 2,
     "params": [
       "step_seq_1_12",
       "step_e",
@@ -154,7 +154,7 @@
     "sheet": "电位溶出分析（PSA）",
     "param_count": 6,
     "note_count": 7,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "deposition_e",
       "deposit_time",
@@ -168,7 +168,7 @@
     "sheet": "开路电压-时间曲线（OCPT）",
     "param_count": 4,
     "note_count": 2,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "run_time",
       "sample_interval",
@@ -260,7 +260,7 @@
     "sheet": "三脉冲电流检测（TPA）",
     "param_count": 14,
     "note_count": 5,
-    "rule_count": 0,
+    "rule_count": 2,
     "params": [
       "e1",
       "duration_1",
@@ -322,7 +322,7 @@
     "sheet": "交流阻抗测量（IMP）",
     "param_count": 16,
     "note_count": 4,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "init_e",
       "high_freq",
@@ -346,7 +346,7 @@
     "sheet": "交流阻抗-时间分析（IMPT）",
     "param_count": 9,
     "note_count": 4,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "init_e",
       "amplitude",
@@ -361,11 +361,10 @@
   },
   "IMPE": {
     "sheet": "交流阻抗-电位测量（IMPE）",
-    "param_count": 10,
+    "param_count": 9,
     "note_count": 2,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
-      "parameter",
       "init_e",
       "final_e",
       "incr_e",
@@ -381,7 +380,7 @@
     "sheet": "计时电位法（CP）",
     "param_count": 13,
     "note_count": 7,
-    "rule_count": 0,
+    "rule_count": 1,
     "params": [
       "cathodic_current",
       "anodic_current",
@@ -402,7 +401,7 @@
     "sheet": "电流扫描计时电位法（CPCR）",
     "param_count": 6,
     "note_count": 6,
-    "rule_count": 0,
+    "rule_count": 2,
     "params": [
       "init_current",
       "final_current",
@@ -416,7 +415,7 @@
     "sheet": "多电流阶跃法（ISTEP）",
     "param_count": 7,
     "note_count": 4,
-    "rule_count": 0,
+    "rule_count": 2,
     "params": [
       "step_seq_1_12",
       "step_i",

@@ -221,6 +221,13 @@ target_link_libraries(equipment_connection PUBLIC equipment_can PRIVATE
     Qt6::Core Qt6::Network Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql
 )
 
+target_sources(equipment_connection PRIVATE
+    "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/config/DaemonIdentityLoader.cpp"
+)
+target_include_directories(equipment_connection PRIVATE
+    "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/config"
+)
+
 set(WS_PROTO_SRC_DIR "${CMAKE_SOURCE_DIR}/workstation/Application/workstation/protobuf")
 set(WS_PROTO_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/workstation_proto")
 set(WS_PROTO_FILE "${WS_PROTO_SRC_DIR}/workstation_.proto")

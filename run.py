@@ -21,12 +21,37 @@
 from __future__ import annotations
 
 import importlib.util
+import importlib.util
+import json
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Sequence
+
+
+def _daemon_identity_from_config(build_dir: Path | None = None) -> tuple[str, str]:
+    """Read (executableBasename, lockFileBasename) from staged supervisor.json."""
+    exe = os.environ.get("PH_METER_RUN_EXE", "ecws-daemon")
+    lock = "ecws_daemon.lock"
+    candidates: list[Path] = []
+    if build_dir is not None:
+        candidates.append(build_dir / "bin" / "config" / "daemon" / "supervisor.json")
+    repo = Path(__file__).resolve().parent.parent
+    candidates.append(repo / "qt_commons" / "qt-daemon" / "config" / "daemon" / "supervisor.json")
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            identity = data.get("identity") or {}
+            exe = identity.get("executableBasename") or exe
+            lock = identity.get("lockFileBasename") or lock
+            break
+        except (OSError, json.JSONDecodeError):
+            continue
+    return exe, lock
 
 
 SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
@@ -85,11 +110,14 @@ Run options (handled by run.py, not forwarded):
 
 def _cleanup_stale_master_lock() -> None:
     """Best-effort cleanup so current run can become master and show UI."""
-    proc_name = "host-daemon.exe" if os.name == "nt" else "host-daemon"
-    kill_cmd = ["taskkill", "/IM", proc_name, "/F"] if os.name == "nt" else ["pkill", "-f", proc_name]
+    build_dir = os.environ.get("PROJECT_BUILD")
+    build_path = Path(build_dir) if build_dir else None
+    exe_base, lock_name = _daemon_identity_from_config(build_path)
+    proc_name = f"{exe_base}.exe" if os.name == "nt" else exe_base
+    kill_cmd = ["taskkill", "/IM", proc_name, "/F"] if os.name == "nt" else ["pkill", "-f", exe_base]
     subprocess.run(kill_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
-    lock_path = Path(tempfile.gettempdir()) / "mshost_daemon.lock"
+    lock_path = Path(tempfile.gettempdir()) / lock_name
     try:
         if lock_path.exists():
             lock_path.unlink()

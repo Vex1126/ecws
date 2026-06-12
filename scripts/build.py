@@ -18,7 +18,7 @@ from typing import Sequence
 
 
 DEFAULT_CMAKE_TARGET = "daemon"
-DEFAULT_RUNTIME_BASENAME = "host-daemon"
+DEFAULT_RUNTIME_BASENAME = "ecws-daemon"
 LEGACY_RUNTIME_BASENAME = "ew_app"
 _GENERATOR_PROBE_CACHE: dict[str, bool] = {}
 

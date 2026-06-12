@@ -1,4 +1,4 @@
-# Deploy Qt shared libraries, plugins and QML imports for host-daemon packaging.
+# Deploy Qt shared libraries, plugins and QML imports for ecws-daemon packaging.
 # windeployqt on MinGW Qt 6.5 may fail with "Unable to find the platform plugin"
 # when plugin PE debug flags disagree with the release executable; this script
 # copies the required runtime files explicitly.
@@ -28,9 +28,12 @@ set(_QT_BIN "${_QT_ROOT}/bin")
 set(_QT_PLUGINS "${_QT_ROOT}/plugins")
 set(_QT_QML "${_QT_ROOT}/qml")
 
-set(_EXE "${DEPLOY_DIR}/host-daemon.exe")
+if(NOT EC_HOST_DAEMON_EXE_NAME)
+    set(EC_HOST_DAEMON_EXE_NAME "ecws-daemon")
+endif()
+set(_EXE "${DEPLOY_DIR}/${EC_HOST_DAEMON_EXE_NAME}.exe")
 if(NOT EXISTS "${_EXE}")
-    message(FATAL_ERROR "host-daemon.exe not found: ${_EXE}")
+    message(FATAL_ERROR "${EC_HOST_DAEMON_EXE_NAME}.exe not found: ${_EXE}")
 endif()
 
 # Copy all Qt6 runtime DLLs: QML plugins pull in transitive Qt6* deps (e.g.

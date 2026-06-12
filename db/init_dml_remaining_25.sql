@@ -1,7 +1,7 @@
 -- =========================================================
 -- 剩余 25 个系统方法参数/规则种子（由 tools/generate_method_seeds.py 生成）
 -- 数据来源：doc/电化学工作站技术参数（主要参照辰华）-2026.3.7.xlsx
--- 执行顺序：tables.ddl.sql -> init_method_catalog.sql -> init_dml_cv.sql -> init.dml.sql -> 本文件
+-- 执行顺序：tables.ddl.sql -> init_method_catalog.sql -> init.dml.sql
 -- =========================================================
 
 -- =========================================================
@@ -2618,18 +2618,18 @@ INSERT INTO ec_param_def (
     creator, modifier, is_deleted
 ) VALUES (
     'electrolysis_e',
-    'Electrolysis E (V)',
+    '电解电位 (V)',
     'Electrolysis E',
     'decimal',
     'V',
     6,
     'input',
-    'free',
-    NULL,
-    NULL,
-    NULL,
-    '请输入Electrolysis E ',
-    '-10~10',
+    'range',
+    -10,
+    10,
+    1e-12,
+    '请输入电解电位 ',
+    'Electrolysis potential',
     'BE参数',
     'system', 'system', 0
 )
@@ -2642,18 +2642,18 @@ INSERT INTO ec_param_def (
     creator, modifier, is_deleted
 ) VALUES (
     'end_current_ratio',
-    'End Current Ratio',
+    '终止电流阈值 (%)',
     'End Current Ratio',
     'string',
-    NULL,
+    '%',
     6,
     'input',
     'free',
     NULL,
     NULL,
     NULL,
-    '请输入End Current Ratio',
-    '0 - 100%',
+    '请输入终止电流阈值 ',
+    'Upper limit of potential step',
     'BE参数',
     'system', 'system', 0
 )
@@ -2666,18 +2666,18 @@ INSERT INTO ec_param_def (
     creator, modifier, is_deleted
 ) VALUES (
     'data_stor_int',
-    'Data Stor. Int. (s)',
+    '数据存储间隔 (s)',
     'Data Stor. Int.',
     'decimal',
     's',
     6,
     'input',
-    'free',
-    NULL,
-    NULL,
-    NULL,
-    '请输入Data Stor. Int. ',
-    '0.01 - 100',
+    'range',
+    0.01,
+    100,
+    1,
+    '请输入数据存储间隔 ',
+    'Data display and storage interval',
     'BE参数',
     'system', 'system', 0
 )
@@ -2690,18 +2690,18 @@ INSERT INTO ec_param_def (
     creator, modifier, is_deleted
 ) VALUES (
     'preelec_e',
-    'Preelec. E (V)',
+    '前电解电位 (V)',
     'Preelec. E',
     'decimal',
     'V',
     6,
     'input',
-    'free',
-    NULL,
-    NULL,
-    NULL,
-    '请输入Preelec. E ',
-    '-10~10',
+    'range',
+    -10,
+    10,
+    1e-12,
+    '请输入前电解电位 ',
+    'Preelectrolysis potential',
     'BE参数',
     'system', 'system', 0
 )
@@ -2714,18 +2714,18 @@ INSERT INTO ec_param_def (
     creator, modifier, is_deleted
 ) VALUES (
     'preelec_t',
-    'Preelec. T. (s)',
+    '前电解时间 (s)',
     'Preelec. T.',
     'decimal',
     's',
-    6,
+    12,
     'input',
-    'free',
-    NULL,
-    NULL,
-    NULL,
-    '请输入Preelec. T. ',
-    '0 - 1000000',
+    'range',
+    0,
+    1000000,
+    1e-12,
+    '请输入前电解时间 ',
+    'Preelectrolysis time',
     'BE参数',
     'system', 'system', 0
 )
@@ -2782,15 +2782,15 @@ SELECT
 FROM ec_method m
 JOIN ec_param_def p
 JOIN (
-    SELECT 'electrolysis_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '电解电位 (V)' AS doc_range_raw, '-10~10' AS doc_desc_raw, 'BE参数' AS remark
+    SELECT 'electrolysis_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, 'Electrolysis potential' AS doc_desc_raw, 'BE参数' AS remark
     UNION ALL
-    SELECT 'end_current_ratio' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '终止电流阈值 (%)' AS doc_range_raw, '0 - 100%' AS doc_desc_raw, 'BE参数' AS remark
+    SELECT 'end_current_ratio' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, '%' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0 - 100%' AS doc_range_raw, 'Upper limit of potential step' AS doc_desc_raw, 'BE参数' AS remark
     UNION ALL
-    SELECT 'data_stor_int' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 30 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '数据存储间隔 (s)' AS doc_range_raw, '0.01 - 100' AS doc_desc_raw, 'BE参数' AS remark
+    SELECT 'data_stor_int' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 30 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 0.01 AS method_min, 100 AS method_max, 1 AS method_step, '0.01' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.01 - 100' AS doc_range_raw, 'Data display and storage interval' AS doc_desc_raw, 'BE参数' AS remark
     UNION ALL
-    SELECT 'preelec_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 40 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '前电解电位 (V)' AS doc_range_raw, '-10~10' AS doc_desc_raw, 'BE参数' AS remark
+    SELECT 'preelec_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 40 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, 'Preelectrolysis potential' AS doc_desc_raw, 'BE参数' AS remark
     UNION ALL
-    SELECT 'preelec_t' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 50 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '前电解时间 (s)' AS doc_range_raw, '0 - 1000000' AS doc_desc_raw, 'BE参数' AS remark
+    SELECT 'preelec_t' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 50 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 0 AS method_min, 1000000 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0 - 1000000' AS doc_range_raw, 'Preelectrolysis time' AS doc_desc_raw, 'BE参数' AS remark
 ) cfg
 WHERE m.method_code = 'BE'
   AND p.param_code = cfg.param_code
@@ -2808,74 +2808,122 @@ WHERE m.method_code = 'BE'
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'tip', 'Before electrolysis, a preelectrolysis step can be performed, which is useful for reducing residual current. Any current at the end of preelectrolysis will be regarded as residual current and be subtracted from the total charge to give the net charge. If preelectrolysis time is set to zero, this step is ignored. You can stop preelectrolysis at any time by invoking the Stop command, and the regular electrolysis will follow immediately.', 10, 'system', 'system', 0
+SELECT id, 'tip', '在电解开始前，可进行预电解步骤，此步骤有助于降低残余电流。预电解结束时存在的任何电流均被视为残余电流，并会从总电荷量中扣除，以得出净电荷量。若将预电解时间设为零，则跳过此步骤。您可通过调用“停止”命令随时终止预电解，之后将立即进入常规电解阶段。', 10, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'Before electrolysis, a preelectrolysis step can be performed, which is useful for reducing residual current. Any current at the end of preelectrolysis will be regarded as residual current and be subtracted from the total charge to give the net charge. If preelectrolysis time is set to zero, this step is ignored. You can stop preelectrolysis at any time by invoking the Stop command, and the regular electrolysis will follow immediately.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '在电解开始前，可进行预电解步骤，此步骤有助于降低残余电流。预电解结束时存在的任何电流均被视为残余电流，并会从总电荷量中扣除，以得出净电荷量。若将预电解时间设为零，则跳过此步骤。您可通过调用“停止”命令随时终止预电解，之后将立即进入常规电解阶段。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'note', 'The sensitivity scale will be switched automatically during the experiment.', 20, 'system', 'system', 0
+SELECT id, 'note', '实验过程中，灵敏度量程将自动切换。', 20, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'The sensitivity scale will be switched automatically during the experiment.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '实验过程中，灵敏度量程将自动切换。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'note', 'The current ratio is reported relative to to the initial current. If the data storage interval is 1 second, the initial current is the average current of the first second after electrolysis begins.', 30, 'system', 'system', 0
+SELECT id, 'note', '电流比是相对于初始电流进行报告的。若数据存储间隔为 1 秒，则初始电流为电解开始后第一秒内的平均电流。', 30, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'The current ratio is reported relative to to the initial current. If the data storage interval is 1 second, the initial current is the average current of the first second after electrolysis begins.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '电流比是相对于初始电流进行报告的。若数据存储间隔为 1 秒，则初始电流为电解开始后第一秒内的平均电流。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'warning', 'If the specified end current ratio is zero, electrolysis will continue forever. In order to stop the experiment, the Stop command should be invoked.', 40, 'system', 'system', 0
+SELECT id, 'warning', '若指定的终止电流比为零，电解将无限期持续进行。为终止实验，需调用“停止”命令。', 40, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'If the specified end current ratio is zero, electrolysis will continue forever. In order to stop the experiment, the Stop command should be invoked.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '若指定的终止电流比为零，电解将无限期持续进行。为终止实验，需调用“停止”命令。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'note', 'During the experiment, the data will be updated at the same rate that data storage occurs (i.e.. will be dictated by the data storage interval).', 50, 'system', 'system', 0
+SELECT id, 'note', '实验期间，数据将以与数据存储相同的速率进行更新（即由数据存储间隔决定）。', 50, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'During the experiment, the data will be updated at the same rate that data storage occurs (i.e.. will be dictated by the data storage interval).'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '实验期间，数据将以与数据存储相同的速率进行更新（即由数据存储间隔决定）。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'warning', 'The data sampling interval should be chosen according to the length of the experiment. The longer the experiment, the longer the sampling interval should be. A longer sampling interval results in more signal averaging and less noise. However, for a thin layer cell, a short data storage time should be chosen in order to observe the electrolysis process in detail.', 60, 'system', 'system', 0
+SELECT id, 'warning', '数据采样间隔应根据实验时长来选择。实验时间越长，采样间隔也应越长。较长的采样间隔有助于实现更好的信号平均效果，从而降低噪声干扰。然而，对于薄层电解池，为详细观察电解过程，应选择较短的数据存储时间。', 60, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'The data sampling interval should be chosen according to the length of the experiment. The longer the experiment, the longer the sampling interval should be. A longer sampling interval results in more signal averaging and less noise. However, for a thin layer cell, a short data storage time should be chosen in order to observe the electrolysis process in detail.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '数据采样间隔应根据实验时长来选择。实验时间越长，采样间隔也应越长。较长的采样间隔有助于实现更好的信号平均效果，从而降低噪声干扰。然而，对于薄层电解池，为详细观察电解过程，应选择较短的数据存储时间。'
   );
 INSERT INTO ec_method_note (
     method_id, note_type, note_content, display_order, creator, modifier, is_deleted
 )
-SELECT id, 'note', 'During an experiment, whenever the data exceed the maximum allowed points, the data storage interval will be doubled automatically. Therefore, data points will not overflow for an unexpectedly long experiment.', 70, 'system', 'system', 0
+SELECT id, 'note', '在实验过程中，一旦数据点数超过允许的最大值，数据存储间隔将自动加倍。如此一来，即使实验意外延长，数据点也不会溢出。', 70, 'system', 'system', 0
 FROM ec_method
 WHERE method_code = 'BE'
   AND NOT EXISTS (
       SELECT 1 FROM ec_method_note nn
-      WHERE nn.method_id = ec_method.id AND nn.note_content = 'During an experiment, whenever the data exceed the maximum allowed points, the data storage interval will be doubled automatically. Therefore, data points will not overflow for an unexpectedly long experiment.'
+      WHERE nn.method_id = ec_method.id AND nn.note_content = '在实验过程中，一旦数据点数超过允许的最大值，数据存储间隔将自动加倍。如此一来，即使实验意外延长，数据点也不会溢出。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'be_end_current_ratio_zero_warn',
+    '终止电流阈值为零提示',
+    'warn',
+    'on_change',
+    'jsonlogic',
+    '{"==": [{"var": "end_current_ratio"}, 0]}',
+    NULL,
+    '终止电流阈值为 0 时电解将持续进行，需手动停止',
+    'warn',
+    NULL,
+    'warn',
+    '终止电流阈值为 0 时电解将持续进行，需手动停止',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'BE'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'be_end_current_ratio_zero_warn'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'be_end_current_ratio_zero_warn' AS rule_code, 'end_current_ratio' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'BE'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：扫描-阶跃混合方法（SSF）
@@ -3261,6 +3309,91 @@ WHERE method_code = 'SSF'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '初始电位（Init E）、终止电位（Final E）与阶跃电位（Step E）之间的电位差应小于 13.1 伏特。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'ssf_ssf_potential_span_max',
+    '扫描/阶跃电位跨度校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"and":[{"<=":[{"abs":[{"-":[{"var":"sweep_final_e"},{"var":"sweep_init_e"}]}]},13.1]},{"<=":[{"abs":[{"-":[{"var":"step_step_e"},{"var":"sweep_init_e"}]}]},13.1]},{"<=":[{"abs":[{"-":[{"var":"step_step_e"},{"var":"sweep_final_e"}]}]},13.1]}]}',
+    '扫描/阶跃相关电位之差均不能超过 13.1 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '扫描/阶跃相关电位之差均不能超过 13.1 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'SSF'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'ssf_ssf_potential_span_max'
+  );
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'ssf_sweep_init_final_diff_min',
+    '扫描初始终止电位差最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"or":[{">=":[{"-":[{"var":"sweep_final_e"},{"var":"sweep_init_e"}]},0.01]},{">=":[{"-":[{"var":"sweep_init_e"},{"var":"sweep_final_e"}]},0.01]}]}',
+    '扫描初始电位与终止电位差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '扫描初始电位与终止电位差值必须大于等于 0.01 V',
+    20,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'SSF'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'ssf_sweep_init_final_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'ssf_ssf_potential_span_max' AS rule_code, 'sweep_init_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'ssf_ssf_potential_span_max' AS rule_code, 'sweep_final_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'ssf_ssf_potential_span_max' AS rule_code, 'step_step_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'ssf_sweep_init_final_diff_min' AS rule_code, 'sweep_init_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'ssf_sweep_init_final_diff_min' AS rule_code, 'sweep_final_e' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'SSF'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：多电位阶跃方法（STEP）
@@ -3538,7 +3671,7 @@ SELECT
 FROM ec_method m
 JOIN ec_param_def p
 JOIN (
-    SELECT 'step_seq_1_12' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '' AS doc_desc_raw, 'STEP参数' AS remark
+    SELECT 'step_seq_1_12' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '阶跃序列 1-12 参数' AS doc_desc_raw, 'STEP参数' AS remark
     UNION ALL
     SELECT 'step_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10 ~ +10' AS doc_range_raw, '阶跃目标电压值' AS doc_desc_raw, 'STEP参数' AS remark
     UNION ALL
@@ -3651,6 +3784,87 @@ WHERE method_code = 'STEP'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '初始电位（Init E）、终止电位（Final E）与阶跃电位（Step E）之间的电位差应小于 13.1 伏特。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'step_step_time_min_warn',
+    '阶跃时间下限提示',
+    'warn',
+    'on_change',
+    'jsonlogic',
+    '{"<": [{"var": "step_time"}, 0.001]}',
+    NULL,
+    '阶跃时间小于 0.001 秒时该步将被忽略',
+    'warn',
+    NULL,
+    'warn',
+    '阶跃时间小于 0.001 秒时该步将被忽略',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'STEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'step_step_time_min_warn'
+  );
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'step_init_step_potential_span_max',
+    '初始与阶跃电位跨度校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"<=":[{"abs":[{"-":[{"var":"step_e"},{"var":"init_e"}]}]},13.1]}',
+    '初始电位与阶跃电位之差不能超过 13.1 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '初始电位与阶跃电位之差不能超过 13.1 V',
+    20,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'STEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'step_init_step_potential_span_max'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'step_step_time_min_warn' AS rule_code, 'step_time' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'step_init_step_potential_span_max' AS rule_code, 'init_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'step_init_step_potential_span_max' AS rule_code, 'step_e' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'STEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：电位溶出分析（PSA）
@@ -3952,6 +4166,54 @@ WHERE method_code = 'PSA'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '跟产品科讨论，PSA按照溶出伏安法来做'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'psa_stripping_current_zero_warn',
+    '溶出电流为零提示',
+    'warn',
+    'on_change',
+    'jsonlogic',
+    '{"==": [{"var": "stripping_curr"}, 0]}',
+    NULL,
+    '溶出电流为 0 时对电极实际上未连接',
+    'warn',
+    NULL,
+    'warn',
+    '溶出电流为 0 时对电极实际上未连接',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'PSA'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'psa_stripping_current_zero_warn'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'psa_stripping_current_zero_warn' AS rule_code, 'stripping_curr' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'PSA'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：开路电压-时间曲线（OCPT）
@@ -4151,6 +4413,56 @@ WHERE method_code = 'OCPT'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '一般来说，数据存储间隔应根据实验时长来选择。实验时间越长，数据存储间隔也应设置得越大。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'ocpt_high_low_limit_diff_min',
+    '电位上下限差值最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"and":[{">=":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},{">=":[{"-":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},0.01]}]}',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'OCPT'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'ocpt_high_low_limit_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'ocpt_high_low_limit_diff_min' AS rule_code, 'high_e_limit' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'ocpt_high_low_limit_diff_min' AS rule_code, 'low_e_limit' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'OCPT'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：交流（ACV）
@@ -6662,6 +6974,89 @@ WHERE method_code = 'TPA'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '当运行过程中仅显示 1 个电流量程时，数据将自动按比例缩放以适应显示。当运行过程中显示 2 个电流量程时，它们将分别为满量程的 1/100 和 1/10。当显示 3 个电流量程时，它们将分别为满量程的 1/100、1/10 和 1/1（即满量程本身）。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'tpa_e3_final_diff_min',
+    'E3与终止电位差最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"or":[{">=":[{"-":[{"var":"final_e"},{"var":"e3"}]},0.01]},{">=":[{"-":[{"var":"e3"},{"var":"final_e"}]},0.01]}]}',
+    'E3 与终止电位差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    'E3 与终止电位差值必须大于等于 0.01 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'TPA'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'tpa_e3_final_diff_min'
+  );
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'tpa_init_final_diff_min',
+    '初始终止电位差最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"or":[{">=":[{"-":[{"var":"final_e"},{"var":"init_e"}]},0.01]},{">=":[{"-":[{"var":"init_e"},{"var":"final_e"}]},0.01]}]}',
+    '初始电位与终止电位差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '初始电位与终止电位差值必须大于等于 0.01 V',
+    20,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'TPA'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'tpa_init_final_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'tpa_e3_final_diff_min' AS rule_code, 'e3' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'tpa_e3_final_diff_min' AS rule_code, 'final_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'tpa_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'tpa_init_final_diff_min' AS rule_code, 'final_e' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'TPA'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：积分脉冲电流检测（IPAD）
@@ -7131,7 +7526,7 @@ JOIN (
     UNION ALL
     SELECT 'step6_reduction_red_time' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 120 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 0.05 AS method_min, 1 AS method_max, 0.01 AS method_step, '0.05' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.05 - 1' AS doc_range_raw, '还原处理时长' AS doc_desc_raw, 'IPAD参数' AS remark
     UNION ALL
-    SELECT 'step6_reduction_global' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 130 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '' AS doc_desc_raw, 'IPAD参数' AS remark
+    SELECT 'step6_reduction_global' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 130 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '全局参数' AS doc_desc_raw, 'IPAD参数' AS remark
     UNION ALL
     SELECT 'step6_reduction_num_cycles' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 140 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '5 - 65,535' AS doc_range_raw, '六步序列重复次数（2¹⁶精度）' AS doc_desc_raw, 'IPAD参数' AS remark
     UNION ALL
@@ -8077,6 +8472,56 @@ WHERE method_code = 'IMP'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '默认情况下，使用自动灵敏度量程。也可通过点击“手动”按钮以打开“手动灵敏度设置”对话框，从而手动覆盖灵敏度量程设置。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'imp_freq_range_order',
+    '阻抗频率范围顺序校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{">": [{"var": "high_freq"}, {"var": "low_freq"}]}',
+    '高频上限必须大于低频下限',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '高频上限必须大于低频下限',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'IMP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'imp_freq_range_order'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'imp_freq_range_order' AS rule_code, 'high_freq' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'imp_freq_range_order' AS rule_code, 'low_freq' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'IMP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：交流阻抗-时间分析（IMPT）
@@ -8426,6 +8871,54 @@ WHERE method_code = 'IMPT'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '默认情况下，系统使用自动灵敏度量程。在实验过程中，系统会测试电流大小并确定合适的灵敏度量程。通常情况下，这一设置效果良好。不过，在某些情况下，手动覆盖灵敏度量程设置可能会获得更好的结果。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'impt_sample_interval_auto_adjust_warn',
+    '采样间隔自动调整提示',
+    'warn',
+    'on_submit',
+    'jsonlogic',
+    '{"<": [{"var": "sample_interval"}, 0.001]}',
+    NULL,
+    '采样间隔小于测量所需时间时将自动调整',
+    'warn',
+    NULL,
+    'warn',
+    '采样间隔小于测量所需时间时将自动调整',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'IMPT'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'impt_sample_interval_auto_adjust_warn'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'impt_sample_interval_auto_adjust_warn' AS rule_code, 'sample_interval' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'IMPT'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：交流阻抗-电位测量（IMPE）
@@ -8435,30 +8928,6 @@ WHERE method_code = 'IMPT'
 -- 1. 参数字典表
 --    IMPE 参数定义
 -- -----------------------------
-INSERT INTO ec_param_def (
-    param_code, param_name_cn, param_name_en, data_type, unit,
-    precision_scale, default_component, value_domain_type,
-    standard_min, standard_max, standard_step,
-    placeholder_text, help_text, remark,
-    creator, modifier, is_deleted
-) VALUES (
-    'parameter',
-    '参数',
-    'Parameter',
-    'string',
-    NULL,
-    6,
-    'input',
-    'free',
-    NULL,
-    NULL,
-    NULL,
-    '请输入参数',
-    '说明',
-    'IMPE参数',
-    'system', 'system', 0
-)
-ON CONFLICT(param_code) DO NOTHING;
 INSERT INTO ec_param_def (
     param_code, param_name_cn, param_name_en, data_type, unit,
     precision_scale, default_component, value_domain_type,
@@ -8727,25 +9196,23 @@ SELECT
 FROM ec_method m
 JOIN ec_param_def p
 JOIN (
-    SELECT 'parameter' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '范围' AS doc_range_raw, '说明' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'init_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, '扫描起始直流电位' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'init_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, '扫描起始直流电位' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'final_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, '扫描终点直流电位' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'final_e' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 30 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -10 AS method_min, 10 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-10~10' AS doc_range_raw, '扫描终点直流电位' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'incr_e' AS param_code, 'scan' AS group_code, '扫描参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 30 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.001 AS method_min, 0.25 AS method_max, 0.01 AS method_step, '0.001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.001 - 0.25' AS doc_range_raw, '阶梯扫描步长' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'incr_e' AS param_code, 'scan' AS group_code, '扫描参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 40 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.001 AS method_min, 0.25 AS method_max, 0.01 AS method_step, '0.001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.001 - 0.25' AS doc_range_raw, '阶梯扫描步长' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'amplitude' AS param_code, 'pulse' AS group_code, '脉冲参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 40 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.001 AS method_min, 1.5 AS method_max, 0.1 AS method_step, '0.001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.001 - 1.5' AS doc_range_raw, '叠加交流扰动信号振幅' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'amplitude' AS param_code, 'pulse' AS group_code, '脉冲参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 50 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.001 AS method_min, 1.5 AS method_max, 0.1 AS method_step, '0.001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'V' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.001 - 1.5' AS doc_range_raw, '叠加交流扰动信号振幅' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'frequency' AS param_code, 'pulse' AS group_code, '脉冲参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 50 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.0001 AS method_min, 100000 AS method_max, 999.999999 AS method_step, '0.0001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'Hz' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.0001 - 100000' AS doc_range_raw, '交流信号频率范围' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'frequency' AS param_code, 'pulse' AS group_code, '脉冲参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 60 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 0 AS is_common, 0.0001 AS method_min, 100000 AS method_max, 999.999999 AS method_step, '0.0001' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'Hz' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0.0001 - 100000' AS doc_range_raw, '交流信号频率范围' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'cycles' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 60 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 1 AS method_min, 100 AS method_max, 1 AS method_step, '1' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, '< 10 Hz' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '1 - 100' AS doc_range_raw, '单频点测量重复次数' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'cycles' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 70 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 1 AS method_min, 100 AS method_max, 1 AS method_step, '1' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, '< 10 Hz' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '1 - 100' AS doc_range_raw, '单频点测量重复次数' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'quiet_time' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 70 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 0 AS method_min, 100000 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0 - 100000' AS doc_range_raw, '数据采集前电极稳定时间' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'quiet_time' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 80 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 0 AS method_min, 100000 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 's' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '0 - 100000' AS doc_range_raw, '数据采集前电极稳定时间' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'bias_dc_current' AS param_code, 'advanced_logic' AS group_code, '高级逻辑' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 80 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 1 AS is_advanced, 0 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '关闭/量程/开启' AS doc_range_raw, '实验期间直流极化控制' AS doc_desc_raw, 'IMPE参数' AS remark
     UNION ALL
-    SELECT 'bias_dc_current' AS param_code, 'advanced_logic' AS group_code, '高级逻辑' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 90 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 1 AS is_advanced, 0 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '关闭/量程/开启' AS doc_range_raw, '实验期间直流极化控制' AS doc_desc_raw, 'IMPE参数' AS remark
-    UNION ALL
-    SELECT 'sensitivity_scale' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 100 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 1e-12 AS method_min, 0.1 AS method_max, 1e-12 AS method_step, '1e-12' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '1e-12 - 0.1' AS doc_range_raw, '电流检测档位（自动/手动）' AS doc_desc_raw, 'IMPE参数' AS remark
+    SELECT 'sensitivity_scale' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 90 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, 1e-12 AS method_min, 0.1 AS method_max, 1e-12 AS method_step, '1e-12' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '1e-12 - 0.1' AS doc_range_raw, '电流检测档位（自动/手动）' AS doc_desc_raw, 'IMPE参数' AS remark
 ) cfg
 WHERE m.method_code = 'IMPE'
   AND p.param_code = cfg.param_code
@@ -8781,6 +9248,56 @@ WHERE method_code = 'IMPE'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '默认情况下，系统使用自动灵敏度量程。在实验过程中，系统会自动测试电流大小，并根据测试结果确定合适的灵敏度量程。这一自动设置通常能够很好地工作，满足大多数实验需求。但在某些特殊情况下，手动覆盖灵敏度量程设置可能会获得更好的结果。例如，当实验条件非常特殊，或者对测量精度有极高要求时，手动设置灵敏度量程可能更为合适。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'impe_init_final_diff_min',
+    '初始终止电位差最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"or":[{">=":[{"-":[{"var":"final_e"},{"var":"init_e"}]},0.01]},{">=":[{"-":[{"var":"init_e"},{"var":"final_e"}]},0.01]}]}',
+    '初始电位与终止电位差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '初始电位与终止电位差值必须大于等于 0.01 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'IMPE'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'impe_init_final_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'impe_init_final_diff_min' AS rule_code, 'init_e' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'impe_init_final_diff_min' AS rule_code, 'final_e' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'IMPE'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：计时电位法（CP）
@@ -9313,6 +9830,56 @@ WHERE method_code = 'CP'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '电流极性可以在达到指定的电位或指定的时间时进行切换。阴极极性和阳极极性的切换时间可以不同。但需要注意的是，即使选择了“时间切换”（Time switching）模式，如果达到限制电位，电流极性仍会被反转，以保护电极不受损坏。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'cp_high_low_limit_diff_min',
+    '电位上下限差值最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"and":[{">=":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},{">=":[{"-":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},0.01]}]}',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'CP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'cp_high_low_limit_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'cp_high_low_limit_diff_min' AS rule_code, 'high_e_limit' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'cp_high_low_limit_diff_min' AS rule_code, 'low_e_limit' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'CP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：电流扫描计时电位法（CPCR）
@@ -9604,6 +10171,89 @@ WHERE method_code = 'CPCR'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '在实验过程中，一旦数据量超过允许的最大点数，数据存储间隔将自动加倍。因此，即使实验时间意外延长，数据点也不会发生溢出。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'cpcr_high_low_limit_diff_min',
+    '电位上下限差值最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"and":[{">=":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},{">=":[{"-":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},0.01]}]}',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'CPCR'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'cpcr_high_low_limit_diff_min'
+  );
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'cpcr_init_final_current_diff_min',
+    '初始终止电流差值最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"or":[{">=":[{"-":[{"var":"final_current"},{"var":"init_current"}]},1e-9]},{">=":[{"-":[{"var":"init_current"},{"var":"final_current"}]},1e-9]}]}',
+    '初始电流与终止电流差值必须大于等于 1e-9 A',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '初始电流与终止电流差值必须大于等于 1e-9 A',
+    20,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'CPCR'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'cpcr_init_final_current_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'cpcr_high_low_limit_diff_min' AS rule_code, 'high_e_limit' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'cpcr_high_low_limit_diff_min' AS rule_code, 'low_e_limit' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'cpcr_init_final_current_diff_min' AS rule_code, 'init_current' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'cpcr_init_final_current_diff_min' AS rule_code, 'final_current' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'CPCR'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：多电流阶跃法（ISTEP）
@@ -9833,7 +10483,7 @@ SELECT
 FROM ec_method m
 JOIN ec_param_def p
 JOIN (
-    SELECT 'step_seq_1_12' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '' AS doc_desc_raw, 'ISTEP参数' AS remark
+    SELECT 'step_seq_1_12' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 10 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, NULL AS method_min, NULL AS method_max, NULL AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, NULL AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '' AS doc_range_raw, '步骤序列1-12' AS doc_desc_raw, 'ISTEP参数' AS remark
     UNION ALL
     SELECT 'step_i' AS param_code, 'base' AS group_code, '基础参数' AS group_name, 'basic' AS tab_code, '基础设置' AS tab_name, 20 AS display_order, 1 AS is_required, 1 AS is_visible, 1 AS is_editable, 0 AS is_advanced, 1 AS is_common, -2 AS method_min, 2 AS method_max, 1e-12 AS method_step, '0' AS default_value_text, 'input' AS ui_component, 'half' AS ui_width, 'A' AS suffix_text, NULL AS prefix_text, NULL AS validate_regex, NULL AS validate_message, NULL AS visible_condition, NULL AS enable_condition, '-2 ~ +2' AS doc_range_raw, '第i步施加的电流（阴极/阳极）' AS doc_desc_raw, 'ISTEP参数' AS remark
     UNION ALL
@@ -9901,6 +10551,87 @@ WHERE method_code = 'ISTEP'
       WHERE nn.method_id = ec_method.id AND nn.note_content = '实验后数据传输时的采样间隔自动调整：若实验结束后需要传输数据，且（步骤时间 * 循环次数 / 采样间隔）的计算结果超过 128K，采样间隔将自动增加。这一调整旨在确保数据传输的效率和准确性，避免因数据量过大而导致的传输问题。'
   );
 
+-- -----------------------------
+-- 4. 方法规则表
+-- -----------------------------
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'istep_step_time_min_warn',
+    '阶跃时间下限提示',
+    'warn',
+    'on_change',
+    'jsonlogic',
+    '{"<": [{"var": "step_time"}, 0.001]}',
+    NULL,
+    '阶跃时间小于 0.001 秒时该步将被忽略',
+    'warn',
+    NULL,
+    'warn',
+    '阶跃时间小于 0.001 秒时该步将被忽略',
+    10,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'ISTEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'istep_step_time_min_warn'
+  );
+INSERT INTO ec_method_rule (
+    method_id, rule_code, rule_name, rule_type, trigger_phase,
+    expression_type, expression_content,
+    error_message, warn_message, action_type, action_content,
+    severity, source_note, sort_no, status, creator, modifier, is_deleted
+)
+SELECT
+    id,
+    'istep_high_low_limit_diff_min',
+    '电位上下限差值最小校验',
+    'validate',
+    'on_submit',
+    'jsonlogic',
+    '{"and":[{">=":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},{">=":[{"-":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},0.01]}]}',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    NULL,
+    'block',
+    NULL,
+    'error',
+    '电位上限与电位下限差值必须大于等于 0.01 V',
+    20,
+    1,
+    'system', 'system', 0
+FROM ec_method
+WHERE method_code = 'ISTEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule rr
+      WHERE rr.method_id = ec_method.id AND rr.rule_code = 'istep_high_low_limit_diff_min'
+  );
+
+-- -----------------------------
+-- 5. 规则关联参数
+-- -----------------------------
+INSERT INTO ec_method_rule_param (rule_id, param_code, param_role, creator, modifier, is_deleted)
+SELECT r.id, v.param_code, v.param_role, 'system', 'system', 0
+FROM ec_method_rule r
+JOIN ec_method m ON r.method_id = m.id
+JOIN (
+    SELECT 'istep_step_time_min_warn' AS rule_code, 'step_time' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'istep_high_low_limit_diff_min' AS rule_code, 'high_e_limit' AS param_code, 'input' AS param_role
+    UNION ALL
+    SELECT 'istep_high_low_limit_diff_min' AS rule_code, 'low_e_limit' AS param_code, 'input' AS param_role
+) v ON r.rule_code = v.rule_code
+WHERE m.method_code = 'ISTEP'
+  AND NOT EXISTS (
+      SELECT 1 FROM ec_method_rule_param rp
+      WHERE rp.rule_id = r.id AND rp.param_code = v.param_code AND rp.param_role = v.param_role
+  );
 
 -- =========================================================
 -- 初始化：电化学噪声测量（ECN）

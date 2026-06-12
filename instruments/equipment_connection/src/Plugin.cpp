@@ -19,6 +19,7 @@
 #include <QtCore/QDataStream>
 #include <QtNetwork/QLocalSocket>
 #include <QtNetwork/QAbstractSocket>
+#include "DaemonIdentityLoader.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -387,7 +388,7 @@ bool almostEqual(const QVariant &a, const QVariant &b, double eps = 1e-6)
 void sendApplyCvResultToPrimary(const QString &setReqId, const QVariantMap &actual, const QVariantList &diffs, bool ok)
 {
     QLocalSocket socket;
-    socket.connectToServer(QStringLiteral("mshost_daemon"));
+    socket.connectToServer(DaemonIdentityLoader::loadFromAppDir().ipcServerName);
     if (!socket.waitForConnected(3000))
         return;
 
@@ -980,7 +981,7 @@ void EquipmentConnection::emitWorkstationSessionTraceAfterOpen()
             emit workstationTrace(
                 tr("说明：NetworkError 多为建连阶段被系统拦截或路由问题；若终端 nc 可连而此处仍失败，"
                    "请确认「本地网络」授权的是当前运行的同一可执行文件（可从关于/日志查看路径），"
-                   "并尝试在终端直接运行 build 目录下的 host-daemon 对比。"));
+                   "并尝试在终端直接运行 build 目录下的 ecws-daemon 对比。"));
         }
     }
 }

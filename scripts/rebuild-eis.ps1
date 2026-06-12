@@ -60,7 +60,7 @@ function Add-ToolchainToPath {
 
 Add-ToolchainToPath -CacheFile (Join-Path $BuildDir 'CMakeCache.txt')
 
-$names = @("host-daemon", "primary-host", "ew_app", "spectrometer")
+$names = @("ecws-daemon", "primary-host", "ew_app", "spectrometer")
 foreach ($n in $names) {
     Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }

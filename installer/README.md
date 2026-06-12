@@ -1,6 +1,6 @@
 # Windows 安装程序
 
-本目录包含 **Qt Installer Framework (IFW)** 配置，用于生成 `ec-host`（`host-daemon.exe`）的 Windows 离线安装包。
+本目录包含 **Qt Installer Framework (IFW)** 配置，用于生成 `ec-host`（`ecws-daemon.exe`）的 Windows 离线安装包。
 
 ## 前置条件
 
@@ -14,16 +14,16 @@
 
 ```powershell
 # 默认：自动选择 IFW，否则回退 NSIS
-powershell -File scripts/build-windows-installer.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1
 
 # 指定构建目录
-powershell -File scripts/build-windows-installer.ps1 -BuildDir build-mingw65-Release
+powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1 -BuildDir build-mingw65-Release
 
 # 强制使用 Qt IFW
-powershell -File scripts/build-windows-installer.ps1 -Generator IFW
+powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1 -Generator IFW
 
 # 强制使用 CPack NSIS
-powershell -File scripts/build-windows-installer.ps1 -Generator NSIS
+powershell -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1 -Generator NSIS
 ```
 
 环境变量（也可写入仓库根 `.local.env`）：
@@ -77,7 +77,7 @@ binarycreator --offline-only `
 ## 安装结果
 
 - 默认安装路径：`C:\Program Files\INESA\ecws\`
-- 主程序：`host-daemon.exe`
+- 主程序：`ecws-daemon.exe`
 - 快捷方式：开始菜单与桌面「电化学工作站」
 - 维护工具：`maintenancetool.exe`（IFW 安装包附带，用于修复/卸载）
 

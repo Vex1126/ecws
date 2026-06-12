@@ -223,7 +223,11 @@ PARAM_CODE_MAP: dict[str, str] = {
     "Number of Steps": "num_steps",
     "Potential (V)": "potential",
     "Current (A)": "current",
-    "Duration (s)": "duration",
+    "Electrolysis E (V)": "electrolysis_e",
+    "End Current Ratio": "end_current_ratio",
+    "Data Stor. Int. (s)": "data_stor_int",
+    "Preelec. E (V)": "preelec_e",
+    "Preelec. T. (s)": "preelec_t",
     "Time (s)": "time",
     "E Step (V)": "e_step",
     "I Step (A)": "i_step",
@@ -450,12 +454,49 @@ def infer_group(param_code: str, en_name: str) -> tuple[str, str]:
 
 SECTION_SKIP_RE = [
     re.compile(r"^notes$", re.I),
+    re.compile(r"^parameter$", re.I),
     re.compile(r"^(sweep|step|first dpa|second dpa|global)\s*:\s*$", re.I),
     re.compile(r"^seq\.\s", re.I),
     re.compile(r"^step\s*\d+\s*:", re.I),
     re.compile(r"^first\s+dpa\s*:\s*$", re.I),
     re.compile(r"^second\s+dpa\s*:\s*$", re.I),
 ]
+
+
+def detect_sheet_layout(ws) -> str:
+    header_cn = ws.cell(1, 6).value
+    if header_cn and str(header_cn).strip() == "参数":
+        return "be"
+    return "standard"
+
+
+def read_row_fields(ws, row: int, layout: str) -> tuple[str, str, str, str, str]:
+    en_s = str(ws.cell(row, 1).value or "").strip()
+    if layout == "be":
+        cn = ws.cell(row, 6).value
+        cn_range = ws.cell(row, 7).value
+        en_range = ws.cell(row, 3).value
+        cn_desc = None
+        en_desc = ws.cell(row, 4).value
+    else:
+        cn = ws.cell(row, 5).value
+        cn_range = ws.cell(row, 6).value
+        en_range = ws.cell(row, 2).value
+        cn_desc = ws.cell(row, 7).value
+        en_desc = ws.cell(row, 3).value
+    cn_name = str(cn).strip() if cn else en_s
+    range_text = str(cn_range or en_range or "").strip()
+    cn_desc_s = str(cn_desc or en_desc or "").strip()
+    en_desc_s = str(en_desc or "").strip()
+    return en_s, cn_name, range_text, cn_desc_s, en_desc_s
+
+
+def is_table_header_row(en_s: str, cn_name: str, range_text: str) -> bool:
+    if en_s.lower() == "parameter":
+        return True
+    if cn_name == "参数" and range_text in ("范围", "Range", "说明", "Description"):
+        return True
+    return False
 
 
 def is_section_header(en_s: str, cn_name: str, range_text: str) -> bool:
@@ -490,10 +531,12 @@ def parse_sheet(ws) -> dict:
     notes = []
     section = ""
     seen_codes: dict[str, int] = {}
+    layout = detect_sheet_layout(ws)
+    note_cn_col = 6 if layout == "be" else 5
 
     for r in range(2, ws.max_row + 1):
         en = ws.cell(r, 1).value
-        cn_peek = ws.cell(r, 5).value
+        cn_peek = ws.cell(r, note_cn_col).value
         if not en and not cn_peek:
             section = ""
             continue
@@ -503,15 +546,13 @@ def parse_sheet(ws) -> dict:
         if en_s.lower() == "notes":
             for nr in range(r + 1, ws.max_row + 1):
                 en_note = ws.cell(nr, 1).value
-                cn_note = ws.cell(nr, 5).value
+                cn_note = ws.cell(nr, note_cn_col).value
                 if en_note:
                     notes.append({"en": str(en_note).strip(), "cn": str(cn_note).strip() if cn_note else ""})
             break
-        cn = ws.cell(r, 5).value
-        cn_range = ws.cell(r, 6).value
-        en_range = ws.cell(r, 2).value
-        range_text = str(cn_range or en_range or "").strip()
-        cn_name = str(cn).strip() if cn else en_s
+        en_s, cn_name, range_text, cn_desc, en_desc = read_row_fields(ws, r, layout)
+        if is_table_header_row(en_s, cn_name, range_text):
+            continue
         if re.match(r"^seq\.\s", en_s, re.I):
             section = ""
             continue
@@ -525,8 +566,6 @@ def parse_sheet(ws) -> dict:
             if sec_key in ("sweep", "step", "first dpa", "second dpa", "global"):
                 section = sec_key.replace(" ", "_")
             continue
-        cn_desc = str(ws.cell(r, 7).value or ws.cell(r, 3).value or "").strip()
-        en_desc = str(ws.cell(r, 3).value or "").strip()
         base_code = param_code_from_name(en_s)
         code = section_prefix(section, base_code)
         if code in seen_codes:
@@ -555,7 +594,7 @@ def parse_sheet(ws) -> dict:
                 "standard_step": step,
                 "help_text": cn_desc or en_desc,
                 "doc_range_raw": range_text,
-                "doc_desc_raw": cn_desc or en_desc,
+                "doc_desc_raw": cn_desc or en_desc or cn_name,
                 "default_value": default_value(data_type, lo, hi, range_text),
                 "ui_component": component if component != "switch" else "switch",
                 "group_code": infer_group(code, en_s)[0],
@@ -664,7 +703,164 @@ RULE_PATTERNS = [
         "params": [("auto_sens", "input"), ("scan_rate", "input")],
         "requires": {"auto_sens", "scan_rate"},
     },
+    {
+        "match": r"E3 and Final E should be at least 0\.01 V apart",
+        "rule_code_tpl": "{mc}_e3_final_diff_min",
+        "rule_name": "E3与终止电位差最小校验",
+        "expr": '{"or":[{">=":[{"-":[{"var":"final_e"},{"var":"e3"}]},0.01]},{">=":[{"-":[{"var":"e3"},{"var":"final_e"}]},0.01]}]}',
+        "error": "E3 与终止电位差值必须大于等于 0.01 V",
+        "params": [("e3", "input"), ("final_e", "input")],
+        "requires": {"e3", "final_e"},
+    },
+    {
+        "match": r"step time is less than 0\.001|duration less than 0\.001 sec|阶跃时间.*0\.001",
+        "rule_code_tpl": "{mc}_step_time_min_warn",
+        "rule_name": "阶跃时间下限提示",
+        "rule_type": "warn",
+        "trigger": "on_change",
+        "expr": '{"<": [{"var": "step_time"}, 0.001]}',
+        "warn": "阶跃时间小于 0.001 秒时该步将被忽略",
+        "action": "warn",
+        "params": [("step_time", "input")],
+        "requires": {"step_time"},
+    },
+    {
+        "match": r"end current ratio is zero, electrolysis will continue forever|终止电流比为零",
+        "rule_code_tpl": "{mc}_end_current_ratio_zero_warn",
+        "rule_name": "终止电流阈值为零提示",
+        "rule_type": "warn",
+        "trigger": "on_change",
+        "expr": '{"==": [{"var": "end_current_ratio"}, 0]}',
+        "warn": "终止电流阈值为 0 时电解将持续进行，需手动停止",
+        "action": "warn",
+        "params": [("end_current_ratio", "input")],
+        "requires": {"end_current_ratio"},
+    },
+    {
+        "match": r"stripping current is set to zero|controlled stripping current is set to zero|溶出电流.*为零",
+        "rule_code_tpl": "{mc}_stripping_current_zero_warn",
+        "rule_name": "溶出电流为零提示",
+        "rule_type": "warn",
+        "trigger": "on_change",
+        "expr": '{"==": [{"var": "stripping_curr"}, 0]}',
+        "warn": "溶出电流为 0 时对电极实际上未连接",
+        "action": "warn",
+        "params": [("stripping_curr", "input")],
+        "requires": {"stripping_curr"},
+    },
+    {
+        "match": r"If the sampling interval is smaller than the actual time required for sampling",
+        "rule_code_tpl": "{mc}_sample_interval_auto_adjust_warn",
+        "rule_name": "采样间隔自动调整提示",
+        "rule_type": "warn",
+        "trigger": "on_submit",
+        "expr": '{"<": [{"var": "sample_interval"}, 0.001]}',
+        "warn": "采样间隔小于测量所需时间时将自动调整",
+        "action": "warn",
+        "params": [("sample_interval", "input")],
+        "requires": {"sample_interval"},
+    },
+    {
+        "match": r"potential difference between Init E, Final E, and Step E should be less than 13\.1",
+        "rule_code_tpl": "{mc}_init_step_potential_span_max",
+        "rule_name": "初始与阶跃电位跨度校验",
+        "expr": '{"<=":[{"abs":[{"-":[{"var":"step_e"},{"var":"init_e"}]}]},13.1]}',
+        "error": "初始电位与阶跃电位之差不能超过 13.1 V",
+        "params": [("init_e", "input"), ("step_e", "input")],
+        "requires": {"init_e", "step_e"},
+    },
+    {
+        "match": r"potential differences between Init E, Final E, and Step E should be less than 13\.1",
+        "rule_code_tpl": "{mc}_ssf_potential_span_max",
+        "rule_name": "扫描/阶跃电位跨度校验",
+        "expr": '{"and":[{"<=":[{"abs":[{"-":[{"var":"sweep_final_e"},{"var":"sweep_init_e"}]}]},13.1]},{"<=":[{"abs":[{"-":[{"var":"step_step_e"},{"var":"sweep_init_e"}]}]},13.1]},{"<=":[{"abs":[{"-":[{"var":"step_step_e"},{"var":"sweep_final_e"}]}]},13.1]}]}',
+        "error": "扫描/阶跃相关电位之差均不能超过 13.1 V",
+        "params": [
+            ("sweep_init_e", "input"),
+            ("sweep_final_e", "input"),
+            ("step_step_e", "input"),
+        ],
+        "requires": {"sweep_init_e", "sweep_final_e", "step_step_e"},
+    },
+    {
+        "match": r"difference between its Init E and Final E is less than 0\.01 V",
+        "rule_code_tpl": "{mc}_sweep_init_final_diff_min",
+        "rule_name": "扫描初始终止电位差最小校验",
+        "expr": '{"or":[{">=":[{"-":[{"var":"sweep_final_e"},{"var":"sweep_init_e"}]},0.01]},{">=":[{"-":[{"var":"sweep_init_e"},{"var":"sweep_final_e"}]},0.01]}]}',
+        "error": "扫描初始电位与终止电位差值必须大于等于 0.01 V",
+        "params": [("sweep_init_e", "input"), ("sweep_final_e", "input")],
+        "requires": {"sweep_init_e", "sweep_final_e"},
+    },
 ]
+
+IMPLICIT_RULES = [
+    {
+        "rule_code_tpl": "{mc}_high_low_limit_diff_min",
+        "rule_name": "电位上下限差值最小校验",
+        "expr": '{"and":[{">=":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},{">=":[{"-":[{"var":"high_e_limit"},{"var":"low_e_limit"}]},0.01]}]}',
+        "error": "电位上限与电位下限差值必须大于等于 0.01 V",
+        "params": [("high_e_limit", "input"), ("low_e_limit", "input")],
+        "requires": {"high_e_limit", "low_e_limit"},
+    },
+    {
+        "rule_code_tpl": "{mc}_init_final_current_diff_min",
+        "rule_name": "初始终止电流差值最小校验",
+        "expr": '{"or":[{">=":[{"-":[{"var":"final_current"},{"var":"init_current"}]},1e-9]},{">=":[{"-":[{"var":"init_current"},{"var":"final_current"}]},1e-9]}]}',
+        "error": "初始电流与终止电流差值必须大于等于 1e-9 A",
+        "params": [("init_current", "input"), ("final_current", "input")],
+        "requires": {"init_current", "final_current"},
+    },
+    {
+        "rule_code_tpl": "{mc}_init_final_diff_min",
+        "rule_name": "初始终止电位差最小校验",
+        "expr": '{"or":[{">=":[{"-":[{"var":"final_e"},{"var":"init_e"}]},0.01]},{">=":[{"-":[{"var":"init_e"},{"var":"final_e"}]},0.01]}]}',
+        "error": "初始电位与终止电位差值必须大于等于 0.01 V",
+        "params": [("init_e", "input"), ("final_e", "input")],
+        "requires": {"init_e", "final_e"},
+    },
+    {
+        "rule_code_tpl": "{mc}_freq_range_order",
+        "rule_name": "阻抗频率范围顺序校验",
+        "expr": '{">": [{"var": "high_freq"}, {"var": "low_freq"}]}',
+        "error": "高频上限必须大于低频下限",
+        "params": [("high_freq", "input"), ("low_freq", "input")],
+        "requires": {"high_freq", "low_freq"},
+    },
+]
+
+
+def _append_rule(
+    rules: list[dict],
+    seen: set[str],
+    method_code: str,
+    spec: dict,
+    *,
+    rule_type: str = "validate",
+    trigger: str = "on_submit",
+    action: str = "block",
+) -> None:
+    mc = method_code.lower().replace("-", "_")
+    rule_code = spec["rule_code_tpl"].format(mc=mc)
+    if rule_code in seen:
+        return
+    seen.add(rule_code)
+    resolved_type = spec.get("rule_type", rule_type)
+    rules.append(
+        {
+            "rule_code": rule_code,
+            "rule_name": spec["rule_name"],
+            "rule_type": resolved_type,
+            "trigger_phase": spec.get("trigger", trigger),
+            "expression_content": spec["expr"],
+            "error_message": spec.get("error"),
+            "warn_message": spec.get("warn"),
+            "action_type": spec.get("action", action),
+            "action_content": spec.get("action_content"),
+            "severity": "warn" if resolved_type == "warn" else "error",
+            "source_note": spec.get("warn") or spec.get("error") or spec["rule_name"],
+            "rule_params": spec.get("params", []),
+        }
+    )
 
 
 def extract_rules(method_code: str, notes: list[dict], param_codes: set[str]) -> list[dict]:
@@ -679,26 +875,7 @@ def extract_rules(method_code: str, notes: list[dict], param_codes: set[str]) ->
         if "requires" in pat:
             if not pat["requires"].issubset(param_codes):
                 continue
-            rule_code = pat["rule_code_tpl"].format(mc=mc)
-            if rule_code in seen:
-                continue
-            seen.add(rule_code)
-            rules.append(
-                {
-                    "rule_code": rule_code,
-                    "rule_name": pat["rule_name"],
-                    "rule_type": pat.get("rule_type", "validate"),
-                    "trigger_phase": pat.get("trigger", "on_submit"),
-                    "expression_content": pat["expr"],
-                    "error_message": pat.get("error"),
-                    "warn_message": pat.get("warn"),
-                    "action_type": pat.get("action", "block"),
-                    "action_content": pat.get("action_content"),
-                    "severity": "warn" if pat.get("rule_type") == "warn" else "error",
-                    "source_note": pat.get("warn") or pat.get("error"),
-                    "rule_params": pat.get("params", []),
-                }
-            )
+            _append_rule(rules, seen, method_code, pat)
         elif "requires_init_final" in pat:
             if pat["requires_init_final"].issubset(param_codes):
                 rule_code = pat["rule_code_tpl"].format(mc=mc)
@@ -740,6 +917,12 @@ def extract_rules(method_code: str, notes: list[dict], param_codes: set[str]) ->
                             "rule_params": pat["params_high_low"],
                         }
                     )
+
+    for spec in IMPLICIT_RULES:
+        if not spec["requires"].issubset(param_codes):
+            continue
+        _append_rule(rules, seen, method_code, spec)
+
     return rules
 
 

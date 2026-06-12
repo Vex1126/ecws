@@ -27,5 +27,10 @@
         "footerLeft": "本系统操作将被审计记录 | 仅限授权人员使用",
         "footerRight": "V3.2.1 | 2026 上海仪电科学仪器股份有限公司",
         "icon": ""
+    },
+    "daemon": {
+        "executableBasename": "ecws-daemon",
+        "lockFileBasename": "ecws_daemon.lock",
+        "ipcServerName": "ecws_daemon"
     }
 }

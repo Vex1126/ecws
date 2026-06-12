@@ -159,7 +159,8 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-Require-File (Join-Path $pkgDataDir "host-daemon.exe") "staged host-daemon.exe"
+$daemonExe = if ($Env:EC_HOST_DAEMON_EXE_NAME) { $Env:EC_HOST_DAEMON_EXE_NAME } else { "ecws-daemon" }
+Require-File (Join-Path $pkgDataDir "$daemonExe.exe") "staged daemon executable"
 
 $useIfw = $false
 $useNsis = $false

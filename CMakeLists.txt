@@ -19,7 +19,11 @@ enable_testing()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# 运行时产物（Windows 下 .exe / .dll，Unix 下部分共享库）统一到 build 根下的 bin/，便于 host-daemon 单目录启动。
+if(NOT EC_HOST_DAEMON_EXE_NAME)
+    set(EC_HOST_DAEMON_EXE_NAME "ecws-daemon" CACHE STRING "Daemon executable base name (without .exe)")
+endif()
+
+# 运行时产物（Windows 下 .exe / .dll，Unix 下部分共享库）统一到 build 根下的 bin/，便于 ecws-daemon 单目录启动。
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # 静态库与导入库放到 lib/，避免与运行时 DLL 混放
