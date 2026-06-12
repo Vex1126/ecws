@@ -27,6 +27,7 @@ Rectangle {
         return n
     }
     readonly property int offlineCount: Math.max(0, devices.length - onlineCount)
+    readonly property color accentFg: "#06B6D4"
 
     ColumnLayout {
         anchors.fill: parent
@@ -139,14 +140,16 @@ Rectangle {
 
                         delegate: Rectangle {
                             required property var modelData
+                            readonly property bool online: String(modelData.status) === "online"
                             readonly property bool selected: String(modelData.id) === root.selectedDeviceId
-                            readonly property bool activated: String(modelData.id) === root.activeDeviceId
+                            readonly property bool activated: online && String(modelData.id) === root.activeDeviceId
+                            readonly property bool checkboxEnabled: online && !root.locked
 
                             width: listCol.width
                             height: 86
                             radius: 8
-                            border.width: 1
-                            border.color: selected ? "#8CB6E9" : Theme.borderColor
+                            border.width: activated ? 2 : 1
+                            border.color: selected ? "#8CB6E9" : (activated ? "#93C5FD" : Theme.borderColor)
                             color: selected ? "#F1F6FC" : "#F8FAFD"
 
                             RowLayout {
@@ -154,26 +157,41 @@ Rectangle {
                                 anchors.margins: 10
                                 spacing: 10
 
-                                Rectangle {
+                                Item {
                                     width: 22
                                     height: 22
-                                    radius: 11
-                                    color: "transparent"
 
                                     SVG {
                                         anchors.centerIn: parent
                                         width: 18
                                         height: 18
+                                        opacity: checkboxEnabled ? 1.0 : 0.5
                                         iconName: activated ? "checkCircle" : "circle"
                                         iconColor: activated ? Theme.inesaPrimaryBlue : Theme.textSecondary
                                         strokeWidth: 1.5
                                     }
 
                                     MouseArea {
+                                        id: activateMouse
                                         anchors.fill: parent
-                                        enabled: String(modelData.status) === "online" && !root.locked
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: root.activeToggleRequested(String(modelData.id))
+                                        hoverEnabled: true
+                                        cursorShape: checkboxEnabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
+                                        onClicked: {
+                                            if (checkboxEnabled)
+                                                root.activeToggleRequested(String(modelData.id))
+                                        }
+
+                                        ToolTip.visible: containsMouse
+                                        ToolTip.delay: 300
+                                        ToolTip.text: {
+                                            if (root.locked)
+                                                return qsTr("设备运行中，无法修改激活状态")
+                                            if (!online)
+                                                return qsTr("离线设备无法激活")
+                                            if (activated)
+                                                return qsTr("点击取消激活")
+                                            return qsTr("点击激活设备")
+                                        }
                                     }
                                 }
 
@@ -181,80 +199,102 @@ Rectangle {
                                     width: 26
                                     height: 26
                                     radius: 6
-                                    color: String(modelData.status) === "online" ? "#ECFDF3" : "#F1F5F9"
+                                    color: online ? "#ECFDF3" : "#F1F5F9"
 
                                     SVG {
                                         anchors.centerIn: parent
                                         width: 14
                                         height: 14
-                                        iconName: String(modelData.status) === "online" ? "wifi" : "wifiOff"
-                                        iconColor: String(modelData.status) === "online" ? Theme.successColor : Theme.textSecondary
+                                        iconName: online ? "wifi" : "wifiOff"
+                                        iconColor: online ? Theme.successColor : Theme.textSecondary
                                         strokeWidth: 1.5
                                     }
                                 }
 
-                                Column {
+                                Item {
                                     Layout.fillWidth: true
-                                    spacing: 3
+                                    implicitHeight: infoCol.implicitHeight
 
-                                    RowLayout {
+                                    Column {
+                                        id: infoCol
                                         width: parent.width
+                                        spacing: 3
+
+                                        RowLayout {
+                                            width: parent.width
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: String(modelData.name || "-")
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                                color: Theme.textPrimary
+                                                elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                visible: activated
+                                                radius: 4
+                                                border.width: 1
+                                                border.color: "#93C5FD"
+                                                color: "#DBEAFE"
+                                                implicitWidth: 48
+                                                implicitHeight: 18
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    text: qsTr("已激活")
+                                                    font.pixelSize: 11
+                                                    color: Theme.inesaPrimaryBlue
+                                                }
+                                            }
+                                        }
+
                                         Label {
-                                            Layout.fillWidth: true
-                                            text: String(modelData.name || "-")
-                                            font.pixelSize: 13
-                                            font.weight: Font.Medium
-                                            color: Theme.textPrimary
-                                            elide: Text.ElideRight
+                                            text: String(modelData.id || "-")
+                                            font.pixelSize: 11
+                                            color: Theme.textSecondary
                                         }
-                                        Rectangle {
-                                            visible: activated
-                                            radius: 4
-                                            border.width: 1
-                                            border.color: "#93C5FD"
-                                            color: "#DBEAFE"
-                                            implicitWidth: 48
-                                            implicitHeight: 18
-                                            Label {
-                                                anchors.centerIn: parent
-                                                text: qsTr("已激活")
-                                                font.pixelSize: 11
-                                                color: Theme.inesaPrimaryBlue
+
+                                        Row {
+                                            spacing: 6
+                                            Rectangle {
+                                                radius: 4
+                                                border.width: 1
+                                                border.color: online ? "#86EFAC" : "#CBD5E1"
+                                                color: online ? "#DCFCE7" : "#F1F5F9"
+                                                implicitHeight: 18
+                                                implicitWidth: 34
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    text: online ? qsTr("在线") : qsTr("离线")
+                                                    font.pixelSize: 11
+                                                    color: online ? Theme.successColor : Theme.textSecondary
+                                                }
+                                            }
+                                            Rectangle {
+                                                visible: Number(modelData.activeChannels || 0) > 0
+                                                radius: 4
+                                                border.width: 1
+                                                border.color: "#67E8F9"
+                                                color: "#ECFEFF"
+                                                implicitHeight: 18
+                                                implicitWidth: runningLabel.implicitWidth + 12
+                                                Label {
+                                                    id: runningLabel
+                                                    anchors.centerIn: parent
+                                                    text: qsTr("%1通道运行中").arg(Number(modelData.activeChannels || 0))
+                                                    font.pixelSize: 11
+                                                    color: root.accentFg
+                                                }
                                             }
                                         }
                                     }
 
-                                    Label {
-                                        text: String(modelData.id || "-")
-                                        font.pixelSize: 11
-                                        color: Theme.textSecondary
-                                    }
-
-                                    Row {
-                                        spacing: 6
-                                        Rectangle {
-                                            radius: 4
-                                            border.width: 1
-                                            border.color: String(modelData.status) === "online" ? "#86EFAC" : "#CBD5E1"
-                                            color: String(modelData.status) === "online" ? "#DCFCE7" : "#F1F5F9"
-                                            implicitHeight: 18
-                                            implicitWidth: 34
-                                            Label {
-                                                anchors.centerIn: parent
-                                                text: String(modelData.status) === "online" ? qsTr("在线") : qsTr("离线")
-                                                font.pixelSize: 11
-                                                color: String(modelData.status) === "online" ? Theme.successColor : Theme.textSecondary
-                                            }
-                                        }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.deviceSelected(String(modelData.id))
                                     }
                                 }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.deviceSelected(String(modelData.id))
                             }
                         }
                     }

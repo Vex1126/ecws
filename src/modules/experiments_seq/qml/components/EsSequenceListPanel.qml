@@ -19,14 +19,24 @@ Rectangle {
     border.width: 1
     border.color: "#E8E8E8"
     implicitWidth: 280
+    readonly property int naturalContentHeight: 32
+            + headerRow.implicitHeight
+            + 16
+            + (root.sequences.length === 0 ? 72 : sequenceList.implicitHeight)
+            + 16
+            + (limitCol.implicitHeight + 24)
+    implicitHeight: naturalContentHeight
 
     ColumnLayout {
+        id: panelLayout
         anchors.fill: parent
         anchors.margins: 16
         spacing: 16
 
         RowLayout {
+            id: headerRow
             Layout.fillWidth: true
+
             Label {
                 Layout.fillWidth: true
                 text: qsTr("通道 %1 序列").arg(root.activeChannel + 1)
@@ -59,87 +69,97 @@ Rectangle {
             }
         }
 
-        ColumnLayout {
+        Item {
+            id: sequenceBody
             Layout.fillWidth: true
-            spacing: 8
+            Layout.fillHeight: true
+            Layout.preferredHeight: root.sequences.length === 0 ? 72 : sequenceList.implicitHeight
+            Layout.minimumHeight: root.sequences.length === 0 ? 72 : 0
 
-            Repeater {
-                model: root.sequences
+            ColumnLayout {
+                id: sequenceList
+                width: parent.width
+                visible: root.sequences.length > 0
+                spacing: 8
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: seqCol.implicitHeight + 24
-                    radius: 8
-                    property var seq: modelData || {}
-                    property bool selected: String(seq.id || "") === root.selectedSequenceId
-                    color: selected ? "#1A206DB1" : (seqMouse.containsMouse ? "#0D206DB1" : "#33F5F5F5")
-                    border.width: 1
-                    border.color: selected ? Theme.inesaPrimaryBlue : "#E8E8E8"
+                Repeater {
+                    model: root.sequences
 
-                    ColumnLayout {
-                        id: seqCol
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: seqCol.implicitHeight + 24
+                        radius: 8
+                        property var seq: modelData || {}
+                        property bool selected: String(seq.id || "") === root.selectedSequenceId
+                        color: selected ? "#1A206DB1" : (seqMouse.containsMouse ? "#0D206DB1" : "#33F5F5F5")
+                        border.width: 1
+                        border.color: selected ? Theme.inesaPrimaryBlue : "#E8E8E8"
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        ColumnLayout {
+                            id: seqCol
+                            anchors.fill: parent
+                            anchors.margins: 12
                             spacing: 8
-                            Label {
+
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: String(seq.name || "")
-                                font.pixelSize: 14
-                                font.weight: Font.Medium
-                                color: "#1D2129"
-                                elide: Text.ElideRight
+                                spacing: 8
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: String(seq.name || "")
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    color: "#1D2129"
+                                    elide: Text.ElideRight
+                                }
+                                SVG {
+                                    visible: seq.isLocked === true
+                                    width: 14
+                                    height: 14
+                                    iconName: "lock"
+                                    iconColor: "#FF7D00"
+                                    strokeWidth: 1.5
+                                }
+                                Rectangle {
+                                    visible: seq.isRunning === true
+                                    width: 8
+                                    height: 8
+                                    radius: 4
+                                    color: "#52C41A"
+                                }
                             }
-                            SVG {
-                                visible: seq.isLocked === true
-                                width: 14
-                                height: 14
-                                iconName: "lock"
-                                iconColor: "#FF7D00"
-                                strokeWidth: 1.5
-                            }
-                            Rectangle {
-                                visible: seq.isRunning === true
-                                width: 8
-                                height: 8
-                                radius: 4
-                                color: "#52C41A"
+
+                            Label {
+                                text: (seq.steps ? seq.steps.length : 0) + qsTr(" 个步骤 • ") + String(seq.createdAt || "")
+                                font.pixelSize: 12
+                                color: "#86909C"
                             }
                         }
 
-                        Label {
-                            text: (seq.steps ? seq.steps.length : 0) + qsTr(" 个步骤 • ") + String(seq.createdAt || "")
-                            font.pixelSize: 12
-                            color: "#86909C"
+                        MouseArea {
+                            id: seqMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.sequenceSelected(String(seq.id || ""))
                         }
-                    }
-
-                    MouseArea {
-                        id: seqMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.sequenceSelected(String(seq.id || ""))
                     }
                 }
             }
 
             Label {
-                Layout.fillWidth: true
+                anchors.centerIn: parent
                 visible: root.sequences.length === 0
+                width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("暂无序列")
                 font.pixelSize: 13
                 color: "#86909C"
-                topPadding: 24
-                bottomPadding: 24
             }
         }
 
         Rectangle {
+            id: limitPanel
             Layout.fillWidth: true
             Layout.preferredHeight: limitCol.implicitHeight + 24
             radius: 8

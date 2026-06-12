@@ -12,6 +12,7 @@ Popup {
     property string methodNameEn: ""
     property string diagramId: ""
     property bool readOnly: false
+    property bool sequenceMode: false
     property var paramValues: ({})
 
     readonly property string displayMethodName: root.methodNameEn.length > 0
@@ -40,12 +41,21 @@ Popup {
     }
 
     function reloadParameters() {
+        reloadParametersFromValues({})
+    }
+
+    function reloadParametersFromValues(existingValues) {
         parameters = MethodLibraryStore.parameterConfig(methodId, methodNameEn)
-        var saved = MethodLibraryStore.savedParamValues(methodId, methodNameEn)
+        var saved = sequenceMode ? ({}) : MethodLibraryStore.savedParamValues(methodId, methodNameEn)
         var values = {}
         for (var i = 0; i < parameters.length; ++i) {
             var p = parameters[i]
-            values[p.name] = (saved[p.name] !== undefined) ? saved[p.name] : p.defaultValue
+            if (existingValues[p.name] !== undefined)
+                values[p.name] = existingValues[p.name]
+            else if (saved[p.name] !== undefined)
+                values[p.name] = saved[p.name]
+            else
+                values[p.name] = p.defaultValue
         }
         initialValues = values
         paramValues = values
@@ -70,10 +80,13 @@ Popup {
     }
 
     function saveParameters() {
-        var result = MethodLibraryStore.saveMethodParameters(methodId, methodNameEn, paramValues)
+        var result = sequenceMode
+                     ? MethodLibraryStore.validateMethodParameters(methodId, methodNameEn, paramValues)
+                     : MethodLibraryStore.saveMethodParameters(methodId, methodNameEn, paramValues)
         if (result.ok) {
             initialValues = JSON.parse(JSON.stringify(paramValues))
             saveRequested(paramValues)
+            sequenceMode = false
             root.close()
             return
         }
@@ -113,6 +126,7 @@ Popup {
     function openForMethod(method, viewOnly) {
         if (!method)
             return
+        sequenceMode = false
         readOnly = viewOnly === true
         methodId = String(method.id || "")
         methodName = String(method.name || "")
@@ -123,7 +137,25 @@ Popup {
         open()
     }
 
-    onClosed: readOnly = false
+    function openForSequenceStep(method, stepConfig) {
+        if (!method)
+            return
+        sequenceMode = true
+        readOnly = false
+        methodId = String(method.id || "")
+        methodName = String(method.name || "")
+        var cfg = stepConfig || {}
+        var code = String(cfg.methodNameEn || method.methodCode || method.nameEn || "")
+        methodNameEn = code
+        diagramId = String(method.diagramId || MethodLibraryStore.diagramIdForNameEn(methodNameEn))
+        reloadParametersFromValues(cfg.paramValues || MethodLibraryStore.defaultParamValues(methodId, methodNameEn))
+        open()
+    }
+
+    onClosed: {
+        readOnly = false
+        sequenceMode = false
+    }
 
     onOpened: {
         if (methodId.length > 0 || methodNameEn.length > 0)

@@ -4,17 +4,20 @@ project(primary_ui LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick Sql)
 
 add_library(primary_ui SHARED
     cpp/Plugin.cpp
     cpp/Plugin.h
+    cpp/EcDeviceManagementStore.cpp
+    cpp/EcDeviceManagementStore.h
 )
 
 target_link_libraries(primary_ui PRIVATE
     Qt6::Core
     Qt6::Qml
     Qt6::Quick
+    Qt6::Sql
 )
 
 target_include_directories(primary_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
@@ -29,6 +32,7 @@ qt_add_qml_module(primary_ui
         qml/LoginView.qml
         qml/dialogs/EcExitConfirmDialog.qml
         qml/dialogs/EcAddDeviceDialog.qml
+        qml/dialogs/EcDeleteDeviceConfirmDialog.qml
         qml/home/EcHomeContent.qml
         qml/home/ec/EcHomeSidebarSection.qml
         qml/home/ec/EcHomeTitleSection.qml

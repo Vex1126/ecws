@@ -783,6 +783,99 @@ QVariantMap MethodLibraryStore::buildParamMaps(const QVariantList &config,
     return nameByCode;
 }
 
+QVariantMap MethodLibraryStore::enrichValidationResult(const QVariantList &config,
+                                                     const QVariantMap &validation) const
+{
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), validation.value(QStringLiteral("ok")).toBool());
+    result.insert(QStringLiteral("message"), validation.value(QStringLiteral("message")));
+
+    QVariantMap nameByCode;
+    for (const auto &entry : config) {
+        const auto param = entry.toMap();
+        const auto name = param.value(QStringLiteral("name")).toString();
+        const auto code = param.value(QStringLiteral("code")).toString();
+        if (!name.isEmpty() && !code.isEmpty())
+            nameByCode.insert(code, name);
+    }
+
+    QVariantList enrichedErrors;
+    QStringList lines;
+    for (const auto &entry : validation.value(QStringLiteral("errors")).toList()) {
+        auto err = entry.toMap();
+        const auto code = err.value(QStringLiteral("paramCode")).toString();
+        if (err.value(QStringLiteral("paramName")).toString().isEmpty() && nameByCode.contains(code))
+            err.insert(QStringLiteral("paramName"), nameByCode.value(code));
+
+        const auto paramName = err.value(QStringLiteral("paramName")).toString();
+        const auto message = err.value(QStringLiteral("message")).toString();
+        if (!paramName.isEmpty() && !message.isEmpty())
+            lines.append(QStringLiteral("%1：%2").arg(paramName, message));
+        else if (!message.isEmpty())
+            lines.append(message);
+        else if (!paramName.isEmpty())
+            lines.append(paramName);
+        enrichedErrors.append(err);
+    }
+
+    if (!enrichedErrors.isEmpty()) {
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("errors"), enrichedErrors);
+        result.insert(QStringLiteral("message"),
+                      lines.isEmpty() ? QStringLiteral("参数校验失败") : lines.join(QStringLiteral("\n")));
+    } else if (!result.contains(QStringLiteral("message"))
+               || result.value(QStringLiteral("message")).toString().isEmpty()) {
+        result.insert(QStringLiteral("message"), QString());
+    }
+
+    return result;
+}
+
+QVariantMap MethodLibraryStore::defaultParamValues(const QString &methodId,
+                                                   const QString &methodNameEn) const
+{
+    QVariantMap values;
+    const auto config = parameterConfig(methodId, methodNameEn);
+    const auto saved = savedParamValues(methodId, methodNameEn);
+    for (const auto &entry : config) {
+        const auto param = entry.toMap();
+        const auto name = param.value(QStringLiteral("name")).toString();
+        if (name.isEmpty())
+            continue;
+        if (saved.contains(name))
+            values.insert(name, saved.value(name));
+        else
+            values.insert(name, param.value(QStringLiteral("defaultValue")));
+    }
+    return values;
+}
+
+QVariantMap MethodLibraryStore::validateMethodParameters(const QString &methodId,
+                                                         const QString &methodNameEn,
+                                                         const QVariantMap &paramValuesByName) const
+{
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("errors"), QVariantList{});
+    result.insert(QStringLiteral("message"), QString());
+
+    const auto config = parameterConfig(methodId, methodNameEn);
+    QVariantMap valuesByCode;
+    buildParamMaps(config, paramValuesByName, &valuesByCode);
+    const auto methodCode = resolveMethodCode(methodId, methodNameEn);
+
+    if (!ensureDatabase() || methodCode.isEmpty()) {
+        result.insert(QStringLiteral("message"), QStringLiteral("数据库不可用或方法无效"));
+        return result;
+    }
+
+    const auto validation = m_database->validateMethodParameters(methodCode, valuesByCode);
+    result = enrichValidationResult(config, validation);
+    if (result.value(QStringLiteral("ok")).toBool())
+        result.insert(QStringLiteral("message"), QString());
+    return result;
+}
+
 QVariantMap MethodLibraryStore::savedParamValues(const QString &methodId,
                                                 const QString &methodNameEn) const
 {
@@ -815,7 +908,7 @@ QVariantMap MethodLibraryStore::saveMethodParameters(const QString &methodId,
 
     const auto config = parameterConfig(methodId, methodNameEn);
     QVariantMap valuesByCode;
-    const auto nameByCode = buildParamMaps(config, paramValuesByName, &valuesByCode);
+    buildParamMaps(config, paramValuesByName, &valuesByCode);
     const auto methodCode = resolveMethodCode(methodId, methodNameEn);
 
     if (!ensureDatabase() || methodCode.isEmpty()) {
@@ -823,33 +916,9 @@ QVariantMap MethodLibraryStore::saveMethodParameters(const QString &methodId,
         return result;
     }
 
-    const auto validation = m_database->validateMethodParameters(methodCode, valuesByCode);
-    QVariantList errors = validation.value(QStringLiteral("errors")).toList();
-    QVariantList enrichedErrors;
-    QStringList lines;
-
-    for (const auto &entry : errors) {
-        auto err = entry.toMap();
-        const auto code = err.value(QStringLiteral("paramCode")).toString();
-        if (err.value(QStringLiteral("paramName")).toString().isEmpty() && nameByCode.contains(code))
-            err.insert(QStringLiteral("paramName"), nameByCode.value(code));
-
-        const auto paramName = err.value(QStringLiteral("paramName")).toString();
-        const auto message = err.value(QStringLiteral("message")).toString();
-        if (!paramName.isEmpty() && !message.isEmpty())
-            lines.append(QStringLiteral("%1：%2").arg(paramName, message));
-        else if (!message.isEmpty())
-            lines.append(message);
-        else if (!paramName.isEmpty())
-            lines.append(paramName);
-        enrichedErrors.append(err);
-    }
-
-    if (!enrichedErrors.isEmpty()) {
-        result.insert(QStringLiteral("errors"), enrichedErrors);
-        result.insert(QStringLiteral("message"), lines.join(QStringLiteral("\n")));
+    result = validateMethodParameters(methodId, methodNameEn, paramValuesByName);
+    if (!result.value(QStringLiteral("ok")).toBool())
         return result;
-    }
 
     if (methodId.startsWith(QStringLiteral("USR-"), Qt::CaseInsensitive)) {
         if (!m_database->saveUserMethodParamValues(methodId,

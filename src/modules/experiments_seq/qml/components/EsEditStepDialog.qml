@@ -194,14 +194,14 @@ Popup {
             Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("方法参数需要在方法编辑器中配置")
+                text: qsTr("方法步骤参数请在序列编辑器中配置")
                 font.pixelSize: 13
                 color: "#86909C"
             }
             Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr('可在"方法库"模块中编辑此方法的详细参数')
+                text: qsTr("点击步骤行的编辑按钮打开方法参数编辑器")
                 font.pixelSize: 12
                 color: "#86909C"
             }

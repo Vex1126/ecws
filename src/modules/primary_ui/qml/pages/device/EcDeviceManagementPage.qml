@@ -9,12 +9,173 @@ Item {
 
     signal featureAction(string actionId)
 
-    property var devices: [
-        { id: "DJS-660E-01", name: qsTr("INESA 电化学工作站"), model: "DJS-660E", status: "online", ip: "192.168.1.100", connection: "network", channels: 16, activeChannels: 5, firmware: "V3.1.0", lastConnect: "2026-04-30 14:32:15", isVirtual: false },
-        { id: "DJS-630-01", name: qsTr("INESA 电化学工作站"), model: "DJS-630", status: "online", ip: "192.168.1.101", connection: "network", channels: 1, activeChannels: 0, firmware: "V3.0.2", lastConnect: "2026-04-30 14:30:08", isVirtual: false },
-        { id: "DJS-660-01", name: qsTr("INESA 电化学工作站"), model: "DJS-660", status: "offline", ip: "192.168.1.102", connection: "network", channels: 8, activeChannels: 0, firmware: "V2.8.5", lastConnect: "2026-04-29 18:45:22", isVirtual: false },
-        { id: "DJS-660E-02", name: qsTr("虚拟设备"), model: "DJS-660E", status: "online", ip: "192.168.1.104", connection: "network", channels: 16, activeChannels: 0, firmware: "V3.1.0", lastConnect: "2026-04-30 14:28:00", isVirtual: true }
-    ]
+    property var devices: []
+
+    property string selectedDeviceId: ""
+    property string activeDeviceId: ""
+    property var pendingDeleteDevice: null
+
+    readonly property bool locked: {
+        for (var i = 0; i < devices.length; ++i) {
+            if (Number(devices[i].activeChannels || 0) > 0)
+                return true
+        }
+        return false
+    }
+
+    function deviceById(deviceId) {
+        for (var i = 0; i < devices.length; ++i) {
+            if (String(devices[i].id) === String(deviceId))
+                return devices[i]
+        }
+        return null
+    }
+
+    function resolveDefaultSelectedDeviceId() {
+        if (devices.length === 0)
+            return ""
+
+        if (activeDeviceId.length > 0 && deviceById(activeDeviceId))
+            return activeDeviceId
+
+        for (var i = 0; i < devices.length; ++i) {
+            if (String(devices[i].status) === "online")
+                return String(devices[i].id)
+        }
+
+        return String(devices[0].id)
+    }
+
+    function applyDefaultSelection() {
+        selectedDeviceId = resolveDefaultSelectedDeviceId()
+    }
+
+    function reconcileActiveDeviceState() {
+        var active = String(activeDeviceId || "").trim()
+        if (active.length === 0)
+            return
+
+        var device = deviceById(active)
+        if (!device || String(device.status) !== "online") {
+            activeDeviceId = ""
+            persistActiveDevice("")
+        }
+    }
+
+    function requestActiveToggle(deviceId) {
+        if (locked)
+            return
+
+        var id = String(deviceId || "").trim()
+        if (id.length === 0)
+            return
+
+        var device = deviceById(id)
+        if (!device || String(device.status) !== "online")
+            return
+
+        if (activeDeviceId === id) {
+            activeDeviceId = ""
+            persistActiveDevice("")
+        } else {
+            activeDeviceId = id
+            persistActiveDevice(id)
+        }
+    }
+
+    function persistActiveDevice(deviceId) {
+        if (typeof EcDeviceManagementStore !== "undefined")
+            EcDeviceManagementStore.activeDeviceId = deviceId
+
+        if (typeof databaseManager === "undefined" || !databaseManager)
+            return
+
+        if (typeof databaseManager.setEcActiveDeviceSerial === "function")
+            databaseManager.setEcActiveDeviceSerial(deviceId)
+        else if (typeof databaseManager.setEcActiveDevice === "function")
+            databaseManager.setEcActiveDevice(deviceId)
+    }
+
+    function syncActiveDeviceFromDatabase() {
+        if (typeof databaseManager !== "undefined" && databaseManager
+                && typeof databaseManager.queryEcActiveDevice === "function") {
+            var active = databaseManager.queryEcActiveDevice()
+            if (active && active.visible !== false) {
+                var serial = String(active.serial_number || active.device_serial || active.id || "")
+                if (serial.length > 0) {
+                    activeDeviceId = serial
+                    if (typeof EcDeviceManagementStore !== "undefined")
+                        EcDeviceManagementStore.activeDeviceId = serial
+                    return
+                }
+            }
+        }
+
+        if (typeof EcDeviceManagementStore !== "undefined"
+                && EcDeviceManagementStore.activeDeviceId.length > 0
+                && deviceById(EcDeviceManagementStore.activeDeviceId)) {
+            activeDeviceId = EcDeviceManagementStore.activeDeviceId
+        }
+
+        reconcileActiveDeviceState()
+    }
+
+    function reloadDevicesFromDatabase() {
+        var loaded = []
+        if (typeof databaseManager !== "undefined" && databaseManager
+                && typeof databaseManager.queryEcManagementDevices === "function") {
+            loaded = databaseManager.queryEcManagementDevices()
+        } else if (typeof EcDeviceManagementStore !== "undefined") {
+            loaded = EcDeviceManagementStore.loadDevicesFromDatabase()
+        }
+
+        devices = loaded || []
+        reconcileActiveDeviceState()
+    }
+
+    function deleteDeviceInDatabase(deviceId) {
+        if (typeof databaseManager !== "undefined" && databaseManager
+                && typeof databaseManager.deleteEcDevice === "function")
+            return databaseManager.deleteEcDevice(deviceId)
+
+        if (typeof EcDeviceManagementStore !== "undefined")
+            return EcDeviceManagementStore.deleteDevice(deviceId)
+
+        return true
+    }
+
+    function requestDeleteDevice(device) {
+        if (!device || Object.keys(device).length === 0)
+            return
+
+        pendingDeleteDevice = device
+        deleteConfirmDialog.message = qsTr("确认删除[%1%2]？")
+                .arg(String(device.name || ""))
+                .arg(String(device.model || ""))
+        deleteConfirmDialog.open()
+    }
+
+    function performDeleteDevice() {
+        if (!pendingDeleteDevice)
+            return
+
+        var deviceId = String(pendingDeleteDevice.id || "")
+        if (deviceId.length === 0) {
+            pendingDeleteDevice = null
+            return
+        }
+
+        if (!deleteDeviceInDatabase(deviceId)) {
+            console.warn("[EcDeviceManagement] delete device failed:", deviceId)
+            pendingDeleteDevice = null
+            return
+        }
+
+        pendingDeleteDevice = null
+        reloadDevicesFromDatabase()
+        syncActiveDeviceFromDatabase()
+        applyDefaultSelection()
+    }
 
     function appendDeviceFromDialog(data) {
         var entry
@@ -65,14 +226,30 @@ Item {
         selectedDeviceId = entry.id
     }
 
-    property string selectedDeviceId: "DJS-660E-01"
-    property string activeDeviceId: "DJS-660E-01"
-    readonly property bool locked: {
-        for (var i = 0; i < devices.length; ++i) {
-            if (Number(devices[i].activeChannels || 0) > 0)
-                return true
+    Component.onCompleted: {
+        reloadDevicesFromDatabase()
+        syncActiveDeviceFromDatabase()
+        applyDefaultSelection()
+    }
+
+    Connections {
+        target: typeof databaseManager !== "undefined" ? databaseManager : null
+        function onSessionChanged() {
+            root.reloadDevicesFromDatabase()
+            root.syncActiveDeviceFromDatabase()
+            root.applyDefaultSelection()
         }
-        return false
+    }
+
+    Connections {
+        target: typeof EcDeviceManagementStore !== "undefined" ? EcDeviceManagementStore : null
+        function onDatabaseReadyChanged() {
+            if (EcDeviceManagementStore.databaseReady) {
+                root.reloadDevicesFromDatabase()
+                root.syncActiveDeviceFromDatabase()
+                root.applyDefaultSelection()
+            }
+        }
     }
 
     RowLayout {
@@ -87,12 +264,7 @@ Item {
             activeDeviceId: root.activeDeviceId
             locked: root.locked
             onDeviceSelected: function(deviceId) { root.selectedDeviceId = deviceId }
-            onActiveToggleRequested: function(deviceId) {
-                if (root.activeDeviceId === deviceId)
-                    root.activeDeviceId = ""
-                else
-                    root.activeDeviceId = deviceId
-            }
+            onActiveToggleRequested: function(deviceId) { root.requestActiveToggle(deviceId) }
             onAddDeviceRequested: addDeviceDialog.open()
         }
 
@@ -114,6 +286,7 @@ Item {
                     selectedDeviceId: root.selectedDeviceId
                     activeDeviceId: root.activeDeviceId
                     locked: root.locked
+                    onDeleteDeviceRequested: function(device) { root.requestDeleteDevice(device) }
                 }
             }
         }
@@ -125,6 +298,17 @@ Item {
         onConfirmed: function(deviceData) {
             root.appendDeviceFromDialog(deviceData)
             root.featureAction("mgmt_config_add_device")
+        }
+    }
+
+    EcDeleteDeviceConfirmDialog {
+        id: deleteConfirmDialog
+        parent: Overlay.overlay
+        onConfirmed: root.performDeleteDevice()
+        onCancelled: root.pendingDeleteDevice = null
+        onClosed: {
+            if (root.pendingDeleteDevice)
+                root.pendingDeleteDevice = null
         }
     }
 }

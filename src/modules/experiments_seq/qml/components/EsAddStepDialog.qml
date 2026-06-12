@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.ExperimentsSeq 1.0
+import Ms.MethodLibrary 1.0
 
 Popup {
     id: root
@@ -10,6 +11,9 @@ Popup {
     signal moduleSelected(string moduleId, string name)
 
     property string searchQuery: ""
+    property var methodResults: MethodLibraryStore.filteredMethods(searchQuery, "all", "all")
+
+    onSearchQueryChanged: methodResults = MethodLibraryStore.filteredMethods(searchQuery, "all", "all")
 
     modal: true
     focus: true
@@ -175,13 +179,14 @@ Popup {
                         columnSpacing: 12
                         rowSpacing: 12
                         Repeater {
-                            model: ExperimentSequenceStore.filteredMethods(root.searchQuery)
+                            model: root.methodResults
                             delegate: Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: methRow.implicitHeight + 24
                                 radius: 8
                                 border.width: 1
-                                property bool isCustom: String(modelData.id || "").startsWith("USR-")
+                                property bool isCustom: String(modelData.type || "") === "custom"
+                                                || String(modelData.id || "").startsWith("USR-")
                                 border.color: isCustom
                                     ? (methMouse.containsMouse ? "#36CFC9" : "#8036CFC9")
                                     : (methMouse.containsMouse ? Theme.inesaPrimaryBlue : "#E8E8E8")
@@ -234,7 +239,7 @@ Popup {
                                             }
                                         }
                                         Label {
-                                            text: String(meth.nameEn || "") + " • " + String(meth.category || "")
+                                            text: String(meth.nameEn || meth.methodCode || "") + " • " + String(meth.category || "")
                                             font.pixelSize: 12
                                             color: "#86909C"
                                         }

@@ -1063,3 +1063,5 @@ LEFT JOIN ec_method_rule_param rp
        ON rp.rule_id = r.id AND rp.is_deleted = 0;
 
 -- CV 参数/规则种子已移至 db/init_dml_cv.sql（需在 init_method_catalog.sql 之后执行）
+
+-- 实验序列表结构见 db/experiment_sequence.ddl.sql 与 db/init_experiment_sequence_dml.sql

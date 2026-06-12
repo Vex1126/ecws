@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 Item {
     id: root
@@ -11,26 +12,99 @@ Item {
     property string activeDeviceId: ""
     property bool locked: false
 
-    readonly property var selectedDevice: {
+    readonly property bool hasSelectedDevice: {
+        var id = String(selectedDeviceId || "").trim()
+        if (id.length === 0)
+            return false
         for (var i = 0; i < devices.length; ++i) {
-            if (String(devices[i].id) === selectedDeviceId)
-                return devices[i]
+            if (String(devices[i].id) === id)
+                return true
         }
-        return devices.length > 0 ? devices[0] : ({})
+        return false
     }
 
-    readonly property bool selectedActivated: String(selectedDevice.id || "") === activeDeviceId
-    readonly property bool selectedOffline: String(selectedDevice.status || "") !== "online"
+    readonly property var selectedDevice: {
+        var id = String(selectedDeviceId || "").trim()
+        if (id.length === 0)
+            return ({})
+        for (var i = 0; i < devices.length; ++i) {
+            if (String(devices[i].id) === id)
+                return devices[i]
+        }
+        return ({})
+    }
+
+    readonly property bool selectedActivated: {
+        if (!hasSelectedDevice)
+            return false
+        var id = String(selectedDeviceId || "").trim()
+        var active = String(activeDeviceId || "").trim()
+        return id.length > 0 && active.length > 0 && id === active
+    }
+    readonly property bool selectedOffline: !hasSelectedDevice || String(selectedDevice.status || "") !== "online"
     readonly property bool selectedOnlineAndActivated: selectedActivated && !selectedOffline
+    readonly property bool canDeleteDevice: hasSelectedDevice && !selectedOnlineAndActivated
+    readonly property string activationStatusText: !hasSelectedDevice ? "-" : (selectedActivated ? qsTr("已激活") : qsTr("未激活"))
+    readonly property color activationStatusColor: !hasSelectedDevice ? _mutedFg : (selectedActivated ? Theme.inesaPrimaryBlue : _mutedFg)
+
+    signal deleteDeviceRequested(var device)
 
     property string editingIp: ""
+    property var experimentStats: ({})
 
     readonly property color _mutedFg: "#64748B"
     readonly property color _rowBorder: "#E2E8F0"
     readonly property color _successFg: "#22C55E"
     readonly property color _accentFg: "#06B6D4"
 
-    onSelectedDeviceIdChanged: editingIp = ""
+    onSelectedDeviceIdChanged: {
+        editingIp = ""
+        loadExperimentStatistics()
+    }
+
+    function formatThousands(value) {
+        var num = Math.round(Number(value))
+        if (isNaN(num))
+            return "-"
+        var s = String(num)
+        return s.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+    }
+
+    function formatExperimentCount(value) {
+        return formatThousands(value) + " " + qsTr("次")
+    }
+
+    function formatSuccessRate(value) {
+        var num = Number(value)
+        if (isNaN(num))
+            return "-"
+        return num.toFixed(1) + "%"
+    }
+
+    function formatRuntimeHours(value) {
+        return formatThousands(value) + " " + qsTr("小时")
+    }
+
+    function loadExperimentStatistics() {
+        var serial = String(selectedDeviceId || "").trim()
+        if (serial.length === 0) {
+            experimentStats = {}
+            return
+        }
+
+        var stats = null
+        if (typeof databaseManager !== "undefined" && databaseManager
+                && typeof databaseManager.queryEcDeviceExperimentStatistics === "function") {
+            stats = databaseManager.queryEcDeviceExperimentStatistics(serial)
+        } else if (typeof EcDeviceManagementStore !== "undefined"
+                && typeof EcDeviceManagementStore.queryExperimentStatistics === "function") {
+            stats = EcDeviceManagementStore.queryExperimentStatistics(serial)
+        }
+
+        experimentStats = stats && stats.visible ? stats : {}
+    }
+
+    Component.onCompleted: loadExperimentStatistics()
 
     Column {
         anchors.fill: parent
@@ -51,21 +125,25 @@ Item {
                     color: Theme.textPrimary
                 }
                 Label {
-                    text: String(root.selectedDevice.name || "-") + " - " + String(root.selectedDevice.id || "-")
+                    text: root.hasSelectedDevice
+                          ? (String(root.selectedDevice.name || "-") + " - " + String(root.selectedDevice.id || "-"))
+                          : "-"
                     font.pixelSize: 14
-                    color: Theme.textSecondary
+                    color: root._mutedFg
                 }
             }
 
             Rectangle {
-                visible: root.selectedActivated
+                visible: root.selectedOnlineAndActivated
                 radius: 8
                 border.width: 1
                 border.color: "#93C5FD"
                 color: "#EFF6FF"
-                implicitWidth: 130
+                implicitWidth: activeBadgeRow.implicitWidth + 24
                 implicitHeight: 34
+
                 Row {
+                    id: activeBadgeRow
                     anchors.centerIn: parent
                     spacing: 6
                     SVG {
@@ -77,8 +155,17 @@ Item {
                     }
                     Label {
                         text: qsTr("当前激活设备")
-                        font.pixelSize: 13
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
                         color: Theme.inesaPrimaryBlue
+                    }
+                    SVG {
+                        visible: root.locked
+                        width: 16
+                        height: 16
+                        iconName: "lock"
+                        iconColor: "#D97706"
+                        strokeWidth: 1.5
                     }
                 }
             }
@@ -120,7 +207,7 @@ Item {
                         }
                         Label {
                             text: modelData.text
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                             color: modelData.fg
                         }
                     }
@@ -130,10 +217,12 @@ Item {
             Item { Layout.fillWidth: true }
 
             Rectangle {
+                id: deleteBtn
                 radius: 8
                 border.width: 1
                 border.color: "#FCA5A5"
-                color: "#FFF1F2"
+                color: deleteMouse.containsMouse && root.canDeleteDevice ? "#FEE2E2" : "#FFF1F2"
+                opacity: root.canDeleteDevice ? 1.0 : 0.45
                 implicitHeight: 34
                 implicitWidth: 92
 
@@ -149,9 +238,18 @@ Item {
                     }
                     Label {
                         text: qsTr("删除设备")
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         color: "#DC2626"
                     }
+                }
+
+                MouseArea {
+                    id: deleteMouse
+                    anchors.fill: parent
+                    hoverEnabled: root.canDeleteDevice
+                    enabled: root.canDeleteDevice
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: root.deleteDeviceRequested(root.selectedDevice)
                 }
             }
         }
@@ -188,23 +286,24 @@ Item {
                         width: parent.width
                         label: qsTr("设备序列号")
                         value: String(root.selectedDevice.id || "-")
-                        valueMono: true
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("设备类型")
-                        value: root.selectedDevice.isVirtual ? qsTr("虚拟设备") : qsTr("真实设备")
+                        value: !root.hasSelectedDevice ? "-"
+                               : (root.selectedDevice.isVirtual ? qsTr("虚拟设备") : qsTr("真实设备"))
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("激活状态")
-                        value: root.selectedActivated ? qsTr("已激活") : qsTr("未激活")
-                        valueColor: root.selectedActivated ? Theme.inesaPrimaryBlue : root._mutedFg
+                        value: root.activationStatusText
+                        valueColor: root.activationStatusColor
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("连接方式")
-                        value: String(root.selectedDevice.connection) === "network" ? qsTr("网络连接") : qsTr("USB连接")
+                        value: !root.hasSelectedDevice ? "-"
+                               : (String(root.selectedDevice.connection) === "network" ? qsTr("网络连接") : qsTr("USB连接"))
                     }
 
                     // IP 地址：离线可编辑（对齐设计稿 input）
@@ -226,14 +325,13 @@ Item {
                             Item { Layout.fillWidth: true }
                             TextField {
                                 id: ipField
-                                visible: root.selectedOffline
+                                visible: root.hasSelectedDevice && root.selectedOffline
                                 Layout.preferredWidth: 160
                                 Layout.preferredHeight: 30
                                 text: root.editingIp.length > 0 ? root.editingIp : String(root.selectedDevice.ip || "")
                                 placeholderText: "192.168.1.100"
                                 font.pixelSize: 14
                                 font.weight: Font.Medium
-                                font.family: "Consolas"
                                 horizontalAlignment: Text.AlignRight
                                 color: Theme.textPrimary
                                 padding: 4
@@ -246,11 +344,10 @@ Item {
                                 onTextEdited: root.editingIp = text
                             }
                             Label {
-                                visible: !root.selectedOffline
-                                text: String(root.selectedDevice.ip || "-")
+                                visible: !root.hasSelectedDevice || !root.selectedOffline
+                                text: !root.hasSelectedDevice ? "-" : String(root.selectedDevice.ip || "-")
                                 font.pixelSize: 14
                                 font.weight: Font.Medium
-                                font.family: "Consolas"
                                 color: Theme.textPrimary
                                 horizontalAlignment: Text.AlignRight
                             }
@@ -349,32 +446,94 @@ Item {
                     width: parent.width
 
                     Repeater {
-                        model: Number(root.selectedDevice.channels || 0)
+                        model: root.hasSelectedDevice ? Number(root.selectedDevice.channels || 0) : 0
                         delegate: Rectangle {
                             required property int index
                             readonly property bool running: index < Number(root.selectedDevice.activeChannels || 0)
                             width: (parent.width - 8) / 2
-                            height: 46
+                            implicitHeight: channelCol.implicitHeight + 24
                             radius: 6
                             border.width: 1
                             border.color: "#E2E8F0"
                             color: running ? "#ECFEFF" : "#F8FAFC"
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: "CH-" + String(index + 1).padStart(2, "0")
-                                    font.pixelSize: 12
-                                    color: Theme.textPrimary
+                            Column {
+                                id: channelCol
+                                width: parent.width - 24
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+
+                                    Label {
+                                        text: "CH-" + String(index + 1).padStart(2, "0")
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 8
+                                        Layout.preferredHeight: 8
+                                        radius: 4
+                                        color: running ? root._accentFg : root._mutedFg
+                                    }
                                 }
-                                Rectangle {
-                                    Layout.preferredWidth: 6
-                                    Layout.preferredHeight: 6
-                                    radius: 3
-                                    color: running ? "#06B6D4" : Theme.textDisabled
+
+                                Label {
+                                    width: parent.width
+                                    text: running ? qsTr("运行中") : qsTr("空闲")
+                                    font.pixelSize: 12
+                                    color: root._mutedFg
+                                }
+
+                                Column {
+                                    width: parent.width
+                                    visible: running
+                                    spacing: 4
+                                    topPadding: 8
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 1
+                                        color: root._rowBorder
+                                    }
+
+                                    RowLayout {
+                                        width: parent.width
+                                        Label {
+                                            text: "I:"
+                                            font.pixelSize: 12
+                                            color: root._mutedFg
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Label {
+                                            text: "2.34 mA"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: Theme.textPrimary
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        width: parent.width
+                                        Label {
+                                            text: "E:"
+                                            font.pixelSize: 12
+                                            color: root._mutedFg
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Label {
+                                            text: "0.45 V"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: Theme.textPrimary
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -396,34 +555,37 @@ Item {
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("运行状态")
-                        value: String(root.selectedDevice.status) === "online" ? qsTr("正常运行") : qsTr("离线")
-                        valueColor: String(root.selectedDevice.status) === "online" ? root._successFg : root._mutedFg
+                        value: !root.hasSelectedDevice ? "-"
+                               : (String(root.selectedDevice.status) === "online" ? qsTr("正常运行") : qsTr("离线"))
+                        valueColor: !root.hasSelectedDevice ? Theme.textPrimary
+                                    : (String(root.selectedDevice.status) === "online" ? root._successFg : root._mutedFg)
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("总通道数")
-                        value: String(root.selectedDevice.channels || 0)
+                        value: !root.hasSelectedDevice ? "-" : String(root.selectedDevice.channels || 0)
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("活动通道")
-                        value: String(root.selectedDevice.activeChannels || 0)
-                        valueColor: root._accentFg
+                        value: !root.hasSelectedDevice ? "-" : String(root.selectedDevice.activeChannels || 0)
+                        valueColor: !root.hasSelectedDevice ? Theme.textPrimary : root._accentFg
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("空闲通道")
-                        value: String(Math.max(0, Number(root.selectedDevice.channels || 0) - Number(root.selectedDevice.activeChannels || 0)))
+                        value: !root.hasSelectedDevice ? "-"
+                               : String(Math.max(0, Number(root.selectedDevice.channels || 0) - Number(root.selectedDevice.activeChannels || 0)))
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("设备温度")
-                        value: "42.5 °C"
+                        value: !root.hasSelectedDevice ? "-" : "42.5 °C"
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("运行时间")
-                        value: qsTr("3小时28分钟")
+                        value: !root.hasSelectedDevice ? "-" : qsTr("3小时28分钟")
                         showBottomBorder: false
                     }
                 }
@@ -443,33 +605,45 @@ Item {
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("今日实验")
-                        value: qsTr("8 次")
+                        value: root.experimentStats.today_experiments !== undefined
+                               ? root.formatExperimentCount(root.experimentStats.today_experiments)
+                               : "-"
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("本周实验")
-                        value: qsTr("45 次")
+                        value: root.experimentStats.week_experiments !== undefined
+                               ? root.formatExperimentCount(root.experimentStats.week_experiments)
+                               : "-"
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("本月实验")
-                        value: qsTr("187 次")
+                        value: root.experimentStats.month_experiments !== undefined
+                               ? root.formatExperimentCount(root.experimentStats.month_experiments)
+                               : "-"
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("总实验数")
-                        value: qsTr("1,245 次")
+                        value: root.experimentStats.total_experiments !== undefined
+                               ? root.formatExperimentCount(root.experimentStats.total_experiments)
+                               : "-"
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("成功率")
-                        value: "98.7%"
-                        valueColor: root._successFg
+                        value: root.experimentStats.success_rate !== undefined
+                               ? root.formatSuccessRate(root.experimentStats.success_rate)
+                               : "-"
+                        valueColor: root.experimentStats.success_rate !== undefined ? root._successFg : Theme.textPrimary
                     }
                     EcDeviceInfoRow {
                         width: parent.width
                         label: qsTr("累计运行时长")
-                        value: qsTr("2,156 小时")
+                        value: root.experimentStats.total_runtime_hours !== undefined
+                               ? root.formatRuntimeHours(root.experimentStats.total_runtime_hours)
+                               : "-"
                         showBottomBorder: false
                     }
                 }

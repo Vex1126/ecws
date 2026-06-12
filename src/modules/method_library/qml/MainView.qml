@@ -76,7 +76,7 @@ Item {
 
         Column {
             id: contentColumn
-            width: Math.min(flick.width - 48, 1920)
+            width: Math.min(flick.width - 48, 1400)
             x: Math.max(24, (flick.width - width) / 2)
             topPadding: 24
             bottomPadding: 24

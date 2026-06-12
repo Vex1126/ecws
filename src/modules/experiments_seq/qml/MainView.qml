@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.ExperimentsSeq 1.0
+import Ms.MethodLibrary 1.0
 
 /**
  * 实验序列管理 — 对齐 doc/雷磁电化学工作站-20260609 ExperimentSequence.tsx
@@ -20,6 +21,51 @@ Item {
     readonly property var selectedSteps: selectedSequence.steps || []
     readonly property bool sequenceLocked: selectedSequence.isLocked === true
     readonly property bool sequenceRunning: selectedSequence.isRunning === true
+
+    property var activeDevice: ({ visible: false })
+
+    readonly property bool activeDeviceVisible: activeDevice && activeDevice.visible === true
+    readonly property string activeDeviceName: activeDeviceVisible
+        ? String(activeDevice.device_name || activeDevice.name || qsTr("未知设备"))
+        : qsTr("未激活")
+    readonly property int deviceChannelCount: {
+        if (activeDeviceVisible) {
+            var count = Number(activeDevice.channel_count || activeDevice.channels || 0)
+            if (count > 0)
+                return count
+        }
+        return ExperimentSequenceStore.totalChannels
+    }
+    readonly property string activeDeviceChannelText: qsTr("当前激活设备：%1，支持通道数量 %2（可用 %3/%4）")
+        .arg(activeDeviceName)
+        .arg(deviceChannelCount)
+        .arg(ExperimentSequenceStore.availableChannels)
+        .arg(ExperimentSequenceStore.totalChannels)
+
+    function refreshActiveDevice() {
+        if (typeof databaseManager === "undefined" || !databaseManager
+                || typeof databaseManager.queryEcActiveDevice !== "function") {
+            activeDevice = { visible: false }
+            ExperimentSequenceStore.applyDeviceContext(activeDevice)
+            return
+        }
+        activeDevice = databaseManager.queryEcActiveDevice()
+        ExperimentSequenceStore.applyDeviceContext(activeDevice)
+    }
+
+    Connections {
+        target: typeof databaseManager !== "undefined" ? databaseManager : null
+        function onSessionChanged() { root.refreshActiveDevice() }
+    }
+
+    Timer {
+        interval: 15000
+        repeat: true
+        running: true
+        onTriggered: root.refreshActiveDevice()
+    }
+
+    Component.onCompleted: refreshActiveDevice()
 
     function startEditName() {
         if (!selectedSequence || sequenceLocked)
@@ -48,7 +94,7 @@ Item {
 
         Column {
             id: contentColumn
-            width: Math.min(flick.width - 48, 1920)
+            width: Math.min(flick.width - 48, 1400)
             x: Math.max(24, (flick.width - width) / 2)
             topPadding: 24
             bottomPadding: 24
@@ -106,6 +152,14 @@ Item {
                 }
             }
 
+            Label {
+                width: parent.width
+                text: root.activeDeviceChannelText
+                font.pixelSize: 13
+                color: "#86909C"
+                wrapMode: Text.WordWrap
+            }
+
             EsChannelGrid {
                 width: parent.width
                 activeChannel: ExperimentSequenceStore.activeChannel
@@ -122,7 +176,7 @@ Item {
                 EsSequenceListPanel {
                     id: seqPanel
                     width: Math.max(260, parent.width * 0.25)
-                    height: Math.max(implicitHeight, stepPanel.implicitHeight)
+                    height: Math.max(seqPanel.implicitHeight, stepPanel.implicitHeight)
                     activeChannel: ExperimentSequenceStore.activeChannel
                     selectedSequenceId: ExperimentSequenceStore.selectedSequenceId
                     sequences: ExperimentSequenceStore.currentChannelSequences
@@ -284,8 +338,13 @@ Item {
                                     onMoveDownRequested: ExperimentSequenceStore.moveStep(String(modelData.id), "down")
                                     onEditRequested: {
                                         root.editingStep = modelData
-                                        editStepDialog.step = modelData
-                                        editStepDialog.open()
+                                        if (String(modelData.type || "") === "method") {
+                                            var method = MethodLibraryStore.methodById(String(modelData.methodId || ""))
+                                            methodStepEditor.openForSequenceStep(method, modelData.config || {})
+                                        } else {
+                                            editStepDialog.step = modelData
+                                            editStepDialog.open()
+                                        }
                                     }
                                     onDeleteRequested: ExperimentSequenceStore.deleteStep(String(modelData.id))
                                 }
@@ -419,7 +478,30 @@ Item {
             ExperimentSequenceStore.addStep(moduleId, "", name)
         }
         onMethodSelected: function(methodId, name) {
-            ExperimentSequenceStore.addStep("method", methodId, name)
+            var method = MethodLibraryStore.methodById(methodId)
+            var nameEn = String(method.methodCode || method.nameEn || "")
+            var config = {
+                methodNameEn: nameEn,
+                paramValues: MethodLibraryStore.defaultParamValues(methodId, nameEn)
+            }
+            ExperimentSequenceStore.addStep("method", methodId, name, config)
+        }
+    }
+
+    MlMethodEditorDialog {
+        id: methodStepEditor
+        parent: Overlay.overlay
+        onSaveRequested: function(params) {
+            if (!root.editingStep)
+                return
+            var cfg = root.editingStep.config || {}
+            cfg.paramValues = params
+            if (!cfg.methodNameEn) {
+                var method = MethodLibraryStore.methodById(String(root.editingStep.methodId || ""))
+                cfg.methodNameEn = String(method.methodCode || method.nameEn || "")
+            }
+            ExperimentSequenceStore.updateStepConfig(String(root.editingStep.id), cfg)
+            root.editingStep = null
         }
     }
 

@@ -9,7 +9,11 @@
 #include <QQmlEngine>
 #include <QJSEngine>
 
+#include <memory>
+
 namespace Ms {
+
+class ExperimentSequenceDatabase;
 
 class ExperimentSequenceStore : public QObject
 {
@@ -19,8 +23,11 @@ class ExperimentSequenceStore : public QObject
 
     Q_PROPERTY(int activeChannel READ activeChannel WRITE setActiveChannel NOTIFY activeChannelChanged)
     Q_PROPERTY(QString selectedSequenceId READ selectedSequenceId NOTIFY selectionChanged)
-    Q_PROPERTY(int availableChannels READ availableChannels CONSTANT)
-    Q_PROPERTY(int totalChannels READ totalChannels CONSTANT)
+    Q_PROPERTY(int availableChannels READ availableChannels NOTIFY deviceContextChanged)
+    Q_PROPERTY(int totalChannels READ totalChannels NOTIFY deviceContextChanged)
+    Q_PROPERTY(QString activeDeviceSerial READ activeDeviceSerial NOTIFY deviceContextChanged)
+    Q_PROPERTY(QString activeDeviceName READ activeDeviceName NOTIFY deviceContextChanged)
+    Q_PROPERTY(bool databaseReady READ databaseReady NOTIFY databaseReadyChanged)
     Q_PROPERTY(int maxSequencesPerChannel READ maxSequencesPerChannel CONSTANT)
     Q_PROPERTY(QVariantList currentChannelSequences READ currentChannelSequences NOTIFY channelDataChanged)
     Q_PROPERTY(QVariantMap selectedSequence READ selectedSequence NOTIFY selectionChanged)
@@ -31,6 +38,7 @@ class ExperimentSequenceStore : public QObject
 
 public:
     explicit ExperimentSequenceStore(QObject *parent = nullptr);
+    ~ExperimentSequenceStore() override;
 
     static ExperimentSequenceStore *create(QQmlEngine *engine, QJSEngine *jsEngine);
 
@@ -38,8 +46,11 @@ public:
     void setActiveChannel(int channel);
 
     QString selectedSequenceId() const { return m_selectedSequenceIds.value(m_activeChannel); }
-    int availableChannels() const { return 3; }
-    int totalChannels() const { return 16; }
+    int availableChannels() const { return m_availableChannels; }
+    int totalChannels() const { return m_totalChannels; }
+    QString activeDeviceSerial() const { return m_deviceSerial; }
+    QString activeDeviceName() const { return m_deviceName; }
+    bool databaseReady() const;
     int maxSequencesPerChannel() const { return 10; }
 
     QVariantList currentChannelSequences() const;
@@ -49,8 +60,8 @@ public:
     bool canUnlock() const;
     bool hasRunningInChannel() const;
 
+    Q_INVOKABLE void applyDeviceContext(const QVariantMap &deviceInfo);
     Q_INVOKABLE QVariantList sequenceModules() const;
-    Q_INVOKABLE QVariantList filteredMethods(const QString &searchQuery) const;
     Q_INVOKABLE bool channelHasSequences(int channel) const;
     Q_INVOKABLE bool channelHasRunning(int channel) const;
     Q_INVOKABLE bool createSequence(const QString &name);
@@ -60,7 +71,10 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void moveStep(const QString &stepId, const QString &direction);
     Q_INVOKABLE void deleteStep(const QString &stepId);
-    Q_INVOKABLE void addStep(const QString &type, const QString &itemId, const QString &name);
+    Q_INVOKABLE void addStep(const QString &type,
+                             const QString &itemId,
+                             const QString &name,
+                             const QVariantMap &stepConfig = QVariantMap());
     Q_INVOKABLE void updateStepConfig(const QString &stepId, const QVariantMap &config);
     Q_INVOKABLE void renameSequence(const QString &name);
     Q_INVOKABLE void updateParameters(const QVariantMap &parameters);
@@ -70,9 +84,13 @@ signals:
     void activeChannelChanged();
     void channelDataChanged();
     void selectionChanged();
+    void deviceContextChanged();
+    void databaseReadyChanged();
     void sequenceRunningChanged(int channelId, const QVariantMap &runningInfo);
 
 private:
+    bool ensureDatabase();
+    void loadFromDatabase();
     QVariantMap makeDefaultParameters() const;
     QVariantMap makeSequence(const QString &id,
                              const QString &name,
@@ -88,17 +106,22 @@ private:
                          const QString &name,
                          const QString &methodId = QString(),
                          const QVariantMap &config = QVariantMap()) const;
-    QVariantList systemMethods() const;
-    QVariantList customMethods() const;
     void initDefaultData();
     void renumberSteps(QVariantList &steps) const;
     void persist();
-    void loadPersistedData();
     void notifyChannelAndSelection();
+    bool sequencesEmpty() const;
+
+    mutable std::unique_ptr<ExperimentSequenceDatabase> m_database;
+    mutable bool m_databaseReady = false;
 
     QHash<int, QVariantList> m_channelSequences;
     QHash<int, QString> m_selectedSequenceIds;
     int m_activeChannel = 0;
+    int m_availableChannels = 3;
+    int m_totalChannels = 16;
+    QString m_deviceSerial;
+    QString m_deviceName;
 };
 
 } // namespace Ms

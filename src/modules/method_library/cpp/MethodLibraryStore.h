@@ -118,6 +118,11 @@ public:
     Q_INVOKABLE QVariantMap saveMethodParameters(const QString &methodId,
                                                  const QString &methodNameEn,
                                                  const QVariantMap &paramValuesByName);
+    Q_INVOKABLE QVariantMap defaultParamValues(const QString &methodId,
+                                               const QString &methodNameEn) const;
+    Q_INVOKABLE QVariantMap validateMethodParameters(const QString &methodId,
+                                                     const QString &methodNameEn,
+                                                     const QVariantMap &paramValuesByName) const;
 
 
 
@@ -188,6 +193,9 @@ private:
     QVariantMap buildParamMaps(const QVariantList &config,
                                const QVariantMap &paramValuesByName,
                                QVariantMap *valuesByCodeOut) const;
+
+    QVariantMap enrichValidationResult(const QVariantList &config,
+                                       const QVariantMap &validation) const;
 
 
 

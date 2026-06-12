@@ -64,6 +64,12 @@ Rectangle {
             var level = stepConfig.ttlLevel === "high" ? qsTr("高电平") : qsTr("低电平")
             return " (" + String(stepConfig.triggerType || "TI") + " " + level + ")"
         }
+        if (stepType === "method") {
+            var pv = stepConfig.paramValues || {}
+            var keys = Object.keys(pv)
+            if (keys.length > 0)
+                return " (" + qsTr("%1 项参数").arg(keys.length) + ")"
+        }
         return ""
     }
 

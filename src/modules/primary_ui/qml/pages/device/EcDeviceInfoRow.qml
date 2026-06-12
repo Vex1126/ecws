@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 
-/// 设备详情键值行 — 对齐 DeviceManagement.tsx：14px、py-2、底部分割线
+/// 设备详情键值行 — 对齐 DeviceManagement.tsx
+/// 标签：14px Regular、#64748B；值：14px Medium、Theme.textPrimary（可选 valueColor / valueMono）
 Item {
     id: root
 
@@ -30,6 +31,7 @@ Item {
         Label {
             text: root.label
             font.pixelSize: root.rowFontSize
+            font.weight: Font.Normal
             color: root.mutedForeground
         }
 
@@ -39,7 +41,7 @@ Item {
             text: root.value
             font.pixelSize: root.rowFontSize
             font.weight: Font.Medium
-            font.family: root.valueMono ? "Consolas" : ""
+            // font.family: root.valueMono ? "Consolas" : ""
             color: root.valueColor
             horizontalAlignment: Text.AlignRight
         }

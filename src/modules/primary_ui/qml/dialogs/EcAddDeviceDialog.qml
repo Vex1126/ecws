@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 Popup {
     id: root
@@ -30,11 +31,12 @@ Popup {
     property string virtualDeviceModel: "DJS-660E"
     property int virtualDeviceChannels: 16
     property int hoveredOnlineRow: -1
+    property var onlineDevices: []
+    property bool onlineDevicesLoading: false
+    property bool refreshOnCooldown: false
 
-    readonly property var onlineDevices: [
-        { comm: "COM3", device: "DJS-660E", address: "192.168.1.105", serialNumber: "SN20260430001" },
-        { comm: "COM5", device: "DJS-630", address: "192.168.1.106", serialNumber: "SN20260428002" }
-    ]
+    readonly property int refreshCooldownMs: 3000
+    readonly property bool refreshEnabled: !onlineDevicesLoading && !refreshOnCooldown
 
     readonly property var virtualModels: ["DJS-660E", "DJS-660", "DJS-630"]
     readonly property var virtualChannelOptions: [1, 4, 8, 16]
@@ -55,15 +57,75 @@ Popup {
         border.color: root.borderColor
     }
 
+    Timer {
+        id: refreshCooldownTimer
+        interval: root.refreshCooldownMs
+        repeat: false
+        onTriggered: root.refreshOnCooldown = false
+    }
+
+    function normalizeOnlineDevicesResult(result) {
+        if (!result || result.busy)
+            return { ok: false, busy: !!(result && result.busy), devices: root.onlineDevices }
+
+        if (result.accepted && result.devices)
+            return { ok: true, busy: false, devices: result.devices }
+
+        return { ok: false, busy: false, devices: root.onlineDevices }
+    }
+
+    function loadOnlineDevices(isManualRefresh) {
+        if (onlineDevicesLoading)
+            return
+        if (isManualRefresh && refreshOnCooldown)
+            return
+
+        onlineDevicesLoading = true
+
+        var raw = null
+        if (typeof databaseManager !== "undefined" && databaseManager
+                && typeof databaseManager.scanEcOnlineDevicesForAddDialog === "function") {
+            raw = databaseManager.scanEcOnlineDevicesForAddDialog()
+        } else if (typeof EcDeviceManagementStore !== "undefined"
+                && typeof EcDeviceManagementStore.scanOnlineDevicesForAddDialog === "function") {
+            raw = EcDeviceManagementStore.scanOnlineDevicesForAddDialog()
+        }
+
+        onlineDevicesLoading = false
+
+        var parsed = normalizeOnlineDevicesResult(raw)
+        if (parsed.busy)
+            return
+
+        if (parsed.ok) {
+            onlineDevices = parsed.devices || []
+            if (selectedOnlineIndex >= onlineDevices.length)
+                selectedOnlineIndex = onlineDevices.length > 0 ? 0 : -1
+            else if (selectedOnlineIndex < 0 && onlineDevices.length > 0)
+                selectedOnlineIndex = 0
+
+            if (isManualRefresh) {
+                refreshOnCooldown = true
+                refreshCooldownTimer.restart()
+            }
+        }
+    }
+
+    onOpened: loadOnlineDevices(false)
+
     function resetForm() {
         mode = "online"
-        selectedOnlineIndex = 0
+        selectedOnlineIndex = -1
         customIp = "192.168.0.1"
         autoConnect = false
         virtualDeviceName = qsTr("虚拟设备")
         virtualDeviceModel = "DJS-660E"
         virtualDeviceChannels = 16
         hoveredOnlineRow = -1
+        onlineDevices = []
+        onlineDevicesLoading = false
+        refreshOnCooldown = false
+        refreshCooldownTimer.stop()
     }
 
     function triggerCancel() {
@@ -107,30 +169,38 @@ Popup {
         triggerCancel()
     }
 
-    component DialogRadio: RowLayout {
+    component DialogRadio: Item {
         id: radioRoot
         property string groupValue: ""
         property string value: ""
         property alias labelText: radioLabel.text
         signal triggered()
 
-        spacing: 8
+        implicitWidth: radioRow.implicitWidth
+        implicitHeight: radioRow.implicitHeight
         Layout.preferredHeight: 16
 
-        Rectangle {
-            width: 16
-            height: 16
-            radius: 8
-            color: "#FFFFFF"
-            border.width: radioRoot.groupValue === radioRoot.value ? 5 : 1
-            border.color: radioRoot.groupValue === radioRoot.value ? Theme.inesaPrimaryBlue : "#CBD5E1"
-        }
+        RowLayout {
+            id: radioRow
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
 
-        Label {
-            id: radioLabel
-            font.pixelSize: 14
-            font.weight: Font.Medium
-            color: Theme.textPrimary
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 8
+                color: "#FFFFFF"
+                border.width: radioRoot.groupValue === radioRoot.value ? 5 : 1
+                border.color: radioRoot.groupValue === radioRoot.value ? Theme.inesaPrimaryBlue : "#CBD5E1"
+            }
+
+            Label {
+                id: radioLabel
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                color: Theme.textPrimary
+            }
         }
 
         MouseArea {
@@ -150,7 +220,6 @@ Popup {
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: 13
         font.weight: headerStyle ? Font.Medium : Font.Normal
-        font.family: valueMono ? "Consolas" : ""
         color: Theme.textPrimary
         elide: Text.ElideRight
     }
@@ -260,6 +329,7 @@ Popup {
                 }
 
                 Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
                     width: 28
                     height: 28
                     radius: 4
@@ -269,7 +339,7 @@ Popup {
                         anchors.centerIn: parent
                         width: 20
                         height: 20
-                        iconName: "x"
+                        iconName: "close"
                         iconColor: Theme.textSecondary
                         strokeWidth: 1.5
                     }
@@ -309,11 +379,63 @@ Popup {
                     width: parent.width
                     spacing: 12
 
-                    DialogRadio {
-                        groupValue: root.mode
-                        value: "online"
-                        labelText: qsTr("在线设备")
-                        onTriggered: root.mode = "online"
+                    Row {
+                        width: parent.width
+                        spacing: 0
+
+                        DialogRadio {
+                            groupValue: root.mode
+                            value: "online"
+                            labelText: qsTr("在线设备")
+                            onTriggered: root.mode = "online"
+                        }
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 28
+                            height: 28
+                            radius: 6
+                            color: onlineRefreshMouse.containsMouse && root.refreshEnabled ? "#F1F5F9" : "transparent"
+                            opacity: root.refreshEnabled ? 1.0 : 0.45
+
+                            SVG {
+                                id: onlineRefreshIcon
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                iconName: "refresh"
+                                iconColor: Theme.textSecondary
+                                strokeWidth: 1.5
+                                transformOrigin: Item.Center
+
+                                RotationAnimation on rotation {
+                                    running: root.onlineDevicesLoading
+                                    from: 0
+                                    to: 360
+                                    duration: 900
+                                    loops: Animation.Infinite
+                                }
+                            }
+
+                            MouseArea {
+                                id: onlineRefreshMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: root.refreshEnabled
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
+                                onClicked: root.loadOnlineDevices(true)
+
+                                ToolTip.visible: containsMouse
+                                ToolTip.delay: 300
+                                ToolTip.text: {
+                                    if (root.onlineDevicesLoading)
+                                        return qsTr("正在刷新在线设备…")
+                                    if (root.refreshOnCooldown)
+                                        return qsTr("刷新过于频繁，请稍后再试")
+                                    return qsTr("刷新在线设备列表")
+                                }
+                            }
+                        }
                     }
 
                     Rectangle {

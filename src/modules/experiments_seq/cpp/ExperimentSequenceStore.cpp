@@ -1,52 +1,140 @@
 #include "ExperimentSequenceStore.h"
+#include "ExperimentSequenceDatabase.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
-#include <QtCore/QJsonArray>
-#include <QtCore/QJsonDocument>
-#include <QtCore/QJsonObject>
-#include <QtCore/QSettings>
-#include <QtCore/QStandardPaths>
+#include <QtCore/QDir>
+#include <QtCore/QLoggingCategory>
 #include <QtQml/QQmlEngine>
 
 namespace Ms {
 
 namespace {
 
-constexpr auto kGroup = "experiments_seq";
-
-QVariantMap variantMapFromJson(const QJsonObject &obj)
-{
-    QVariantMap map;
-    for (auto it = obj.begin(); it != obj.end(); ++it)
-        map.insert(it.key(), it.value().toVariant());
-    return map;
-}
-
-QJsonObject variantMapToJson(const QVariantMap &map)
-{
-    QJsonObject obj;
-    for (auto it = map.cbegin(); it != map.cend(); ++it)
-        obj.insert(it.key(), QJsonValue::fromVariant(it.value()));
-    return obj;
-}
-
-QVariantList variantListFromJsonArray(const QJsonArray &arr)
-{
-    QVariantList list;
-    for (const auto &value : arr)
-        list.append(value.toObject().toVariantMap());
-    return list;
-}
+Q_LOGGING_CATEGORY(esStoreLog, "ms.experiments_seq.store")
 
 } // namespace
 
 ExperimentSequenceStore::ExperimentSequenceStore(QObject *parent)
     : QObject(parent)
 {
-    loadPersistedData();
-    if (m_channelSequences.isEmpty())
+    loadFromDatabase();
+    if (sequencesEmpty())
         initDefaultData();
+    else
+        notifyChannelAndSelection();
+}
+
+ExperimentSequenceStore::~ExperimentSequenceStore() = default;
+
+bool ExperimentSequenceStore::databaseReady() const
+{
+    return m_databaseReady && m_database && m_database->isOpen();
+}
+
+bool ExperimentSequenceStore::ensureDatabase()
+{
+    if (m_databaseReady)
+        return m_database && m_database->isOpen();
+
+    m_databaseReady = true;
+    if (!m_database)
+        m_database = std::make_unique<ExperimentSequenceDatabase>();
+
+    const QString bundlePath = QDir(QCoreApplication::applicationDirPath())
+                                   .filePath(QStringLiteral("db/experiments_seq.db"));
+    if (!m_database->openUserDatabase(bundlePath)) {
+        qCWarning(esStoreLog) << "Experiment sequence database unavailable:" << m_database->lastError();
+        emit databaseReadyChanged();
+        return false;
+    }
+    emit databaseReadyChanged();
+    return true;
+}
+
+void ExperimentSequenceStore::loadFromDatabase()
+{
+    if (!ensureDatabase())
+        return;
+
+    int active = 0;
+    int total = 16;
+    int available = 3;
+    QHash<int, QString> selected;
+    if (m_database->loadWorkspace(&active, &selected, &total, &available,
+                                  &m_deviceSerial, &m_deviceName)) {
+        m_activeChannel = active;
+        m_totalChannels = qMax(1, total);
+        m_availableChannels = qMax(1, qMin(available, m_totalChannels));
+        m_selectedSequenceIds = selected;
+    }
+
+    m_channelSequences = m_database->loadChannelSequences();
+    for (int ch = 0; ch < m_availableChannels; ++ch) {
+        if (!m_channelSequences.contains(ch))
+            m_channelSequences.insert(ch, {});
+    }
+}
+
+bool ExperimentSequenceStore::sequencesEmpty() const
+{
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        if (!it.value().isEmpty())
+            return false;
+    }
+    return true;
+}
+
+void ExperimentSequenceStore::applyDeviceContext(const QVariantMap &deviceInfo)
+{
+    const bool visible = deviceInfo.value(QStringLiteral("visible")).toBool();
+
+    int total = m_totalChannels;
+    int available = m_availableChannels;
+    QString serial = m_deviceSerial;
+    QString name = m_deviceName;
+
+    if (visible) {
+        int channelCount = deviceInfo.value(QStringLiteral("channel_count")).toInt();
+        if (channelCount <= 0)
+            channelCount = deviceInfo.value(QStringLiteral("channels")).toInt();
+        if (channelCount > 0) {
+            total = channelCount;
+            available = channelCount;
+        }
+
+        serial = deviceInfo.value(QStringLiteral("device_serial")).toString();
+        if (serial.isEmpty())
+            serial = deviceInfo.value(QStringLiteral("serial")).toString();
+        name = deviceInfo.value(QStringLiteral("device_name")).toString();
+        if (name.isEmpty())
+            name = deviceInfo.value(QStringLiteral("name")).toString();
+    }
+
+    const bool changed = total != m_totalChannels
+                         || available != m_availableChannels
+                         || serial != m_deviceSerial
+                         || name != m_deviceName;
+
+    m_totalChannels = qMax(1, total);
+    m_availableChannels = qMax(1, qMin(available, m_totalChannels));
+    m_deviceSerial = serial;
+    m_deviceName = name;
+
+    if (m_activeChannel >= m_availableChannels)
+        setActiveChannel(qMax(0, m_availableChannels - 1));
+
+    for (int ch = 0; ch < m_availableChannels; ++ch) {
+        if (!m_channelSequences.contains(ch))
+            m_channelSequences.insert(ch, {});
+    }
+
+    if (changed) {
+        if (ensureDatabase())
+            persist();
+        emit deviceContextChanged();
+    }
 }
 
 ExperimentSequenceStore *ExperimentSequenceStore::create(QQmlEngine *engine, QJSEngine *jsEngine)
@@ -231,6 +319,7 @@ void ExperimentSequenceStore::setActiveChannel(int channel)
     if (m_activeChannel == channel)
         return;
     m_activeChannel = channel;
+    persist();
     emit activeChannelChanged();
     emit channelDataChanged();
     emit selectionChanged();
@@ -239,6 +328,7 @@ void ExperimentSequenceStore::setActiveChannel(int channel)
 void ExperimentSequenceStore::selectSequence(const QString &sequenceId)
 {
     m_selectedSequenceIds.insert(m_activeChannel, sequenceId);
+    persist();
     emit selectionChanged();
 }
 
@@ -411,14 +501,17 @@ void ExperimentSequenceStore::deleteStep(const QString &stepId)
     }
 }
 
-void ExperimentSequenceStore::addStep(const QString &type, const QString &itemId, const QString &name)
+void ExperimentSequenceStore::addStep(const QString &type,
+                                      const QString &itemId,
+                                      const QString &name,
+                                      const QVariantMap &stepConfig)
 {
     const auto id = selectedSequenceId();
     auto seq = selectedSequence();
     if (id.isEmpty() || seq.isEmpty())
         return;
 
-    QVariantMap config;
+    QVariantMap config = stepConfig;
     if (type == QStringLiteral("loop"))
         config = QVariantMap{{QStringLiteral("loopTo"), 0}, {QStringLiteral("nc"), 0}};
     else if (type == QStringLiteral("wait"))
@@ -544,113 +637,30 @@ QVariantList ExperimentSequenceStore::sequenceModules() const
     };
 }
 
-QVariantList ExperimentSequenceStore::systemMethods() const
-{
-    const auto m = [](const char *id, const char *name, const char *nameEn, const char *cat) {
-        return QVariantMap{{QStringLiteral("id"), QString::fromUtf8(id)},
-                           {QStringLiteral("name"), QString::fromUtf8(name)},
-                           {QStringLiteral("nameEn"), QString::fromUtf8(nameEn)},
-                           {QStringLiteral("category"), QString::fromUtf8(cat)},
-                           {QStringLiteral("type"), QStringLiteral("system")}};
-    };
-    return QVariantList{
-        m("SYS-001", "循环伏安法", "CV", "伏安法"),
-        m("SYS-002", "线性扫描伏安法", "LSV", "伏安法"),
-        m("SYS-006", "计时电流法", "CA", "计时法"),
-        m("SYS-023", "开路电压 - 时间曲线", "OCPT", "计时法"),
-        m("SYS-027", "交流阻抗测量", "IMP", "阻抗法"),
-        m("SYS-003", "Tafel 图", "TAFEL", "伏安法"),
-        m("SYS-008", "差分脉冲伏安法", "DPV", "脉冲法"),
-        m("SYS-031", "电化学噪声测量", "ECN", "噪声法"),
-    };
-}
-
-QVariantList ExperimentSequenceStore::customMethods() const
-{
-    return QVariantList{
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("USR-001")},
-                    {QStringLiteral("name"), QStringLiteral("锂电池快速筛选")},
-                    {QStringLiteral("nameEn"), QStringLiteral("Li-Battery Quick Screen")},
-                    {QStringLiteral("category"), QStringLiteral("自定义")},
-                    {QStringLiteral("type"), QStringLiteral("custom")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("USR-002")},
-                    {QStringLiteral("name"), QStringLiteral("腐蚀评估组合")},
-                    {QStringLiteral("nameEn"), QStringLiteral("Corrosion Assessment")},
-                    {QStringLiteral("category"), QStringLiteral("自定义")},
-                    {QStringLiteral("type"), QStringLiteral("custom")}},
-    };
-}
-
-QVariantList ExperimentSequenceStore::filteredMethods(const QString &searchQuery) const
-{
-    QVariantList all = systemMethods();
-    for (const auto &item : customMethods())
-        all.append(item);
-
-    const auto q = searchQuery.trimmed().toLower();
-    if (q.isEmpty())
-        return all;
-
-    QVariantList result;
-    for (const auto &entry : all) {
-        const auto method = entry.toMap();
-        if (method.value(QStringLiteral("name")).toString().toLower().contains(q)
-            || method.value(QStringLiteral("nameEn")).toString().toLower().contains(q)
-            || method.value(QStringLiteral("category")).toString().toLower().contains(q)) {
-            result.append(method);
-        }
-    }
-    return result;
-}
-
 void ExperimentSequenceStore::persist()
 {
-    QJsonObject root;
-    QJsonObject channels;
-    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
-        QJsonArray arr;
-        for (const auto &entry : it.value())
-            arr.append(variantMapToJson(entry.toMap()));
-        channels.insert(QString::number(it.key()), arr);
+    if (!ensureDatabase())
+        return;
+
+    if (!m_database->saveWorkspace(m_activeChannel,
+                                   m_selectedSequenceIds,
+                                   m_totalChannels,
+                                   m_availableChannels,
+                                   m_deviceSerial,
+                                   m_deviceName)) {
+        qCWarning(esStoreLog) << "Failed to save workspace:" << m_database->lastError();
     }
-    root.insert(QStringLiteral("channelSequences"), channels);
 
-    QJsonObject selected;
-    for (auto it = m_selectedSequenceIds.cbegin(); it != m_selectedSequenceIds.cend(); ++it)
-        selected.insert(QString::number(it.key()), it.value());
-    root.insert(QStringLiteral("selectedSequenceIds"), selected);
-    root.insert(QStringLiteral("activeChannel"), m_activeChannel);
-
-    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
-                       QSettings::IniFormat);
-    settings.setValue(QStringLiteral("%1/data").arg(kGroup),
-                      QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact)));
-}
-
-void ExperimentSequenceStore::loadPersistedData()
-{
-    QSettings settings(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
-                       QSettings::IniFormat);
-    const auto raw = settings.value(QStringLiteral("%1/data").arg(kGroup)).toString();
-    if (raw.isEmpty())
-        return;
-
-    const auto doc = QJsonDocument::fromJson(raw.toUtf8());
-    if (!doc.isObject())
-        return;
-
-    const auto root = doc.object();
-    m_activeChannel = root.value(QStringLiteral("activeChannel")).toInt(0);
-
-    m_channelSequences.clear();
-    const auto channels = root.value(QStringLiteral("channelSequences")).toObject();
-    for (auto it = channels.begin(); it != channels.end(); ++it)
-        m_channelSequences.insert(it.key().toInt(), variantListFromJsonArray(it.value().toArray()));
-
-    m_selectedSequenceIds.clear();
-    const auto selected = root.value(QStringLiteral("selectedSequenceIds")).toObject();
-    for (auto it = selected.begin(); it != selected.end(); ++it)
-        m_selectedSequenceIds.insert(it.key().toInt(), it.value().toString());
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        for (const auto &entry : it.value()) {
+            auto seq = entry.toMap();
+            seq.insert(QStringLiteral("channelId"), it.key());
+            if (!m_deviceSerial.isEmpty())
+                seq.insert(QStringLiteral("deviceSerial"), m_deviceSerial);
+            if (!m_database->upsertSequence(seq))
+                qCWarning(esStoreLog) << "Failed to save sequence:" << m_database->lastError();
+        }
+    }
 }
 
 } // namespace Ms
