@@ -94,7 +94,11 @@ qt_add_qml_module(experiments_seq
 
         qml/components/EsAddStepDialog.qml
 
+        qml/components/EsAddStepSpecialSection.qml
+
         qml/components/EsEditStepDialog.qml
+
+        qml/components/EsEditStepSpecialMethodPanel.qml
 
         qml/components/EsParametersDialog.qml
 

@@ -10,274 +10,457 @@ Popup {
 
     property string sequenceName: ""
     property var parameters: ({})
-    property bool _syncingForm: false
+
+    readonly property color fgColor: "#1D2129"
+    readonly property color mutedColor: "#86909C"
+    readonly property color borderColor: "#E8E8E8"
+    readonly property color sectionBg: "#33F5F5F5"
+    readonly property color primaryColor: Theme.inesaPrimaryBlue
+    readonly property color accentColor: "#36CFC9"
+    readonly property color accentTint: "#1A36CFC9"
+    readonly property color accentBorder: "#4D36CFC9"
 
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     padding: 0
-    width: Math.min(900, (parent ? parent.width : 900) - 40)
-    height: Math.min(720, (parent ? parent.height : 720) - 40)
+    width: Math.min(896, (parent ? parent.width : 896) - 40)
     x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.round((parent.height - height) / 2) : 0
+    y: parent ? Math.round((parent.height - implicitHeight) / 2) : 0
 
-    onOpened: dialogRoot.syncForm()
+    readonly property int maxBodyHeight: parent ? Math.round(parent.height * 0.85) - 122 : 640
+
+    function patchParameters(patch) {
+        parameters = Object.assign({}, parameters, patch)
+    }
+
+    onOpened: {
+        parameters = Object.assign({}, ExperimentSequenceStore.defaultParameters(), parameters)
+    }
 
     Overlay.modal: Rectangle { color: "#59000000" }
-    background: Rectangle { radius: 8; color: "#FFFFFF"; border.width: 1; border.color: "#E8E8E8" }
+    background: Rectangle { radius: 8; color: "#FFFFFF"; border.width: 1; border.color: root.borderColor }
 
-    contentItem: ColumnLayout {
-        id: dialogRoot
+    component CompactRadio: RadioButton {
+        id: control
+        readonly property real outerSize: 14
+        readonly property real innerSize: 8
+
+        Layout.preferredWidth: outerSize
+        Layout.preferredHeight: outerSize
+        Layout.alignment: Qt.AlignVCenter
         spacing: 0
+        padding: 0
 
-        function syncForm() {
-            root._syncingForm = true
-            electrodeAreaSpin.value = Math.round((root.parameters.electrodeArea || 1.0) * 10)
-            cellVolumeSpin.value = root.parameters.cellVolume || 50
-            compensationLevelSpin.value = root.parameters.compensationLevel || 85
-            root._syncingForm = false
-        }
+        indicator: Item {
+            implicitWidth: control.outerSize
+            implicitHeight: control.outerSize
+            x: control.leftPadding + (control.availableWidth - width) / 2
+            y: control.topPadding + (control.availableHeight - height) / 2
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: 24
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                Label { text: qsTr("序列参数设置"); font.pixelSize: 18; font.weight: Font.Medium; color: "#1D2129" }
-                Label { text: root.sequenceName; font.pixelSize: 14; color: "#86909C" }
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: "transparent"
+                border.width: 1.5
+                border.color: control.checked ? root.primaryColor : root.borderColor
             }
             Rectangle {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                radius: 8
-                color: closeMouse.containsMouse ? "#F5F5F5" : "transparent"
-                SVG { anchors.centerIn: parent; width: 20; height: 20; iconName: "close"; iconColor: "#86909C" }
-                MouseArea { id: closeMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.close() }
+                anchors.centerIn: parent
+                width: control.innerSize
+                height: control.innerSize
+                radius: width / 2
+                color: root.primaryColor
+                visible: control.checked
             }
         }
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#E8E8E8" }
+
+        contentItem: Item { implicitWidth: 0; implicitHeight: 0 }
+    }
+
+    component CompactCheckBox: CheckBox {
+        id: control
+        readonly property real boxSize: 14
+
+        Layout.preferredWidth: boxSize
+        Layout.preferredHeight: boxSize
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: 2
+        spacing: 0
+        padding: 0
+
+        indicator: Item {
+            implicitWidth: control.boxSize
+            implicitHeight: control.boxSize
+            x: control.leftPadding + (control.availableWidth - width) / 2
+            y: control.topPadding + (control.availableHeight - height) / 2
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 3
+                color: control.checked ? root.primaryColor : "#FFFFFF"
+                border.width: 1.5
+                border.color: control.checked ? root.primaryColor : root.borderColor
+            }
+            Label {
+                anchors.centerIn: parent
+                text: "\u2713"
+                font.pixelSize: 10
+                font.weight: Font.Bold
+                color: "#FFFFFF"
+                visible: control.checked
+            }
+        }
+
+        contentItem: Item { implicitWidth: 0; implicitHeight: 0 }
+    }
+
+    component InnerCard: Rectangle {
+        default property alias content: innerCol.data
+        Layout.fillWidth: true
+        implicitHeight: innerCol.implicitHeight + 32
+        radius: 8
+        color: "#FFFFFF"
+        border.width: 1
+        border.color: root.borderColor
+
+        ColumnLayout {
+            id: innerCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 16
+            spacing: 12
+        }
+    }
+
+    component SectionBlock: Rectangle {
+        id: sectionBlock
+        property string title: ""
+        property string iconName: "settings"
+        default property alias content: sectionCol.data
+
+        Layout.fillWidth: true
+        implicitHeight: sectionCol.implicitHeight + 40
+        radius: 8
+        color: root.sectionBg
+        border.width: 1
+        border.color: root.borderColor
+
+        ColumnLayout {
+            id: sectionCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 20
+            spacing: 16
+
+            RowLayout {
+                spacing: 8
+                SVG { width: 20; height: 20; iconName: sectionBlock.iconName; iconColor: root.primaryColor }
+                Label {
+                    text: sectionBlock.title
+                    font.pixelSize: 16
+                    font.weight: Font.Medium
+                    color: root.fgColor
+                }
+            }
+        }
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 0
+
+        // 头部
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 52
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.topMargin: 16
+            Layout.bottomMargin: 16
+
+            ColumnLayout {
+                anchors.left: parent.left
+                anchors.right: closeBtn.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("序列参数设置")
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                    color: root.fgColor
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.sequenceName
+                    font.pixelSize: 14
+                    color: root.mutedColor
+                    elide: Text.ElideRight
+                }
+            }
+
+            Rectangle {
+                id: closeBtn
+                anchors.right: parent.right
+                anchors.top: parent.top
+                width: 32
+                height: 32
+                radius: 8
+                color: closeMouse.containsMouse ? "#F5F5F5" : "transparent"
+
+                SVG {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    iconName: "close"
+                    iconColor: root.mutedColor
+                }
+
+                MouseArea {
+                    id: closeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.close()
+                }
+            }
+        }
+        Rectangle { Layout.fillWidth: true; height: 1; color: root.borderColor }
 
         Flickable {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: Math.min(formCol.implicitHeight + 48, root.maxBodyHeight)
             clip: true
             contentWidth: width
-            contentHeight: formCol.implicitHeight
+            contentHeight: formCol.implicitHeight + 48
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+
             ColumnLayout {
                 id: formCol
-                width: parent.width
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: 24
+                x: 24
+                y: 24
+                width: parent.width - 48
                 spacing: 24
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: cellSection.implicitHeight + 40
-                    radius: 8
-                    color: "#33F5F5F5"
-                    border.width: 1
-                    border.color: "#E8E8E8"
-                    ColumnLayout {
-                        id: cellSection
-                        anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 16
-                        RowLayout {
-                            spacing: 8
-                            SVG { width: 20; height: 20; iconName: "flaskConical"; iconColor: Theme.inesaPrimaryBlue }
-                            Label { text: qsTr("电解池特性参数"); font.pixelSize: 16; font.weight: Font.Medium; color: "#1D2129" }
+                // 电解池特性参数
+                SectionBlock {
+                    title: qsTr("电解池特性参数")
+                    iconName: "flaskConical"
+
+                    InnerCard {
+                        Label {
+                            text: qsTr("体系")
+                            font.pixelSize: 13
+                            color: "#991D2129"
                         }
-                        GridLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: 16
-                            rowSpacing: 16
-                            Label { text: qsTr("电解池类型"); font.pixelSize: 14; color: "#1D2129" }
+                            spacing: 32
+                            RowLayout {
+                                spacing: 8
+                                CompactRadio {
+                                    checked: parameters.electrodeSystem === "3-electrode"
+                                    onClicked: root.patchParameters({ electrodeSystem: "3-electrode" })
+                                }
+                                Label {
+                                    text: qsTr("三电极体系")
+                                    font.pixelSize: 14
+                                    color: root.fgColor
+                                }
+                            }
+                            RowLayout {
+                                spacing: 8
+                                CompactRadio {
+                                    checked: parameters.electrodeSystem === "4-electrode"
+                                    onClicked: root.patchParameters({ electrodeSystem: "4-electrode" })
+                                }
+                                Label {
+                                    text: qsTr("四电极体系")
+                                    font.pixelSize: 14
+                                    color: root.fgColor
+                                }
+                            }
+                        }
+                        Label {
+                            visible: parameters.electrodeSystem === "4-electrode"
+                            Layout.fillWidth: true
+                            text: qsTr("勾选四电极体系可将恒电位器设置为4电极模式。第4个电极用于感应由于电极夹、连接器、继电器和电路板轨迹的接触电阻而引起的电压降，可消除接触电阻的影响，使低阻抗电池测量成为可能。")
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    InnerCard {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            CompactCheckBox {
+                                checked: parameters.useInternalCircuit === true
+                                onToggled: root.patchParameters({ useInternalCircuit: checked })
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    text: qsTr("使用内部模拟电路进行测试")
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    color: root.fgColor
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("选中此框，用仪器内部虚拟电池（内置1kΩ电阻）代替外部电池运行实验，对测试仪器很有用")
+                                    font.pixelSize: 12
+                                    color: root.mutedColor
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 高级参数设置
+                SectionBlock {
+                    title: qsTr("高级参数设置")
+                    iconName: "settings"
+
+                    InnerCard {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            CompactCheckBox {
+                                checked: parameters.dataSmoothing === true
+                                onToggled: root.patchParameters({ dataSmoothing: checked })
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("启用数据平滑")
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                color: root.fgColor
+                            }
+                        }
+                        ColumnLayout {
+                            visible: parameters.dataSmoothing === true
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label { text: qsTr("平滑点数"); font.pixelSize: 14; color: root.fgColor }
                             ComboBox {
                                 Layout.fillWidth: true
                                 model: [
-                                    { t: qsTr("标准电解池"), v: "standard" },
-                                    { t: qsTr("微型电解池"), v: "micro" },
-                                    { t: qsTr("流动电解池"), v: "flow" },
-                                    { t: qsTr("自定义电解池"), v: "custom" }
+                                    { t: qsTr("3 点平滑"), v: 3 },
+                                    { t: qsTr("5 点平滑"), v: 5 },
+                                    { t: qsTr("7 点平滑"), v: 7 },
+                                    { t: qsTr("9 点平滑"), v: 9 }
                                 ]
                                 textRole: "t"
                                 valueRole: "v"
-                                currentIndex: ["standard","micro","flow","custom"].indexOf(parameters.cellType || "standard")
-                                onActivated: parameters = Object.assign({}, parameters, { cellType: currentValue })
+                                currentIndex: Math.max(0, [3, 5, 7, 9].indexOf(parameters.smoothingPoints || 5))
+                                onActivated: root.patchParameters({ smoothingPoints: currentValue })
                             }
-                            Label { text: qsTr("参比电极类型"); font.pixelSize: 14; color: "#1D2129" }
+                        }
+                    }
+
+                    InnerCard {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            CompactCheckBox {
+                                checked: parameters.autoSave !== false
+                                onToggled: root.patchParameters({ autoSave: checked })
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("启用自动保存")
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                color: root.fgColor
+                            }
+                        }
+                        ColumnLayout {
+                            visible: parameters.autoSave !== false
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label { text: qsTr("保存间隔 (秒)"); font.pixelSize: 14; color: root.fgColor }
                             ComboBox {
                                 Layout.fillWidth: true
-                                model: ["SCE", "Ag/AgCl", "SHE", "Hg/HgO", "Custom"]
-                                currentIndex: Math.max(0, model.indexOf(parameters.referenceElectrode || "SCE"))
-                                onActivated: parameters = Object.assign({}, parameters, { referenceElectrode: currentText })
+                                model: [
+                                    { t: qsTr("60 秒"), v: 60 },
+                                    { t: qsTr("120 秒"), v: 120 },
+                                    { t: qsTr("300 秒 (5 分钟)"), v: 300 },
+                                    { t: qsTr("600 秒 (10 分钟)"), v: 600 }
+                                ]
+                                textRole: "t"
+                                valueRole: "v"
+                                currentIndex: Math.max(0, [60, 120, 300, 600].indexOf(parameters.saveInterval || 300))
+                                onActivated: root.patchParameters({ saveInterval: currentValue })
                             }
-                            Label { text: qsTr("电极面积 (cm²)"); font.pixelSize: 14; color: "#1D2129" }
-                            SpinBox {
-                                id: electrodeAreaSpin
-                                Layout.fillWidth: true
-                                from: 1
-                                to: 100000
-                                stepSize: 1
-                                onValueChanged: {
-                                    if (root._syncingForm)
-                                        return
-                                    root.parameters = Object.assign({}, root.parameters,
-                                                                 { electrodeArea: value / 10.0 })
-                                }
-                            }
-                            Label { text: qsTr("电解池体积 (mL)"); font.pixelSize: 14; color: "#1D2129" }
-                            SpinBox {
-                                id: cellVolumeSpin
-                                Layout.fillWidth: true
-                                from: 1
-                                to: 100000
-                                onValueChanged: {
-                                    if (root._syncingForm)
-                                        return
-                                    root.parameters = Object.assign({}, root.parameters,
-                                                                 { cellVolume: value })
-                                }
-                            }
+                        }
+                    }
+
+                    InnerCard {
+                        Label { text: qsTr("数据存储格式"); font.pixelSize: 14; color: root.fgColor }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            model: [
+                                { t: qsTr("二进制格式 (.bin)"), v: "bin" },
+                                { t: qsTr("文本格式 (.txt)"), v: "txt" },
+                                { t: qsTr("CSV 格式 (.csv)"), v: "csv" },
+                                { t: qsTr("HDF5 格式 (.hdf5)"), v: "hdf5" }
+                            ]
+                            textRole: "t"
+                            valueRole: "v"
+                            currentIndex: Math.max(0, ["bin", "txt", "csv", "hdf5"].indexOf(parameters.dataFormat || "bin"))
+                            onActivated: root.patchParameters({ dataFormat: currentValue })
                         }
                     }
                 }
 
+                // 提示信息
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: advSection.implicitHeight + 40
+                    implicitHeight: tipRow.implicitHeight + 24
                     radius: 8
-                    color: "#33F5F5F5"
+                    color: root.accentTint
                     border.width: 1
-                    border.color: "#E8E8E8"
-                    ColumnLayout {
-                        id: advSection
-                        anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 16
-                        RowLayout {
-                            spacing: 8
-                            SVG { width: 20; height: 20; iconName: "settings"; iconColor: Theme.inesaPrimaryBlue }
-                            Label { text: qsTr("高级参数设置"); font.pixelSize: 16; font.weight: Font.Medium; color: "#1D2129" }
-                        }
+                    border.color: root.accentBorder
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: irBox.implicitHeight + 32
-                            radius: 8
-                            color: "#FFFFFF"
-                            border.width: 1
-                            border.color: "#E8E8E8"
-                            ColumnLayout {
-                                id: irBox
-                                anchors.fill: parent
-                                anchors.margins: 16
-                                spacing: 12
-                                CheckBox {
-                                    text: qsTr("启用 iR 补偿")
-                                    font.pixelSize: 14
-                                    checked: parameters.iRCompensation === true
-                                    onToggled: parameters = Object.assign({}, parameters, { iRCompensation: checked })
-                                }
-                                ColumnLayout {
-                                    visible: parameters.iRCompensation === true
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    Label { text: qsTr("补偿水平 (%)"); font.pixelSize: 14; color: "#1D2129" }
-                                    SpinBox {
-                                        id: compensationLevelSpin
-                                        Layout.fillWidth: true
-                                        from: 0
-                                        to: 100
-                                        stepSize: 5
-                                        onValueChanged: {
-                                            if (root._syncingForm)
-                                                return
-                                            root.parameters = Object.assign({}, root.parameters,
-                                                                         { compensationLevel: value })
-                                        }
-                                    }
-                                    Label { text: qsTr("推荐范围：80-95%"); font.pixelSize: 12; color: "#86909C" }
-                                }
-                            }
-                        }
+                    RowLayout {
+                        id: tipRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 8
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: smoothBox.implicitHeight + 32
-                            radius: 8
-                            color: "#FFFFFF"
-                            border.width: 1
-                            border.color: "#E8E8E8"
-                            ColumnLayout {
-                                id: smoothBox
-                                anchors.fill: parent
-                                anchors.margins: 16
-                                spacing: 12
-                                CheckBox {
-                                    text: qsTr("启用数据平滑")
-                                    font.pixelSize: 14
-                                    checked: parameters.dataSmoothing === true
-                                    onToggled: parameters = Object.assign({}, parameters, { dataSmoothing: checked })
-                                }
-                                ComboBox {
-                                    visible: parameters.dataSmoothing === true
-                                    Layout.fillWidth: true
-                                    model: [3, 5, 7, 9]
-                                    currentIndex: [3,5,7,9].indexOf(parameters.smoothingPoints || 5)
-                                    onActivated: parameters = Object.assign({}, parameters, { smoothingPoints: currentValue })
-                                }
-                            }
+                        SVG {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            width: 16
+                            height: 16
+                            iconName: "info"
+                            iconColor: root.accentColor
+                            strokeWidth: 1.5
                         }
-
-                        Rectangle {
+                        Label {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: saveBox.implicitHeight + 32
-                            radius: 8
-                            color: "#FFFFFF"
-                            border.width: 1
-                            border.color: "#E8E8E8"
-                            ColumnLayout {
-                                id: saveBox
-                                anchors.fill: parent
-                                anchors.margins: 16
-                                spacing: 12
-                                CheckBox {
-                                    text: qsTr("启用自动保存")
-                                    font.pixelSize: 14
-                                    checked: parameters.autoSave !== false
-                                    onToggled: parameters = Object.assign({}, parameters, { autoSave: checked })
-                                }
-                                ComboBox {
-                                    visible: parameters.autoSave !== false
-                                    Layout.fillWidth: true
-                                    model: [
-                                        { t: qsTr("60 秒"), v: 60 },
-                                        { t: qsTr("120 秒"), v: 120 },
-                                        { t: qsTr("300 秒 (5 分钟)"), v: 300 },
-                                        { t: qsTr("600 秒 (10 分钟)"), v: 600 }
-                                    ]
-                                    textRole: "t"
-                                    valueRole: "v"
-                                    currentIndex: [60,120,300,600].indexOf(parameters.saveInterval || 300)
-                                    onActivated: parameters = Object.assign({}, parameters, { saveInterval: currentValue })
-                                }
-                            }
+                            text: qsTr("序列参数设置将应用于该序列中的所有实验方法，锁定后不可修改")
+                            font.pixelSize: 12
+                            color: root.accentColor
+                            wrapMode: Text.WordWrap
                         }
                     }
-                }
-
-                EsInfoTip {
-                    Layout.fillWidth: true
-                    text: qsTr("序列参数设置将应用于该序列中的所有实验方法，锁定后不可修改")
                 }
             }
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#E8E8E8" }
+        Rectangle { Layout.fillWidth: true; height: 1; color: root.borderColor }
         RowLayout {
             Layout.fillWidth: true
             Layout.margins: 24
@@ -289,21 +472,25 @@ Popup {
                 radius: 8
                 color: cancelMouse.containsMouse ? "#F5F5F5" : "#FFFFFF"
                 border.width: 1
-                border.color: "#E8E8E8"
-                Label { anchors.centerIn: parent; text: qsTr("取消"); font.pixelSize: 14; color: "#1D2129" }
-                MouseArea { id: cancelMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.close() }
+                border.color: root.borderColor
+                Label { anchors.centerIn: parent; text: qsTr("取消"); font.pixelSize: 14; color: root.fgColor }
+                MouseArea { id: cancelMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.close() }
             }
             Rectangle {
                 Layout.preferredWidth: 96
                 Layout.preferredHeight: 36
                 radius: 8
-                color: okMouse.containsMouse ? "#1A5A93" : Theme.inesaPrimaryBlue
+                color: okMouse.containsMouse ? "#1A5A93" : root.primaryColor
                 Label { anchors.centerIn: parent; text: qsTr("保存"); font.pixelSize: 14; color: "#FFFFFF" }
                 MouseArea {
                     id: okMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { root.saved(parameters); root.close() }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.saved(parameters)
+                        root.close()
+                    }
                 }
             }
         }

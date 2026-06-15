@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import QmlBenchtop 1.0
+import Ms.ExperimentsSeq 1.0
 
 Rectangle {
     id: root
@@ -17,7 +18,31 @@ Rectangle {
     property bool darkMode: false
     property bool userMenuOpen: false
 
+    readonly property var runningSequences: ExperimentSequenceStore.runningSequences
+    readonly property bool hasRunningSequences: runningSequences.length > 0
+    readonly property bool multipleRunning: runningSequences.length > 1
+    readonly property var primaryRunning: hasRunningSequences ? runningSequences[0] : ({})
+
+    function runningChannelsText() {
+        var parts = []
+        for (var i = 0; i < runningSequences.length; ++i)
+            parts.push("CH" + (Number(runningSequences[i].channelId || 0) + 1))
+        return parts.join(" \u2022 ")
+    }
+
+    function primaryRunningDetailText() {
+        if (!hasRunningSequences || multipleRunning)
+            return ""
+        var seq = primaryRunning
+        return qsTr("CH%1 - %2 \u2022 步骤 %3/%4")
+            .arg(Number(seq.channelId || 0) + 1)
+            .arg(String(seq.sequenceName || ""))
+            .arg(Number(seq.currentStep || 1))
+            .arg(Number(seq.totalSteps || 0))
+    }
+
     signal navigateHomeRequested()
+    signal navigateToSequenceRequested()
     signal notificationsClicked()
     signal userClicked()
     signal themeToggleRequested()
@@ -112,7 +137,121 @@ Rectangle {
             }
         }
 
-        Item { Layout.fillWidth: true }
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 48
+
+            Rectangle {
+                id: runningCard
+                visible: root.hasRunningSequences
+                anchors.centerIn: parent
+                height: 48
+                width: runningCardCol.implicitWidth + 40
+                radius: 8
+                color: "#FF7D00"
+
+                property real pulseOpacity: 1.0
+                opacity: pulseOpacity
+
+                SequentialAnimation on pulseOpacity {
+                    running: root.hasRunningSequences
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.82; duration: 700; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutQuad }
+                }
+
+                RowLayout {
+                    id: runningCardCol
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    Item {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+
+                        SVG {
+                            anchors.centerIn: parent
+                            width: 20
+                            height: 20
+                            iconName: "activity"
+                            iconColor: "#FFFFFF"
+                            strokeWidth: 2.5
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.rightMargin: -2
+                            anchors.topMargin: -2
+                            width: 10
+                            height: 10
+                            radius: 5
+                            color: "#00B42A"
+                            border.width: 0
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 10
+                                height: 10
+                                radius: 5
+                                color: "#00B42A"
+                                opacity: 0.45
+                                SequentialAnimation on scale {
+                                    running: root.hasRunningSequences
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 1.0; to: 2.0; duration: 900; easing.type: Easing.OutQuad }
+                                    NumberAnimation { from: 2.0; to: 1.0; duration: 0 }
+                                }
+                                SequentialAnimation on opacity {
+                                    running: root.hasRunningSequences
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.75; to: 0; duration: 900; easing.type: Easing.OutQuad }
+                                    NumberAnimation { from: 0; to: 0.75; duration: 0 }
+                                }
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        spacing: 2
+
+                        Label {
+                            text: qsTr("实验序列运行中...")
+                            color: "#FFFFFF"
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        Label {
+                            visible: root.multipleRunning
+                            text: root.runningChannelsText()
+                            color: "#E6FFFFFF"
+                            font.pixelSize: 11
+                        }
+
+                        Label {
+                            visible: !root.multipleRunning
+                            text: root.primaryRunningDetailText()
+                            color: "#E6FFFFFF"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 360
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: runningCardMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.navigateToSequenceRequested()
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: qsTr("点击查看实验序列")
+                    ToolTip.delay: 400
+                }
+            }
+        }
 
         RowLayout {
             Layout.alignment: Qt.AlignVCenter

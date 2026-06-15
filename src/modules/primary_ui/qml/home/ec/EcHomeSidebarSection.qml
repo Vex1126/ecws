@@ -143,6 +143,10 @@ Rectangle {
                                     root.activeIndex = index
                                     root.actionTriggered(modelData.actionId)
                                 }
+
+                                ToolTip.visible: root.collapsed && containsMouse
+                                ToolTip.delay: 300
+                                ToolTip.text: modelData.title
                             }
                         }
                     }

@@ -4,6 +4,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
+#include <algorithm>
 #include <QtCore/QDir>
 #include <QtCore/QLoggingCategory>
 #include <QtQml/QQmlEngine>
@@ -16,9 +17,14 @@ Q_LOGGING_CATEGORY(esStoreLog, "ms.experiments_seq.store")
 
 } // namespace
 
+ExperimentSequenceStore *ExperimentSequenceStore::s_instance = nullptr;
+
 ExperimentSequenceStore::ExperimentSequenceStore(QObject *parent)
     : QObject(parent)
 {
+    m_runningStepTimer.setInterval(3000);
+    connect(&m_runningStepTimer, &QTimer::timeout, this, &ExperimentSequenceStore::advanceRunningSteps);
+
     loadFromDatabase();
     if (sequencesEmpty())
         initDefaultData();
@@ -141,23 +147,28 @@ ExperimentSequenceStore *ExperimentSequenceStore::create(QQmlEngine *engine, QJS
 {
     Q_UNUSED(jsEngine)
     auto *store = new ExperimentSequenceStore();
+    s_instance = store;
     engine->setObjectOwnership(store, QQmlEngine::CppOwnership);
     return store;
+}
+
+ExperimentSequenceStore *ExperimentSequenceStore::instance()
+{
+    return s_instance;
 }
 
 QVariantMap ExperimentSequenceStore::makeDefaultParameters() const
 {
     QVariantMap p;
-    p.insert(QStringLiteral("cellType"), QStringLiteral("standard"));
-    p.insert(QStringLiteral("electrodeArea"), 1.0);
-    p.insert(QStringLiteral("cellVolume"), 50);
-    p.insert(QStringLiteral("referenceElectrode"), QStringLiteral("SCE"));
-    p.insert(QStringLiteral("iRCompensation"), false);
-    p.insert(QStringLiteral("compensationLevel"), 85);
+    p.insert(QStringLiteral("electrodeSystem"), QStringLiteral("3-electrode"));
+    p.insert(QStringLiteral("useInternalCircuit"), false);
     p.insert(QStringLiteral("dataSmoothing"), false);
     p.insert(QStringLiteral("smoothingPoints"), 5);
     p.insert(QStringLiteral("autoSave"), true);
     p.insert(QStringLiteral("saveInterval"), 300);
+    p.insert(QStringLiteral("dataFormat"), QStringLiteral("bin"));
+    p.insert(QStringLiteral("recordEnvParams"), false);
+    p.insert(QStringLiteral("generateReport"), true);
     return p;
 }
 
@@ -201,6 +212,9 @@ QVariantMap ExperimentSequenceStore::makeSequence(const QString &id,
     seq.insert(QStringLiteral("steps"), steps);
     seq.insert(QStringLiteral("isLocked"), isLocked);
     seq.insert(QStringLiteral("isRunning"), isRunning);
+    seq.insert(QStringLiteral("isPaused"), false);
+    seq.insert(QStringLiteral("isError"), false);
+    seq.insert(QStringLiteral("errorMsg"), QString());
     seq.insert(QStringLiteral("createdAt"), createdAt);
     seq.insert(QStringLiteral("parameters"), parameters);
     return seq;
@@ -210,11 +224,7 @@ void ExperimentSequenceStore::initDefaultData()
 {
     const auto params1 = makeDefaultParameters();
     auto params2 = makeDefaultParameters();
-    params2.insert(QStringLiteral("cellType"), QStringLiteral("micro"));
-    params2.insert(QStringLiteral("electrodeArea"), 0.5);
-    params2.insert(QStringLiteral("cellVolume"), 10);
-    params2.insert(QStringLiteral("referenceElectrode"), QStringLiteral("Ag/AgCl"));
-    params2.insert(QStringLiteral("iRCompensation"), true);
+    params2.insert(QStringLiteral("electrodeSystem"), QStringLiteral("4-electrode"));
     params2.insert(QStringLiteral("dataSmoothing"), true);
 
     m_channelSequences.insert(0, QVariantList{
@@ -283,6 +293,89 @@ bool ExperimentSequenceStore::channelHasRunning(int channel) const
     return false;
 }
 
+QVariantMap ExperimentSequenceStore::runningInfoForChannel(int channel) const
+{
+    for (const auto &entry : m_channelSequences.value(channel)) {
+        const auto seq = entry.toMap();
+        if (!seq.value(QStringLiteral("isRunning")).toBool())
+            continue;
+
+        const int total = seq.value(QStringLiteral("steps")).toList().size();
+        QVariantMap info;
+        info.insert(QStringLiteral("channelId"), channel);
+        info.insert(QStringLiteral("sequenceName"), seq.value(QStringLiteral("name")));
+        info.insert(QStringLiteral("currentStep"), qMax(1, m_runningStepByChannel.value(channel, 1)));
+        info.insert(QStringLiteral("totalSteps"), total);
+        return info;
+    }
+    return {};
+}
+
+QVariantList ExperimentSequenceStore::runningSequences() const
+{
+    QVariantList result;
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        const auto info = runningInfoForChannel(it.key());
+        if (!info.isEmpty())
+            result.append(info);
+    }
+
+    std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("channelId")).toInt()
+               < b.toMap().value(QStringLiteral("channelId")).toInt();
+    });
+    return result;
+}
+
+void ExperimentSequenceStore::emitRunningInfoForChannel(int channel)
+{
+    const auto info = runningInfoForChannel(channel);
+    emit sequenceRunningChanged(channel, info);
+}
+
+void ExperimentSequenceStore::refreshRunningStepTimer()
+{
+    const bool shouldRun = !runningSequences().isEmpty();
+    if (shouldRun && !m_runningStepTimer.isActive())
+        m_runningStepTimer.start();
+    else if (!shouldRun && m_runningStepTimer.isActive())
+        m_runningStepTimer.stop();
+}
+
+void ExperimentSequenceStore::advanceRunningSteps()
+{
+    bool changed = false;
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        const int channel = it.key();
+        for (const auto &entry : it.value()) {
+            const auto seq = entry.toMap();
+            if (!seq.value(QStringLiteral("isRunning")).toBool())
+                continue;
+
+            const int total = seq.value(QStringLiteral("steps")).toList().size();
+            if (total <= 0)
+                break;
+
+            const int step = m_runningStepByChannel.value(channel, 1);
+            if (step >= total)
+                break;
+
+            if (seq.value(QStringLiteral("isPaused")).toBool())
+                break;
+
+            m_runningStepByChannel.insert(channel, step + 1);
+            changed = true;
+            emitRunningInfoForChannel(channel);
+            break;
+        }
+    }
+
+    if (changed) {
+        emit runningSequencesChanged();
+        emit monitorDataChanged();
+    }
+}
+
 bool ExperimentSequenceStore::channelHasSequences(int channel) const
 {
     return !m_channelSequences.value(channel).isEmpty();
@@ -347,7 +440,50 @@ void ExperimentSequenceStore::renumberSteps(QVariantList &steps) const
     }
 }
 
-bool ExperimentSequenceStore::createSequence(const QString &name)
+QVariantMap ExperimentSequenceStore::findSequenceById(const QString &id) const
+{
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        for (const auto &entry : it.value()) {
+            const auto seq = entry.toMap();
+            if (seq.value(QStringLiteral("id")).toString() == id)
+                return seq;
+        }
+    }
+    return {};
+}
+
+QVariantList ExperimentSequenceStore::cloneSteps(const QVariantList &sourceSteps) const
+{
+    QVariantList steps;
+    const qint64 base = QDateTime::currentMSecsSinceEpoch();
+    for (int i = 0; i < sourceSteps.size(); ++i) {
+        auto step = sourceSteps.at(i).toMap();
+        step.insert(QStringLiteral("id"),
+                    QStringLiteral("step-%1-%2").arg(base).arg(i));
+        steps.append(step);
+    }
+    renumberSteps(steps);
+    return steps;
+}
+
+QVariantList ExperimentSequenceStore::allSequencesForCopy() const
+{
+    QVariantList result;
+    for (auto it = m_channelSequences.cbegin(); it != m_channelSequences.cend(); ++it) {
+        for (const auto &entry : it.value()) {
+            const auto seq = entry.toMap();
+            QVariantMap item;
+            item.insert(QStringLiteral("id"), seq.value(QStringLiteral("id")));
+            item.insert(QStringLiteral("name"), seq.value(QStringLiteral("name")));
+            item.insert(QStringLiteral("channelId"), it.key());
+            item.insert(QStringLiteral("stepCount"), seq.value(QStringLiteral("steps")).toList().size());
+            result.append(item);
+        }
+    }
+    return result;
+}
+
+bool ExperimentSequenceStore::createSequence(const QString &name, const QString &copySourceId)
 {
     const auto trimmed = name.trimmed();
     if (trimmed.isEmpty())
@@ -357,9 +493,21 @@ bool ExperimentSequenceStore::createSequence(const QString &name)
     if (list.size() >= maxSequencesPerChannel())
         return false;
 
+    QVariantList steps;
+    QVariantMap parameters = makeDefaultParameters();
+    if (!copySourceId.isEmpty()) {
+        const auto source = findSequenceById(copySourceId);
+        if (source.isEmpty())
+            return false;
+        steps = cloneSteps(source.value(QStringLiteral("steps")).toList());
+        const auto sourceParams = source.value(QStringLiteral("parameters")).toMap();
+        if (!sourceParams.isEmpty())
+            parameters = sourceParams;
+    }
+
     const auto id = QStringLiteral("seq-ch%1-%2").arg(m_activeChannel).arg(QDateTime::currentMSecsSinceEpoch());
-    list.append(makeSequence(id, trimmed, m_activeChannel, {}, false, false,
-                             QDate::currentDate().toString(Qt::ISODate), makeDefaultParameters()));
+    list.append(makeSequence(id, trimmed, m_activeChannel, steps, false, false,
+                             QDate::currentDate().toString(Qt::ISODate), parameters));
     m_selectedSequenceIds.insert(m_activeChannel, id);
     persist();
     notifyChannelAndSelection();
@@ -395,41 +543,141 @@ void ExperimentSequenceStore::execute()
     auto &list = m_channelSequences[m_activeChannel];
     for (int i = 0; i < list.size(); ++i) {
         auto item = list.at(i).toMap();
-        if (item.value(QStringLiteral("id")).toString() == id)
+        if (item.value(QStringLiteral("id")).toString() == id) {
             item.insert(QStringLiteral("isRunning"), true);
-        else
+            item.insert(QStringLiteral("isPaused"), false);
+            item.insert(QStringLiteral("isError"), false);
+            item.insert(QStringLiteral("errorMsg"), QString());
+        } else {
             item.insert(QStringLiteral("isRunning"), false);
+            item.insert(QStringLiteral("isPaused"), false);
+        }
         list[i] = item;
     }
+    m_runningStepByChannel.insert(m_activeChannel, 1);
     persist();
     notifyChannelAndSelection();
-
-    QVariantMap running;
-    running.insert(QStringLiteral("channelId"), m_activeChannel);
-    running.insert(QStringLiteral("sequenceName"), seq.value(QStringLiteral("name")));
-    running.insert(QStringLiteral("currentStep"), 1);
-    running.insert(QStringLiteral("totalSteps"), seq.value(QStringLiteral("steps")).toList().size());
-    emit sequenceRunningChanged(m_activeChannel, running);
+    emitRunningInfoForChannel(m_activeChannel);
+    emit runningSequencesChanged();
+    emit monitorDataChanged();
+    refreshRunningStepTimer();
 }
 
 void ExperimentSequenceStore::stop()
 {
-    const auto id = selectedSequenceId();
-    if (id.isEmpty())
+    stopChannel(m_activeChannel);
+}
+
+QVariantList ExperimentSequenceStore::channelSequences(int channel) const
+{
+    return m_channelSequences.value(channel);
+}
+
+int ExperimentSequenceStore::runningStepIndex(int channel) const
+{
+    return qMax(0, m_runningStepByChannel.value(channel, 1) - 1);
+}
+
+QVariantMap ExperimentSequenceStore::monitorChannelState(int channel) const
+{
+    QVariantMap state;
+    state.insert(QStringLiteral("channelId"), channel);
+
+    for (const auto &entry : m_channelSequences.value(channel)) {
+        const auto seq = entry.toMap();
+        const bool running = seq.value(QStringLiteral("isRunning")).toBool();
+        const bool error = seq.value(QStringLiteral("isError")).toBool();
+        if (!running && !error)
+            continue;
+
+        state.insert(QStringLiteral("sequenceName"), seq.value(QStringLiteral("name")));
+        state.insert(QStringLiteral("steps"), seq.value(QStringLiteral("steps")));
+        state.insert(QStringLiteral("currentStepIndex"), runningStepIndex(channel));
+        state.insert(QStringLiteral("isRunning"), running);
+        state.insert(QStringLiteral("isPaused"), seq.value(QStringLiteral("isPaused")).toBool());
+        state.insert(QStringLiteral("isError"), error);
+        state.insert(QStringLiteral("errorMsg"), seq.value(QStringLiteral("errorMsg")).toString());
+        return state;
+    }
+
+    state.insert(QStringLiteral("sequenceName"), QString());
+    state.insert(QStringLiteral("steps"), QVariantList{});
+    state.insert(QStringLiteral("currentStepIndex"), 0);
+    state.insert(QStringLiteral("isRunning"), false);
+    state.insert(QStringLiteral("isPaused"), false);
+    state.insert(QStringLiteral("isError"), false);
+    state.insert(QStringLiteral("errorMsg"), QString());
+    return state;
+}
+
+QVariantList ExperimentSequenceStore::allMonitorChannels() const
+{
+    QVariantList list;
+    for (int ch = 0; ch < m_availableChannels; ++ch)
+        list.append(monitorChannelState(ch));
+    return list;
+}
+
+void ExperimentSequenceStore::pauseChannel(int channel)
+{
+    if (channel < 0 || channel >= m_availableChannels)
         return;
 
-    auto &list = m_channelSequences[m_activeChannel];
+    auto &list = m_channelSequences[channel];
     for (int i = 0; i < list.size(); ++i) {
         auto seq = list.at(i).toMap();
-        if (seq.value(QStringLiteral("id")).toString() != id)
-            continue;
         if (!seq.value(QStringLiteral("isRunning")).toBool())
-            return;
-        seq.insert(QStringLiteral("isRunning"), false);
+            continue;
+        seq.insert(QStringLiteral("isPaused"), true);
         list[i] = seq;
         persist();
         notifyChannelAndSelection();
-        emit sequenceRunningChanged(m_activeChannel, {});
+        emit runningSequencesChanged();
+        emit monitorDataChanged();
+        return;
+    }
+}
+
+void ExperimentSequenceStore::resumeChannel(int channel)
+{
+    if (channel < 0 || channel >= m_availableChannels)
+        return;
+
+    auto &list = m_channelSequences[channel];
+    for (int i = 0; i < list.size(); ++i) {
+        auto seq = list.at(i).toMap();
+        if (!seq.value(QStringLiteral("isRunning")).toBool())
+            continue;
+        seq.insert(QStringLiteral("isPaused"), false);
+        list[i] = seq;
+        persist();
+        notifyChannelAndSelection();
+        emit runningSequencesChanged();
+        emit monitorDataChanged();
+        return;
+    }
+}
+
+void ExperimentSequenceStore::stopChannel(int channel)
+{
+    if (channel < 0 || channel >= m_availableChannels)
+        return;
+
+    auto &list = m_channelSequences[channel];
+    for (int i = 0; i < list.size(); ++i) {
+        auto seq = list.at(i).toMap();
+        if (!seq.value(QStringLiteral("isRunning")).toBool())
+            continue;
+        seq.insert(QStringLiteral("isRunning"), false);
+        seq.insert(QStringLiteral("isPaused"), false);
+        list[i] = seq;
+        m_runningStepByChannel.remove(channel);
+        persist();
+        notifyChannelAndSelection();
+        emit sequenceRunningChanged(channel, {});
+        emit runningSequencesChanged();
+        emit monitorDataChanged();
+        refreshRunningStepTimer();
         return;
     }
 }
@@ -634,6 +882,11 @@ QVariantList ExperimentSequenceStore::sequenceModules() const
                     {QStringLiteral("description"), QStringLiteral("TTL电平联动外接仪器")},
                     {QStringLiteral("icon"), QStringLiteral("zap")},
                     {QStringLiteral("color"), QStringLiteral("success")}},
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("step")},
+                    {QStringLiteral("name"), QStringLiteral("Step 阶跃函数")},
+                    {QStringLiteral("description"), QStringLiteral("施加电位/电流阶跃控制信号")},
+                    {QStringLiteral("icon"), QStringLiteral("lineChart")},
+                    {QStringLiteral("color"), QStringLiteral("primary")}},
     };
 }
 

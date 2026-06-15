@@ -131,6 +131,13 @@ qt_add_qml_module(eis
         qml/simulation/EisSimulationPage.qml
 )
 
+# libeis 含 qmlcache 生成的大体积 .cpp；MinGW 并行编译时易 OOM，且需 big-obj
+if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(eis PRIVATE -Wa,-mbig-obj)
+    set_property(GLOBAL PROPERTY JOB_POOLS eis_heavy_compile=1)
+    set_property(TARGET eis PROPERTY JOB_POOL_COMPILE eis_heavy_compile)
+endif()
+
 if(TARGET eisplugin)
     set_property(TARGET eisplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
     if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

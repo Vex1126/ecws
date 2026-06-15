@@ -6,6 +6,7 @@ import Ms.PrimaryUI 1.0
 import Ms.GlobalSetting 1.0 as GlobalSetting
 import Ms.MethodLibrary 1.0 as MethodLibrary
 import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
+import Ms.RealtimeMonitor 1.0 as RealtimeMonitor
 import "ec" as Ec
 import QmlBenchtop 1.0
 
@@ -55,6 +56,7 @@ Item {
         case "global_settings": return "global_settings"
         case "acq_ms_method": return "method_library"
         case "acq_sequence": return "experiments_seq"
+        case "quick_realtime_monitor": return "realtime_monitor"
         default: return ""
         }
     }
@@ -109,6 +111,7 @@ Item {
                 root.currentCenterPage = "home"
                 sidebarSection.activeIndex = -1
             }
+            onNavigateToSequenceRequested: root.currentCenterPage = "realtime_monitor"
             onSettingsClicked: root.featureAction("mgmt_system")
             onAccountSettingsClicked: root.featureAction("content_change_password")
             onLogoutClicked: root.returnToLoginScreen()
@@ -151,6 +154,7 @@ Item {
                         case "global_settings": return globalSettingsComponent
                         case "method_library": return methodLibraryComponent
                         case "experiments_seq": return experimentsSeqComponent
+                        case "realtime_monitor": return realtimeMonitorComponent
                         default: return dashboardComponent
                         }
                     }
@@ -227,6 +231,19 @@ Item {
         ExperimentsSeq.MainView {
             anchors.fill: parent
             onBackRequested: root.currentCenterPage = "home"
+        }
+    }
+
+    Component {
+        id: realtimeMonitorComponent
+
+        RealtimeMonitor.MainView {
+            anchors.fill: parent
+            onBackRequested: root.currentCenterPage = "home"
+            onGoToSequenceRequested: function(channelId) {
+                ExperimentsSeq.ExperimentSequenceStore.activeChannel = channelId
+                root.currentCenterPage = "experiments_seq"
+            }
         }
     }
 

@@ -407,7 +407,17 @@ bool ExperimentSequenceDatabase::upsertSequence(const QVariantMap &sequence)
             "creator, modifier, is_deleted"
             ") VALUES ("
             ":sequence_id, :step_uid, :step_ns, :step_type, :step_name, :method_ref, :config_json, :sort_no, "
-            ":creator, :modifier, 0)"));
+            ":creator, :modifier, 0) "
+            "ON CONFLICT(sequence_id, step_uid) DO UPDATE SET "
+            "step_ns = excluded.step_ns, "
+            "step_type = excluded.step_type, "
+            "step_name = excluded.step_name, "
+            "method_ref = excluded.method_ref, "
+            "config_json = excluded.config_json, "
+            "sort_no = excluded.sort_no, "
+            "modifier = excluded.modifier, "
+            "is_deleted = 0, "
+            "gmt_modified = datetime('now', 'localtime')"));
         insertStep.bindValue(QStringLiteral(":sequence_id"), sequenceDbId);
         insertStep.bindValue(QStringLiteral(":step_uid"), step.value(QStringLiteral("id")));
         insertStep.bindValue(QStringLiteral(":step_ns"), step.value(QStringLiteral("ns"), i));

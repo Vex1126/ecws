@@ -23,6 +23,7 @@ Item {
     readonly property bool sequenceRunning: selectedSequence.isRunning === true
 
     property var activeDevice: ({ visible: false })
+    property var equipmentConn: null
 
     readonly property bool activeDeviceVisible: activeDevice && activeDevice.visible === true
     readonly property string activeDeviceName: activeDeviceVisible
@@ -41,6 +42,59 @@ Item {
         .arg(deviceChannelCount)
         .arg(ExperimentSequenceStore.availableChannels)
         .arg(ExperimentSequenceStore.totalChannels)
+
+    readonly property var specialSequenceMethodIds: ["PRE-001", "PRE-002", "ELE-001", "PER-001"]
+
+    function isSpecialSequenceMethod(methodId) {
+        return specialSequenceMethodIds.indexOf(String(methodId || "")) >= 0
+    }
+
+    function specialMethodDefaultConfig(methodId) {
+        if (methodId === "PRE-001") {
+            return {
+                stabilityThreshold: 1,
+                stabilityDuration: 30,
+                maxDuration: 1800,
+                filterPotential: "自动",
+                filterCurrent: "自动",
+                filterSignal: "自动"
+            }
+        }
+        if (methodId === "PRE-002") {
+            return {
+                testE: 0,
+                testEAuto: false,
+                stepAmp: 0.05,
+                compensationPct: 85,
+                overshoot: 2,
+                scope: "once",
+                calcMode: "auto",
+                manualRs: 10,
+                rsMin: 0.5,
+                rsMax: 50,
+                oscillationCheck: true,
+                failAction: "abort"
+            }
+        }
+        if (methodId === "ELE-001") {
+            return {
+                step1V: 5, step1T: 5,
+                step2V: 8, step2T: 8,
+                step3V: 10, step3T: 10,
+                stirring: true
+            }
+        }
+        if (methodId === "PER-001") {
+            return {
+                rpm: 1000,
+                rotDeposition: true,
+                rotRest: true,
+                rotRun: true,
+                rotInterval: true
+            }
+        }
+        return {}
+    }
 
     function refreshActiveDevice() {
         if (typeof databaseManager === "undefined" || !databaseManager
@@ -65,7 +119,67 @@ Item {
         onTriggered: root.refreshActiveDevice()
     }
 
-    Component.onCompleted: refreshActiveDevice()
+    Component.onCompleted: {
+        refreshActiveDevice()
+        var hostRoot = ApplicationWindow.window ? ApplicationWindow.window.contentItem : null
+        equipmentConn = findObjectByName(hostRoot, "globalEquipmentConn")
+    }
+
+    function findObjectByName(rootObj, wantedName) {
+        if (!rootObj)
+            return null
+        if (rootObj.objectName === wantedName)
+            return rootObj
+        var children = rootObj.children || []
+        for (var i = 0; i < children.length; ++i) {
+            var found = findObjectByName(children[i], wantedName)
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    function resolveEquipmentConn() {
+        if (equipmentConn)
+            return equipmentConn
+        var hostRoot = ApplicationWindow.window ? ApplicationWindow.window.contentItem : null
+        equipmentConn = findObjectByName(hostRoot, "globalEquipmentConn")
+        return equipmentConn
+    }
+
+    function dispatchWorkstationStart() {
+        var reqId = ""
+        if (typeof daemonShell !== "undefined" && daemonShell && daemonShell.requestWorkstationStart)
+            reqId = daemonShell.requestWorkstationStart(5000)
+        else {
+            var conn = resolveEquipmentConn()
+            if (conn && conn.workstationStart)
+                reqId = conn.workstationStart(5000)
+        }
+        if (!reqId || String(reqId).length === 0) {
+            console.warn("[ExperimentsSeq] workstation Start dispatch failed: equipment connection not ready")
+            return false
+        }
+        console.info("[ExperimentsSeq] sequence execute dispatched, requestId:", String(reqId).slice(0, 8))
+        return true
+    }
+
+    function dispatchWorkstationStop() {
+        var reqId = ""
+        if (typeof daemonShell !== "undefined" && daemonShell && daemonShell.requestWorkstationStop)
+            reqId = daemonShell.requestWorkstationStop(5000)
+        else {
+            var conn = resolveEquipmentConn()
+            if (conn && conn.workstationStop)
+                reqId = conn.workstationStop(5000)
+        }
+        if (!reqId || String(reqId).length === 0) {
+            console.warn("[ExperimentsSeq] workstation Stop dispatch failed: equipment connection not ready")
+            return false
+        }
+        console.info("[ExperimentsSeq] sequence stop dispatched, requestId:", String(reqId).slice(0, 8))
+        return true
+    }
 
     function startEditName() {
         if (!selectedSequence || sequenceLocked)
@@ -338,8 +452,9 @@ Item {
                                     onMoveDownRequested: ExperimentSequenceStore.moveStep(String(modelData.id), "down")
                                     onEditRequested: {
                                         root.editingStep = modelData
-                                        if (String(modelData.type || "") === "method") {
-                                            var method = MethodLibraryStore.methodById(String(modelData.methodId || ""))
+                                        var methodId = String(modelData.methodId || "")
+                                        if (String(modelData.type || "") === "method" && !root.isSpecialSequenceMethod(methodId)) {
+                                            var method = MethodLibraryStore.methodById(methodId)
                                             methodStepEditor.openForSequenceStep(method, modelData.config || {})
                                         } else {
                                             editStepDialog.step = modelData
@@ -417,7 +532,10 @@ Item {
                                     SVG { anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; iconName: "windowMaximize"; iconColor: "#FFFFFF" }
                                     Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("停止执行"); font.pixelSize: 14; color: "#FFFFFF" }
                                 }
-                                MouseArea { id: stopMouse; anchors.fill: parent; hoverEnabled: true; onClicked: ExperimentSequenceStore.stop() }
+                                MouseArea { id: stopMouse; anchors.fill: parent; hoverEnabled: true; onClicked: {
+                                    root.dispatchWorkstationStop()
+                                    ExperimentSequenceStore.stop()
+                                } }
                             }
 
                             Rectangle {
@@ -451,7 +569,12 @@ Item {
                                     anchors.fill: parent
                                     hoverEnabled: ExperimentSequenceStore.canExecute
                                     enabled: ExperimentSequenceStore.canExecute
-                                    onClicked: ExperimentSequenceStore.execute()
+                                    onClicked: {
+                                        if (!root.dispatchWorkstationStart()) {
+                                            console.warn("[ExperimentsSeq] workstation Start dispatch failed; running sequence locally")
+                                        }
+                                        ExperimentSequenceStore.execute()
+                                    }
                                 }
                             }
                         }
@@ -465,8 +588,8 @@ Item {
         id: createDialog
         parent: Overlay.overlay
         channelLabel: String(ExperimentSequenceStore.activeChannel + 1)
-        onConfirmed: function(name) {
-            if (!ExperimentSequenceStore.createSequence(name))
+        onConfirmed: function(name, copySourceId) {
+            if (!ExperimentSequenceStore.createSequence(name, copySourceId || ""))
                 console.warn("[ExperimentsSeq] create sequence failed")
         }
     }
@@ -478,6 +601,10 @@ Item {
             ExperimentSequenceStore.addStep(moduleId, "", name)
         }
         onMethodSelected: function(methodId, name) {
+            if (root.isSpecialSequenceMethod(methodId)) {
+                ExperimentSequenceStore.addStep("method", methodId, name, root.specialMethodDefaultConfig(methodId))
+                return
+            }
             var method = MethodLibraryStore.methodById(methodId)
             var nameEn = String(method.methodCode || method.nameEn || "")
             var config = {

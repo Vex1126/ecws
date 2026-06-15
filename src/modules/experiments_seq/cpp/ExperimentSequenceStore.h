@@ -3,6 +3,7 @@
 #include <QtCore/QHash>
 #include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -30,17 +31,20 @@ class ExperimentSequenceStore : public QObject
     Q_PROPERTY(bool databaseReady READ databaseReady NOTIFY databaseReadyChanged)
     Q_PROPERTY(int maxSequencesPerChannel READ maxSequencesPerChannel CONSTANT)
     Q_PROPERTY(QVariantList currentChannelSequences READ currentChannelSequences NOTIFY channelDataChanged)
+    Q_PROPERTY(QVariantList sequencesForCopy READ allSequencesForCopy NOTIFY channelDataChanged)
     Q_PROPERTY(QVariantMap selectedSequence READ selectedSequence NOTIFY selectionChanged)
     Q_PROPERTY(bool canExecute READ canExecute NOTIFY selectionChanged)
     Q_PROPERTY(bool canLock READ canLock NOTIFY selectionChanged)
     Q_PROPERTY(bool canUnlock READ canUnlock NOTIFY selectionChanged)
     Q_PROPERTY(bool hasRunningInChannel READ hasRunningInChannel NOTIFY channelDataChanged)
+    Q_PROPERTY(QVariantList runningSequences READ runningSequences NOTIFY runningSequencesChanged)
 
 public:
     explicit ExperimentSequenceStore(QObject *parent = nullptr);
     ~ExperimentSequenceStore() override;
 
     static ExperimentSequenceStore *create(QQmlEngine *engine, QJSEngine *jsEngine);
+    static ExperimentSequenceStore *instance();
 
     int activeChannel() const { return m_activeChannel; }
     void setActiveChannel(int channel);
@@ -59,16 +63,25 @@ public:
     bool canLock() const;
     bool canUnlock() const;
     bool hasRunningInChannel() const;
+    QVariantList runningSequences() const;
 
     Q_INVOKABLE void applyDeviceContext(const QVariantMap &deviceInfo);
     Q_INVOKABLE QVariantList sequenceModules() const;
     Q_INVOKABLE bool channelHasSequences(int channel) const;
     Q_INVOKABLE bool channelHasRunning(int channel) const;
-    Q_INVOKABLE bool createSequence(const QString &name);
+    Q_INVOKABLE bool createSequence(const QString &name, const QString &copySourceId = QString());
+    Q_INVOKABLE QVariantList allSequencesForCopy() const;
     Q_INVOKABLE void selectSequence(const QString &sequenceId);
     Q_INVOKABLE void toggleLock();
     Q_INVOKABLE void execute();
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void pauseChannel(int channel);
+    Q_INVOKABLE void resumeChannel(int channel);
+    Q_INVOKABLE void stopChannel(int channel);
+    Q_INVOKABLE QVariantList channelSequences(int channel) const;
+    Q_INVOKABLE QVariantMap monitorChannelState(int channel) const;
+    Q_INVOKABLE QVariantList allMonitorChannels() const;
+    Q_INVOKABLE int runningStepIndex(int channel) const;
     Q_INVOKABLE void moveStep(const QString &stepId, const QString &direction);
     Q_INVOKABLE void deleteStep(const QString &stepId);
     Q_INVOKABLE void addStep(const QString &type,
@@ -87,6 +100,11 @@ signals:
     void deviceContextChanged();
     void databaseReadyChanged();
     void sequenceRunningChanged(int channelId, const QVariantMap &runningInfo);
+    void runningSequencesChanged();
+    void monitorDataChanged();
+
+private slots:
+    void advanceRunningSteps();
 
 private:
     bool ensureDatabase();
@@ -111,8 +129,15 @@ private:
     void persist();
     void notifyChannelAndSelection();
     bool sequencesEmpty() const;
+    QVariantMap findSequenceById(const QString &id) const;
+    QVariantList cloneSteps(const QVariantList &sourceSteps) const;
+    QVariantMap runningInfoForChannel(int channel) const;
+    void emitRunningInfoForChannel(int channel);
+    void refreshRunningStepTimer();
 
     mutable std::unique_ptr<ExperimentSequenceDatabase> m_database;
+    QTimer m_runningStepTimer;
+    QHash<int, int> m_runningStepByChannel;
     mutable bool m_databaseReady = false;
 
     QHash<int, QVariantList> m_channelSequences;
@@ -122,6 +147,8 @@ private:
     int m_totalChannels = 16;
     QString m_deviceSerial;
     QString m_deviceName;
+
+    static ExperimentSequenceStore *s_instance;
 };
 
 } // namespace Ms
