@@ -1,5 +1,6 @@
 import QtQuick
 import qtbase
+import Ms.MethodLibrary 1.0
 
 Rectangle {
     id: btn

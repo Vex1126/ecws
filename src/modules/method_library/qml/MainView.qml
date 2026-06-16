@@ -38,6 +38,12 @@ Item {
         filteredMethods = MethodLibraryStore.filteredMethods(searchQuery, selectedCategory, viewMode)
     }
 
+    function applyViewMode(mode) {
+        if (selectedCategory !== "all")
+            selectedCategory = "all"
+        viewMode = mode
+    }
+
     property var filteredMethods: []
 
     Connections {
@@ -198,7 +204,7 @@ Item {
                     iconBgColor: "#1A206DB1"
                     iconColor: Theme.inesaPrimaryBlue
                     clickable: true
-                    onClicked: root.viewMode = "system"
+                    onClicked: root.applyViewMode("system")
                 }
 
                 MlStatCard {
@@ -209,7 +215,7 @@ Item {
                     iconBgColor: "#1A59B7BE"
                     iconColor: "#59B7BE"
                     clickable: true
-                    onClicked: root.viewMode = "custom"
+                    onClicked: root.applyViewMode("custom")
                 }
 
                 MlStatCard {
@@ -220,7 +226,7 @@ Item {
                     iconBgColor: "#1AFF7D00"
                     iconColor: "#FF7D00"
                     clickable: true
-                    onClicked: root.viewMode = "favorites"
+                    onClicked: root.applyViewMode("favorites")
                 }
 
                 MlStatCard {
@@ -231,7 +237,7 @@ Item {
                     iconBgColor: "#1A52C41A"
                     iconColor: "#52C41A"
                     clickable: true
-                    onClicked: root.viewMode = "all"
+                    onClicked: root.applyViewMode("all")
                 }
             }
 
@@ -318,7 +324,7 @@ Item {
                                         }
                                     }
                                 }
-                                onActivated: root.viewMode = currentValue
+                                onActivated: root.applyViewMode(currentValue)
                             }
                         }
                     }

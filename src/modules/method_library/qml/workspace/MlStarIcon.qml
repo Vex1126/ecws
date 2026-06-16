@@ -1,4 +1,5 @@
 import QtQuick
+import Ms.MethodLibrary 1.0
 
 Item {
     id: root

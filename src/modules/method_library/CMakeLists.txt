@@ -35,6 +35,8 @@ file(GLOB METHOD_DIAGRAMS CONFIGURE_DEPENDS
     RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
     "assets/diagrams/*.png")
 
+set_source_files_properties(qml/shared/MlDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(method_library
     URI Ms.MethodLibrary
     VERSION 1.0
@@ -44,17 +46,31 @@ qt_add_qml_module(method_library
         cpp/MethodLibraryStore.cpp
     QML_FILES
         qml/MainView.qml
-        qml/components/MlStatCard.qml
-        qml/components/MlCategoryChip.qml
-        qml/components/MlMethodRow.qml
-        qml/components/MlStarIcon.qml
-        qml/components/MlIconButton.qml
-        qml/components/MlFavoriteButton.qml
-        qml/components/MlCreateMethodDialog.qml
-        qml/components/MlMethodEditorDialog.qml
-        qml/components/MlTipsDialogPanel.qml
-        qml/components/MlTipsDialog.qml
-        qml/components/MlMethodDiagram.qml
+        qml/shared/MlDialogTheme.qml
+        qml/shared/MlDialogHeader.qml
+        qml/shared/MlDialogFooter.qml
+        qml/shared/MlDialogSeparator.qml
+        qml/shared/MlInfoTip.qml
+        qml/shared/MlTipsDialogPanel.qml
+        qml/shared/MlTipsDialog.qml
+        qml/workspace/MlStatCard.qml
+        qml/workspace/MlCategoryChip.qml
+        qml/workspace/MlMethodRow.qml
+        qml/workspace/MlStarIcon.qml
+        qml/workspace/MlIconButton.qml
+        qml/workspace/MlFavoriteButton.qml
+        qml/workspace/MlMethodDiagram.qml
+        qml/dialogs/create/MlCreateMethodDialog.qml
+        qml/dialogs/create/MlCreateMethodNameFields.qml
+        qml/dialogs/create/MlCreateMethodTemplateGrid.qml
+        qml/dialogs/create/MlCreateMethodSelectedSummary.qml
+        qml/dialogs/editor/MlMethodEditorDialog.qml
+        qml/dialogs/editor/MlEditorTabBar.qml
+        qml/dialogs/editor/MlEditorTechnicalPanel.qml
+        qml/dialogs/editor/MlEditorFilterPanel.qml
+        qml/dialogs/editor/MlEditorFilterRow.qml
+        qml/dialogs/editor/MlEditorAdvancedPanel.qml
+        qml/dialogs/editor/MlEditorFooter.qml
     RESOURCES
         ${METHOD_DIAGRAMS}
 )
