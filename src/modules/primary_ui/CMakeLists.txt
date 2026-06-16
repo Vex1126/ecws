@@ -22,6 +22,9 @@ target_link_libraries(primary_ui PRIVATE
 
 target_include_directories(primary_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
 set_target_properties(primary_ui PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
+set_property(TARGET primary_ui PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+
+set_source_files_properties(qml/shared/EcDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(primary_ui
     URI Ms.PrimaryUI
@@ -30,27 +33,33 @@ qt_add_qml_module(primary_ui
     QML_FILES
         qml/MainView.qml
         qml/LoginView.qml
-        qml/dialogs/EcExitConfirmDialog.qml
-        qml/dialogs/EcAddDeviceDialog.qml
-        qml/dialogs/EcDeleteDeviceConfirmDialog.qml
+        qml/shared/EcDialogTheme.qml
+        qml/shared/EcDialogFooter.qml
         qml/home/EcHomeContent.qml
-        qml/home/ec/EcHomeSidebarSection.qml
-        qml/home/ec/EcHomeTitleSection.qml
-        qml/home/ec/EcTopNavbar.qml
-        qml/home/ec/EcUserMenu.qml
-        qml/home/ec/EcUserMenuRow.qml
-        qml/home/ec/EcHomeModuleCard.qml
-        qml/home/ec/EcHomeModuleGroup.qml
-        qml/home/ec/EcHomeModuleGridSection.qml
-        qml/home/ec/EcHomeDevicePanel.qml
-        qml/home/ec/EcHomeRecentExperimentsPanel.qml
-        qml/home/ec/EcEisModuleHost.qml
-        qml/home/ec/EcEisWorkspaceShell.qml
-        qml/home/ec/EcLoadingSpinner.qml
-        qml/pages/device/EcDeviceInfoRow.qml
-        qml/pages/device/EcDeviceSectionCard.qml
-        qml/pages/device/EcDeviceManagementSidebar.qml
-        qml/pages/device/EcDeviceManagementDetail.qml
-        qml/pages/device/EcDeviceManagementPage.qml
+        qml/workspace/home/EcHomeSidebarSection.qml
+        qml/workspace/home/EcHomeTitleSection.qml
+        qml/workspace/home/EcTopNavbar.qml
+        qml/workspace/home/EcUserMenu.qml
+        qml/workspace/home/EcUserMenuRow.qml
+        qml/workspace/home/EcHomeModuleCard.qml
+        qml/workspace/home/EcHomeModuleGroup.qml
+        qml/workspace/home/EcHomeModuleGridSection.qml
+        qml/workspace/home/EcHomeDevicePanel.qml
+        qml/workspace/home/EcHomeRecentExperimentsPanel.qml
+        qml/workspace/home/EcEisModuleHost.qml
+        qml/workspace/home/EcEisWorkspaceShell.qml
+        qml/workspace/home/EcLoadingSpinner.qml
+        qml/workspace/device/EcDeviceInfoRow.qml
+        qml/workspace/device/EcDeviceSectionCard.qml
+        qml/workspace/device/EcDeviceManagementSidebar.qml
+        qml/workspace/device/EcDeviceManagementDetail.qml
+        qml/workspace/device/EcDeviceManagementPage.qml
+        qml/dialogs/EcExitConfirmDialog.qml
+        qml/dialogs/confirm/EcExitConfirmDialog.qml
+        qml/dialogs/confirm/EcDeleteDeviceConfirmDialog.qml
+        qml/dialogs/device/EcAddDeviceDialog.qml
 )
 
+if(TARGET primary_uiplugin)
+    set_property(TARGET primary_uiplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+endif()

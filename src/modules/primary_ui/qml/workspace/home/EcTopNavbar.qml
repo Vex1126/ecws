@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import qtbase
 import QmlBenchtop 1.0
 import Ms.ExperimentsSeq 1.0
+import Ms.PrimaryUI 1.0
 
 Rectangle {
     id: root

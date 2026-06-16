@@ -3,6 +3,7 @@ import qtbase
 
 /**
  * 退出确认弹框 — 基于 qtbase TipsDialog 统一样式。
+ * 保留旧 QRC 路径，供 qtbase Main.qml Loader 加载。
  */
 TipsDialog {
     id: root

@@ -7,7 +7,6 @@ import Ms.GlobalSetting 1.0 as GlobalSetting
 import Ms.MethodLibrary 1.0 as MethodLibrary
 import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
 import Ms.RealtimeMonitor 1.0 as RealtimeMonitor
-import "ec" as Ec
 import QmlBenchtop 1.0
 
 Item {
@@ -105,7 +104,7 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        Ec.EcTopNavbar {
+        EcTopNavbar {
             Layout.fillWidth: true
             onNavigateHomeRequested: {
                 root.currentCenterPage = "home"
@@ -122,7 +121,7 @@ Item {
             Layout.fillHeight: true
             spacing: 0
 
-            Ec.EcHomeSidebarSection {
+            EcHomeSidebarSection {
                 id: sidebarSection
                 Layout.fillHeight: true
                 Layout.preferredWidth: sidebarCollapsed ? 64 : 224
@@ -249,7 +248,7 @@ Item {
 
     Component {
         id: eisWorkspaceComponent
-        Ec.EcEisModuleHost {
+        EcEisModuleHost {
             anchors.fill: parent
             warnOnce: root.warnEisModuleOnce
         }
@@ -276,11 +275,11 @@ Item {
                 width: bodyFlick.width
                 spacing: 24
 
-                Ec.EcHomeTitleSection {
+                EcHomeTitleSection {
                     width: parent.width
                 }
 
-                Ec.EcHomeModuleGridSection {
+                EcHomeModuleGridSection {
                     width: parent.width
                     onFeatureAction: function(actionId) { root.handleHomeAction(actionId) }
                 }
@@ -289,7 +288,7 @@ Item {
                     width: parent.width
                     spacing: 24
 
-                    Ec.EcHomeDevicePanel {
+                    EcHomeDevicePanel {
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
@@ -297,7 +296,7 @@ Item {
                         onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
                     }
 
-                    Ec.EcHomeRecentExperimentsPanel {
+                    EcHomeRecentExperimentsPanel {
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1

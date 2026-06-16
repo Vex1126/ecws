@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 /// 可折叠设备详情卡片 — 对齐 DeviceManagement.tsx：p-5 标题区、px-5 pb-5 内容区、shadow-sm
 Rectangle {

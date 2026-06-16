@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 Item {
     id: root
@@ -60,10 +61,8 @@ Item {
             title: qsTr("数据")
             accentColor: "#62BFC5"
             cards: [
-                { title: qsTr("数据文件"), subtitle: "Files", icon: "folderOpen", actionId: "proc_explorer", color: _dataColor },
                 { title: qsTr("EIS仿真与拟合"), subtitle: "EIS Fitting", icon: "gitBranch", actionId: "proc_eis_fitting", color: _dataColor },
-                { title: qsTr("数据处理"), subtitle: "Processing", icon: "chartColumn", actionId: "proc_quantitative", color: _dataColor },
-                { title: qsTr("数据绘制"), subtitle: "Graph", icon: "chartColumn", actionId: "proc_graph", color: _dataColor }
+                { title: qsTr("数据处理"), subtitle: "Processing", icon: "chartColumn", actionId: "proc_quantitative", color: _dataColor }
             ]
             columns: 2
             onCardTriggered: function(actionId) { root.featureAction(actionId) }

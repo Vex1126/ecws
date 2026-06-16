@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 /**
  * 延迟加载 Ms.EIS 工作区；模块缺失时不影响应用，仅打印一行告警。
@@ -14,7 +15,7 @@ Item {
     required property var warnOnce
 
     /** 经 PrimaryUI 壳加载 Ms.EIS，避免直接 file: 打开 EisWorkspacePage 时 import 路径不一致 */
-    readonly property url eisShellUrl: "qrc:/qt/qml/Ms/PrimaryUI/qml/home/ec/EcEisWorkspaceShell.qml"
+    readonly property url eisShellUrl: "qrc:/qt/qml/Ms/PrimaryUI/qml/workspace/home/EcEisWorkspaceShell.qml"
 
     readonly property bool eisLoading: eisLoader.status === Loader.Null
         || eisLoader.status === Loader.Loading

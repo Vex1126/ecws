@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.PrimaryUI 1.0
 
 /// 设备详情键值行 — 对齐 DeviceManagement.tsx
 /// 标签：14px Regular、#64748B；值：14px Medium、Theme.textPrimary（可选 valueColor / valueMono）

@@ -47,14 +47,14 @@ Popup {
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
     Overlay.modal: Rectangle {
-        color: "#80000000"
+        color: EcDialogTheme.overlayDimHeavy
     }
 
     background: Rectangle {
-        radius: 8
-        color: Theme.backgroundColor || "#FFFFFF"
+        radius: EcDialogTheme.dialogRadius
+        color: EcDialogTheme.dialogBg
         border.width: 1
-        border.color: root.borderColor
+        border.color: EcDialogTheme.borderColor
     }
 
     Timer {
