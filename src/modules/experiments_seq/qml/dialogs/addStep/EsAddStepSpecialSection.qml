@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.ExperimentsSeq 1.0
 
 ColumnLayout {
     id: root
@@ -14,10 +15,10 @@ ColumnLayout {
     property int gridColumns: root.width >= 768 ? 2 : 1
     signal methodTriggered(var method)
 
-    readonly property color fgColor: "#1D2129"
-    readonly property color mutedColor: "#86909C"
-    readonly property color borderColor: "#E8E8E8"
-    readonly property real iconStrokeWidth: 1.75
+    readonly property color fgColor: EsDialogTheme.fgColor
+    readonly property color mutedColor: EsDialogTheme.mutedColor
+    readonly property color borderColor: EsDialogTheme.borderColor
+    readonly property real iconStrokeWidth: EsDialogTheme.iconStrokeWidth
 
     spacing: 12
 
