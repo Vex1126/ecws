@@ -2,16 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.GlobalSetting 1.0
 
 Rectangle {
     id: root
 
     property string text: ""
 
-    radius: 8
-    color: "#1A36CFC9"
+    radius: GsDialogTheme.dialogRadius
+    color: GsDialogTheme.accentTint
     border.width: 1
-    border.color: "#4D36CFC9"
+    border.color: GsDialogTheme.accentBorder
     implicitWidth: tipRow.implicitWidth + 24
     implicitHeight: tipRow.implicitHeight + 24
 
@@ -27,8 +28,8 @@ Rectangle {
             width: 16
             height: 16
             iconName: "info"
-            iconColor: "#36CFC9"
-            strokeWidth: 1.5
+            iconColor: GsDialogTheme.accentColor
+            strokeWidth: GsDialogTheme.iconStrokeWidth
         }
 
         Label {
@@ -36,7 +37,7 @@ Rectangle {
             text: root.text
             wrapMode: Text.WordWrap
             font.pixelSize: 12
-            color: "#36CFC9"
+            color: GsDialogTheme.accentColor
         }
     }
 }

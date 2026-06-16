@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.GlobalSetting 1.0
 
 Rectangle {
     id: root
@@ -12,10 +13,10 @@ Rectangle {
     property int columnSpan: 1
     default property alias content: contentSlot.data
 
-    radius: 8
-    color: "#FFFFFF"
+    radius: GsDialogTheme.dialogRadius
+    color: GsDialogTheme.dialogBg
     border.width: 1
-    border.color: "#E8E8E8"
+    border.color: GsDialogTheme.borderColor
     implicitWidth: 320
     implicitHeight: cardColumn.implicitHeight + 40
 
@@ -34,16 +35,16 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
-                radius: 8
-                color: "#1A206DB1"
+                radius: GsDialogTheme.dialogRadius
+                color: GsDialogTheme.primaryTint
 
                 SVG {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
                     iconName: root.iconName
-                    iconColor: Theme.inesaPrimaryBlue
-                    strokeWidth: 1.5
+                    iconColor: GsDialogTheme.primaryColor
+                    strokeWidth: GsDialogTheme.iconStrokeWidth
                 }
             }
 
@@ -55,13 +56,13 @@ Rectangle {
                     text: root.title
                     font.pixelSize: 16
                     font.weight: Font.Medium
-                    color: "#1D2129"
+                    color: GsDialogTheme.fgColor
                 }
 
                 Label {
                     text: root.subtitle
                     font.pixelSize: 12
-                    color: "#86909C"
+                    color: GsDialogTheme.mutedColor
                 }
             }
         }

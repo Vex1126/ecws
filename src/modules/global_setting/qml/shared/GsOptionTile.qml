@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.GlobalSetting 1.0
 
 Rectangle {
     id: root
@@ -14,12 +15,12 @@ Rectangle {
 
     signal clicked()
 
-    radius: 8
+    radius: GsDialogTheme.dialogRadius
     border.width: thickBorder ? 2 : 1
     border.color: selected
-                    ? Theme.inesaPrimaryBlue
-                    : (tileMouse.containsMouse ? "#80206DB1" : "#E8E8E8")
-    color: selected ? "#1A206DB1" : (tileMouse.containsMouse ? "#0D206DB1" : "#33F5F5F5")
+                    ? GsDialogTheme.primaryColor
+                    : (tileMouse.containsMouse ? "#80206DB1" : GsDialogTheme.borderColor)
+    color: selected ? GsDialogTheme.primaryTint : (tileMouse.containsMouse ? "#0D206DB1" : GsDialogTheme.sectionBg)
 
     implicitHeight: contentColumn.implicitHeight + (thickBorder ? 32 : 24)
     implicitWidth: 120
@@ -39,7 +40,7 @@ Rectangle {
                 text: root.title
                 font.pixelSize: root.titleSize
                 font.weight: thickBorder && root.titleSize >= 20 ? Font.DemiBold : Font.Medium
-                color: "#1D2129"
+                color: GsDialogTheme.fgColor
                 wrapMode: Text.WordWrap
             }
 
@@ -48,7 +49,7 @@ Rectangle {
                 width: thickBorder ? 20 : 16
                 height: thickBorder ? 20 : 16
                 iconName: "check"
-                iconColor: Theme.inesaPrimaryBlue
+                iconColor: GsDialogTheme.primaryColor
                 strokeWidth: 2
             }
         }
@@ -58,7 +59,7 @@ Rectangle {
             visible: root.subtitle.length > 0
             text: root.subtitle
             font.pixelSize: 12
-            color: "#86909C"
+            color: GsDialogTheme.mutedColor
             wrapMode: Text.WordWrap
         }
     }

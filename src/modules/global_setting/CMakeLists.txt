@@ -24,8 +24,9 @@ target_link_libraries(global_setting PRIVATE
 
 target_include_directories(global_setting PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
 set_target_properties(global_setting PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
-# Windows + MinGW：关闭 gcc 前端预定义探测，避免 AutoMoc 在 moc_predefs.h 阶段失败
 set_property(TARGET global_setting PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+
+set_source_files_properties(qml/shared/GsDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(global_setting
     URI Ms.GlobalSetting
@@ -36,10 +37,16 @@ qt_add_qml_module(global_setting
         cpp/GlobalSettingStore.cpp
     QML_FILES
         qml/MainView.qml
-        qml/components/GsInfoTip.qml
-        qml/components/GsOptionTile.qml
-        qml/components/GsSectionCard.qml
-        qml/components/GsResetConfirmDialog.qml
+        qml/shared/GsDialogTheme.qml
+        qml/shared/GsDialogFooter.qml
+        qml/shared/GsInfoTip.qml
+        qml/shared/GsOptionTile.qml
+        qml/shared/GsSectionCard.qml
+        qml/workspace/GsPageHeader.qml
+        qml/workspace/GsActiveDeviceCard.qml
+        qml/workspace/GsSettingsGrid.qml
+        qml/workspace/GsUnsavedBanner.qml
+        qml/dialogs/GsResetConfirmDialog.qml
 )
 
 if(TARGET global_settingplugin)
