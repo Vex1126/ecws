@@ -26,6 +26,9 @@ target_include_directories(realtime_monitor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/c
 set_target_properties(realtime_monitor PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 set_property(TARGET realtime_monitor PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 
+set_source_files_properties(qml/shared/RmDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/shared/RmStepTypeHelper.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(realtime_monitor
     URI Ms.RealtimeMonitor
     VERSION 1.0
@@ -35,11 +38,21 @@ qt_add_qml_module(realtime_monitor
         cpp/RealtimeMonitorStore.cpp
     QML_FILES
         qml/MainView.qml
-        qml/components/RmToggleSwitch.qml
-        qml/components/RmChartSettingsPanel.qml
-        qml/components/RmParamPanel.qml
-        qml/components/RmLineChart.qml
-        qml/components/RmStepListItem.qml
+        qml/shared/RmDialogTheme.qml
+        qml/shared/RmStepTypeHelper.qml
+        qml/shared/RmDialogHeader.qml
+        qml/shared/RmDialogFooter.qml
+        qml/shared/RmDialogSeparator.qml
+        qml/shared/RmToggleSwitch.qml
+        qml/workspace/RmChannelTabBar.qml
+        qml/workspace/RmEmptyStatePanel.qml
+        qml/workspace/RmActiveRunLayout.qml
+        qml/workspace/RmStatusLogBar.qml
+        qml/workspace/RmChartSettingsPanel.qml
+        qml/workspace/RmParamPanel.qml
+        qml/workspace/RmLineChart.qml
+        qml/workspace/RmStepListItem.qml
+        qml/dialogs/confirm/RmStopConfirmDialog.qml
 )
 
 if(TARGET realtime_monitorplugin)

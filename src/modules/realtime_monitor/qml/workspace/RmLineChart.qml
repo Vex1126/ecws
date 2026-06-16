@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import Ms.RealtimeMonitor 1.0
 
 Item {
     id: root

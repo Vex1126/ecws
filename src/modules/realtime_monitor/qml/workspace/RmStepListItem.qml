@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.RealtimeMonitor 1.0
 
 Rectangle {
     id: root
@@ -14,23 +15,12 @@ Rectangle {
     property bool isCurrent: false
     property bool isDone: false
 
-    readonly property color fgColor: "#1D2129"
-    readonly property color mutedColor: "#86909C"
-    readonly property color borderColor: "#E8E8E8"
+    readonly property color fgColor: RmDialogTheme.fgColor
+    readonly property color mutedColor: RmDialogTheme.mutedColor
+    readonly property color borderColor: RmDialogTheme.borderColor
 
     function badgeInfo(type, methodId) {
-        var mid = String(methodId || "")
-        if (mid.indexOf("PRE-") === 0) return ({ color: "#722ED1", icon: "activity" })
-        if (mid.indexOf("ELE-") === 0) return ({ color: "#FA8C16", icon: "sparkles" })
-        if (mid.indexOf("PER-") === 0) return ({ color: "#13C2C2", icon: "rotateCw" })
-        switch (String(type || "")) {
-        case "wait": return ({ color: "#36CFC9", icon: "clock" })
-        case "loop": return ({ color: "#FF7D00", icon: "repeat" })
-        case "pause": return ({ color: "#86909C", icon: "pause" })
-        case "ti-to": return ({ color: "#00B42A", icon: "zap" })
-        case "step": return ({ color: "#165DFF", icon: "trendingUp" })
-        default: return ({ color: "#165DFF", icon: "flaskConical" })
-        }
+        return RmStepTypeHelper.badgeInfo(type, methodId)
     }
 
     Rectangle {

@@ -2,30 +2,20 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.RealtimeMonitor 1.0
 
 Item {
     id: root
 
     property var step: null
 
-    readonly property color fgColor: "#1D2129"
-    readonly property color mutedColor: "#86909C"
-    readonly property color borderColor: "#E8E8E8"
+    readonly property color fgColor: RmDialogTheme.fgColor
+    readonly property color mutedColor: RmDialogTheme.mutedColor
+    readonly property color borderColor: RmDialogTheme.borderColor
     readonly property bool hasStep: root.step && Object.keys(root.step).length > 0
 
     function badgeInfo(type, methodId) {
-        var mid = String(methodId || "")
-        if (mid.indexOf("PRE-") === 0) return ({ label: qsTr("预处理"), color: "#722ED1", icon: "activity" })
-        if (mid.indexOf("ELE-") === 0) return ({ label: qsTr("活化"), color: "#FA8C16", icon: "sparkles" })
-        if (mid.indexOf("PER-") === 0) return ({ label: qsTr("外设"), color: "#13C2C2", icon: "rotateCw" })
-        switch (String(type || "")) {
-        case "wait": return ({ label: "Wait", color: "#36CFC9", icon: "clock" })
-        case "loop": return ({ label: "Loop", color: "#FF7D00", icon: "repeat" })
-        case "pause": return ({ label: "Pause", color: "#86909C", icon: "pause" })
-        case "ti-to": return ({ label: "TI/TO", color: "#00B42A", icon: "zap" })
-        case "step": return ({ label: "Step", color: "#165DFF", icon: "trendingUp" })
-        default: return ({ label: qsTr("方法"), color: "#165DFF", icon: "flaskConical" })
-        }
+        return RmStepTypeHelper.badgeInfo(type, methodId)
     }
 
     function configRows() {
