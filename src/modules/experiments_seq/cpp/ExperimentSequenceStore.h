@@ -92,6 +92,9 @@ public:
     Q_INVOKABLE void renameSequence(const QString &name);
     Q_INVOKABLE void updateParameters(const QVariantMap &parameters);
     Q_INVOKABLE QVariantMap defaultParameters() const;
+    Q_INVOKABLE QString importSequenceFromFile(const QString &path);
+    Q_INVOKABLE QString exportSelectedSequenceToFile(const QString &filePath);
+    Q_INVOKABLE QString printSelectedSequence();
 
 signals:
     void activeChannelChanged();

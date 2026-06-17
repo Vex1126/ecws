@@ -16,6 +16,7 @@ add_library(experiments_seq SHARED
     cpp/ExperimentSequenceDefaults.cpp
     cpp/ExperimentSequenceRuntime.cpp
     cpp/ExperimentSequenceOperations.cpp
+    cpp/ExperimentSequenceIo.cpp
 )
 
 target_link_libraries(experiments_seq PRIVATE
@@ -46,6 +47,7 @@ qt_add_qml_module(experiments_seq
         cpp/ExperimentSequenceDefaults.cpp
         cpp/ExperimentSequenceRuntime.cpp
         cpp/ExperimentSequenceOperations.cpp
+        cpp/ExperimentSequenceIo.cpp
     QML_FILES
         qml/MainView.qml
         qml/shared/EsDialogTheme.qml
@@ -66,6 +68,7 @@ qt_add_qml_module(experiments_seq
         qml/dialogs/create/EsCreateSequenceNameField.qml
         qml/dialogs/create/EsCreateSequenceModeCards.qml
         qml/dialogs/create/EsCreateSequenceCopyList.qml
+        qml/dialogs/export/EsExportSequenceDialog.qml
         qml/dialogs/addStep/EsAddStepDialog.qml
         qml/dialogs/addStep/EsAddStepModuleGrid.qml
         qml/dialogs/addStep/EsAddStepMethodLibrarySection.qml

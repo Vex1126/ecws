@@ -12,6 +12,7 @@ Rectangle {
     property int maxSequences: 10
 
     signal createRequested()
+    signal importRequested()
     signal sequenceSelected(string sequenceId)
 
     radius: 8
@@ -44,27 +45,55 @@ Rectangle {
                 font.weight: Font.Medium
                 color: "#1D2129"
             }
-            Rectangle {
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-                radius: 6
-                color: addMouse.containsMouse ? "#F5F5F5" : "transparent"
-                opacity: root.sequences.length >= root.maxSequences ? 0.3 : 1.0
-                SVG {
-                    anchors.centerIn: parent
-                    width: 16
-                    height: 16
-                    iconName: "plus"
-                    iconColor: Theme.inesaPrimaryBlue
-                    strokeWidth: 1.5
+
+            RowLayout {
+                spacing: 4
+
+                Rectangle {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    radius: 6
+                    color: importMouse.containsMouse ? "#F5F5F5" : "transparent"
+                    opacity: root.sequences.length >= root.maxSequences ? 0.3 : 1.0
+                    SVG {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconName: "upload"
+                        iconColor: Theme.inesaPrimaryBlue
+                    }
+                    MouseArea {
+                        id: importMouse
+                        anchors.fill: parent
+                        hoverEnabled: root.sequences.length < root.maxSequences
+                        enabled: root.sequences.length < root.maxSequences
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.importRequested()
+                    }
                 }
-                MouseArea {
-                    id: addMouse
-                    anchors.fill: parent
-                    hoverEnabled: root.sequences.length < root.maxSequences
-                    enabled: root.sequences.length < root.maxSequences
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.createRequested()
+
+                Rectangle {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    radius: 6
+                    color: addMouse.containsMouse ? "#F5F5F5" : "transparent"
+                    opacity: root.sequences.length >= root.maxSequences ? 0.3 : 1.0
+                    SVG {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        iconName: "plus"
+                        iconColor: Theme.inesaPrimaryBlue
+                        strokeWidth: 1.5
+                    }
+                    MouseArea {
+                        id: addMouse
+                        anchors.fill: parent
+                        hoverEnabled: root.sequences.length < root.maxSequences
+                        enabled: root.sequences.length < root.maxSequences
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.createRequested()
+                    }
                 }
             }
         }
