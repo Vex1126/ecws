@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import qtbase
 import QmlBenchtop 1.0
 import Ms.ExperimentsSeq 1.0
@@ -13,6 +14,7 @@ Rectangle {
     clip: false
     z: 100
 
+    property var hostWindow: ApplicationWindow.window
     property string versionText: qsTr("Electrochemical Workstation V3.2.1")
     property string userName: qsTr("张研究员")
     property string userRole: qsTr("系统管理员")
@@ -54,13 +56,36 @@ Rectangle {
     signal operationLogsClicked()
     signal logoutClicked()
 
+    MouseArea {
+        z: -1
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: brandColumn.width + 48
+        acceptedButtons: Qt.LeftButton
+        onDoubleClicked: {
+            if (!hostWindow)
+                return
+            if (hostWindow.visibility === Window.Maximized)
+                hostWindow.showNormal()
+            else
+                hostWindow.showMaximized()
+        }
+        onPressed: function(e) {
+            if (e.button === Qt.LeftButton && hostWindow)
+                hostWindow.startSystemMove()
+        }
+    }
+
     RowLayout {
+        id: topRow
         anchors.fill: parent
         anchors.leftMargin: 24
-        anchors.rightMargin: 24
+        anchors.rightMargin: 0
         spacing: 16
 
         RowLayout {
+            id: brandColumn
             Layout.alignment: Qt.AlignVCenter
             spacing: 12
 
@@ -141,6 +166,24 @@ Rectangle {
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 48
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                visible: !root.hasRunningSequences
+                onDoubleClicked: {
+                    if (!hostWindow)
+                        return
+                    if (hostWindow.visibility === Window.Maximized)
+                        hostWindow.showNormal()
+                    else
+                        hostWindow.showMaximized()
+                }
+                onPressed: function(e) {
+                    if (e.button === Qt.LeftButton && hostWindow)
+                        hostWindow.startSystemMove()
+                }
+            }
 
             Rectangle {
                 id: runningCard
@@ -461,6 +504,30 @@ Rectangle {
                 onOperationLogsClicked: root.operationLogsClicked()
                 onLogoutClicked: root.logoutClicked()
             }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 20
+                color: "#33FFFFFF"
+            }
+
+            Row {
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 0
+
+                EcWindowChromeControl {
+                    host: root.hostWindow
+                    controlKind: 0
+                }
+                EcWindowChromeControl {
+                    host: root.hostWindow
+                    controlKind: 1
+                }
+                EcWindowChromeControl {
+                    host: root.hostWindow
+                    controlKind: 2
+                }
             }
         }
     }

@@ -39,6 +39,7 @@ qt_add_qml_module(primary_ui
         qml/workspace/home/EcHomeSidebarSection.qml
         qml/workspace/home/EcHomeTitleSection.qml
         qml/workspace/home/EcTopNavbar.qml
+        qml/workspace/home/EcWindowChromeControl.qml
         qml/workspace/home/EcUserMenu.qml
         qml/workspace/home/EcUserMenuRow.qml
         qml/workspace/home/EcHomeModuleCard.qml
