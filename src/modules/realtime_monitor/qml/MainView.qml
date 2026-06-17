@@ -5,6 +5,9 @@ import qtbase
 import Ms.RealtimeMonitor 1.0
 import Ms.ExperimentsSeq 1.0
 
+/**
+ * 实时监控主视图 — 布局与交互对齐 RealtimeMonitor.tsx。
+ */
 Item {
     id: root
 
@@ -14,10 +17,9 @@ Item {
     property var channels: RealtimeMonitorStore.monitorChannels
     property int activeChannel: RealtimeMonitorStore.activeChannel
     readonly property var channelState: root.channelById(root.activeChannel)
-    property var selectedStep: null
+    property string selectedStepId: ""
     property var chartData: []
     property bool paramPanelOpen: true
-    property bool showChartSettings: false
     property var equipmentConn: null
     property bool useDemoData: false
 
@@ -26,6 +28,9 @@ Item {
             return false
         return channelState.isRunning === true || channelState.isError === true
     }
+
+    readonly property var selectedStep: root.stepById(root.selectedStepId)
+
     readonly property var chartSettings: RealtimeMonitorStore.chartSettings
     readonly property int chartHeight: Math.round(260 * Number(chartSettings.zoom || 1))
 
@@ -36,17 +41,37 @@ Item {
             if (Number(channels[i].channelId) === id)
                 return channels[i]
         }
-        return ({ channelId: id, sequenceName: "", steps: [], currentStepIndex: 0,
-                  isRunning: false, isPaused: false, isError: false, errorMsg: "" })
+        return ({
+            channelId: id,
+            sequenceName: "",
+            steps: [],
+            currentStepIndex: 0,
+            isRunning: false,
+            isPaused: false,
+            isError: false,
+            errorMsg: ""
+        })
+    }
+
+    function stepById(stepId) {
+        if (!stepId || !channelState || !channelState.steps)
+            return null
+        var steps = channelState.steps
+        for (var i = 0; i < steps.length; ++i) {
+            if (String(steps[i].id) === String(stepId))
+                return steps[i]
+        }
+        return null
     }
 
     function syncSelectedStep() {
         var ch = channelState
         if ((ch.isRunning || ch.isError) && ch.steps && ch.steps.length) {
             var idx = Number(ch.currentStepIndex || 0)
-            selectedStep = ch.steps[Math.min(idx, ch.steps.length - 1)]
+            var step = ch.steps[Math.min(idx, ch.steps.length - 1)]
+            root.selectedStepId = step ? String(step.id || "") : ""
         } else {
-            selectedStep = null
+            root.selectedStepId = ""
         }
     }
 
@@ -67,18 +92,22 @@ Item {
     }
 
     function findObjectByName(rootObj, wantedName) {
-        if (!rootObj) return null
-        if (rootObj.objectName === wantedName) return rootObj
+        if (!rootObj)
+            return null
+        if (rootObj.objectName === wantedName)
+            return rootObj
         var children = rootObj.children || []
         for (var i = 0; i < children.length; ++i) {
             var found = findObjectByName(children[i], wantedName)
-            if (found) return found
+            if (found)
+                return found
         }
         return null
     }
 
     function resolveEquipmentConn() {
-        if (equipmentConn) return equipmentConn
+        if (equipmentConn)
+            return equipmentConn
         var hostRoot = ApplicationWindow.window ? ApplicationWindow.window.contentItem : null
         equipmentConn = findObjectByName(hostRoot, "globalEquipmentConn")
         return equipmentConn
@@ -86,17 +115,20 @@ Item {
 
     function dispatchWorkstationPause() {
         var conn = resolveEquipmentConn()
-        if (conn && conn.workstationPause) conn.workstationPause(5000)
+        if (conn && conn.workstationPause)
+            conn.workstationPause(5000)
     }
 
     function dispatchWorkstationStart() {
         var conn = resolveEquipmentConn()
-        if (conn && conn.workstationStart) conn.workstationStart(5000)
+        if (conn && conn.workstationStart)
+            conn.workstationStart(5000)
     }
 
     function dispatchWorkstationStop() {
         var conn = resolveEquipmentConn()
-        if (conn && conn.workstationStop) conn.workstationStop(5000)
+        if (conn && conn.workstationStop)
+            conn.workstationStop(5000)
     }
 
     function refreshMonitorChannels() {
@@ -133,7 +165,7 @@ Item {
         dispatchWorkstationStop()
         ExperimentSequenceStore.stopChannel(root.activeChannel)
         RealtimeMonitorStore.addLog(root.activeChannel, qsTr("序列已终止"))
-        root.selectedStep = null
+        root.selectedStepId = ""
     }
 
     function openStopConfirmDialog() {
@@ -144,7 +176,6 @@ Item {
     function onChannelSwitched() {
         syncSelectedStep()
         initChartData()
-        showChartSettings = false
     }
 
     Connections {
@@ -155,7 +186,10 @@ Item {
 
     Connections {
         target: ExperimentSequenceStore
-        function onMonitorDataChanged() { root.refreshMonitorChannels(); root.syncSelectedStep() }
+        function onMonitorDataChanged() {
+            root.refreshMonitorChannels()
+            root.syncSelectedStep()
+        }
         function onRunningSequencesChanged() { root.refreshMonitorChannels() }
         function onChannelDataChanged() { root.refreshMonitorChannels() }
     }
@@ -194,8 +228,12 @@ Item {
         spacing: 0
         clip: true
 
-        RmChannelTabBar { host: root }
+        // ── 通道 Tab ──
+        RmChannelTabBar {
+            host: root
+        }
 
+        // ── 主体区域 ──
         StackLayout {
             id: mainBodyStack
             Layout.fillWidth: true
@@ -205,15 +243,22 @@ Item {
 
             onCurrentIndexChanged: {
                 if (currentIndex === 0)
-                    root.selectedStep = null
+                    root.selectedStepId = ""
             }
 
-            RmEmptyStatePanel { host: root }
+            RmEmptyStatePanel {
+                host: root
+            }
 
-            RmActiveRunLayout { host: root }
+            RmActiveRunLayout {
+                host: root
+            }
         }
 
-        RmStatusLogBar { host: root }
+        // ── 底部状态栏 ──
+        RmStatusLogBar {
+            host: root
+        }
     }
 
     RmStopConfirmDialog {

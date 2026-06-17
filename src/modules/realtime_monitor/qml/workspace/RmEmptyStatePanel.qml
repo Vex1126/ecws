@@ -10,8 +10,6 @@ Item {
     Layout.fillWidth: true
     Layout.fillHeight: true
 
-    anchors.fill: parent
-
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 360)

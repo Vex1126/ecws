@@ -50,6 +50,12 @@ qt_add_qml_module(realtime_monitor
         qml/workspace/RmStatusLogBar.qml
         qml/workspace/RmChartSettingsPanel.qml
         qml/workspace/RmParamPanel.qml
+        qml/workspace/RmOnlinePlot.qml
+        qml/workspace/RmOnlinePlotToolbar.qml
+        qml/workspace/RmOnlinePlotInfoPanel.qml
+        qml/workspace/RmPlotInfoSection.qml
+        qml/workspace/RmPlotInfoRow.qml
+        qml/workspace/RmPlotToolbarButton.qml
         qml/workspace/RmLineChart.qml
         qml/workspace/RmStepListItem.qml
         qml/dialogs/confirm/RmStopConfirmDialog.qml

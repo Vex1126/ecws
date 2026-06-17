@@ -6,8 +6,8 @@ import Ms.RealtimeMonitor 1.0
 
 Rectangle {
     id: root
-    width: 224
-    implicitHeight: settingsCol.implicitHeight + 32
+    width: 208
+    height: settingsCol.implicitHeight + 32
     radius: 8
     color: "#FFFFFF"
     border.width: 1
@@ -19,7 +19,9 @@ Rectangle {
 
     ColumnLayout {
         id: settingsCol
-        anchors.fill: parent
+        width: parent.width - 32
+        anchors.left: parent.left
+        anchors.top: parent.top
         anchors.margins: 16
         spacing: 16
 
@@ -27,7 +29,7 @@ Rectangle {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: qsTr("图形设置")
+                text: qsTr("图形样式")
                 font.pixelSize: 13
                 font.weight: Font.Medium
                 color: "#1D2129"
@@ -37,11 +39,13 @@ Rectangle {
                 Layout.preferredHeight: 24
                 radius: 4
                 color: closeMouse.containsMouse ? "#F5F5F5" : "transparent"
+                z: 1
                 SVG { anchors.centerIn: parent; width: 14; height: 14; iconName: "close"; iconColor: "#86909C" }
                 MouseArea {
                     id: closeMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.closeRequested()
                 }
             }

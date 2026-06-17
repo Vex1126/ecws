@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
+import Ms.ExperimentsSeq 1.0
 
 ColumnLayout {
     property var host
