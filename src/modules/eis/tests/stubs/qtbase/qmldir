@@ -1,2 +1,3 @@
 module qtbase
 singleton Theme 1.0 Theme.qml
+SVG 1.0 SVG.qml

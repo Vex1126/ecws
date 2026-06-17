@@ -3,27 +3,40 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.EIS 1.0
-import "components" as EisComp
-import "dataset" as EisDatasetMod
-import "fitting" as EisFittingMod
-import "simulation" as EisSimulationMod
 
 Item {
     id: root
     anchors.fill: parent
 
-    readonly property color bgDark: "#2a2a2a"
-    readonly property color panelBg: "#333333"
-    readonly property color tabActive: "#7a3838"
-    readonly property color tabInactive: "#4a4a4a"
-    readonly property color borderColor: "#1a1a1a"
-    readonly property color textPrimary: "#f0f0f0"
-    readonly property color textMuted: "#b8b8b8"
+    readonly property color bgDark: EisDialogTheme.workspaceBgDark
+    readonly property color panelBg: EisDialogTheme.workspacePanelBg
+    readonly property color tabActive: EisDialogTheme.workspaceTabActive
+    readonly property color tabInactive: EisDialogTheme.workspaceTabInactive
+    readonly property color borderColor: EisDialogTheme.workspaceBorder
+    readonly property color textPrimary: EisDialogTheme.workspaceTextPrimary
+    readonly property color textMuted: EisDialogTheme.workspaceTextMuted
 
     property int currentMainTabIndex: 0
     property var _cachedDataSetSummaries: []
     property var _cachedSpectrumRows: []
     property bool _datasetCacheRefreshScheduled: false
+
+    function handleMainTabSelected(index) {
+        currentMainTabIndex = index
+        if (index === 0)
+            refreshDatasetPageCaches()
+        if (index === 1) {
+            refreshFitPageCaches(true)
+            fitCircuitDeferTimer.restart()
+            Qt.callLater(activateFitCircuitPreview)
+        } else {
+            fitCircuitDeferTimer.stop()
+        }
+        if (index === 2) {
+            refreshDatasetPageCaches()
+            refreshSimulationPageCaches()
+        }
+    }
 
     function refreshDatasetPageCaches() {
         if (_datasetCacheRefreshScheduled)
@@ -46,7 +59,7 @@ Item {
 
     Component {
         id: datasetPageComponent
-        EisDatasetMod.EisDatasetPage {
+        EisDatasetPage {
             theme: root
             rows: root._cachedSpectrumRows
             dataSetSummaries: root._cachedDataSetSummaries
@@ -237,8 +250,7 @@ Item {
             root._cachedBusy = false
             root.startFitResultRefresh()
             if (EisService.autotestMode) {
-                root._autotestAfterFitWaits = 0
-                autotestAfterFitTimer.restart()
+                workspaceAutotest.startAfterFitCheck()
             }
         }
         function onActiveSimulationChanged() {
@@ -301,6 +313,10 @@ Item {
         scheduleWorkspacePreviewLayout()
     }
 
+    function restartFitCircuitDeferTimer() {
+        fitCircuitDeferTimer.restart()
+    }
+
     Timer {
         id: fitCircuitDeferTimer
         interval: 200
@@ -342,7 +358,7 @@ Item {
 
     Component {
         id: fittingPageComponent
-        EisFittingMod.EisFittingPage {
+        EisFittingPage {
             theme: root
             dataRows: root._cachedDataRowsForFit
             dataSetSummaries: root._cachedDataSetSummariesForFit
@@ -378,7 +394,7 @@ Item {
 
     Component {
         id: simulationPageComponent
-        EisSimulationMod.EisSimulationPage {
+        EisSimulationPage {
             theme: root
             dataRows: root._cachedSpectrumRows
             dataSetSummaries: root._cachedDataSetSummaries
@@ -393,220 +409,20 @@ Item {
         }
     }
 
-    Rectangle {
+    EisWorkspaceContent {
+        id: workspaceContent
         anchors.fill: parent
-        color: Theme.inesaHomeContentBg
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-
-                EisComp.EisUnderlineTabBar {
-                    anchors.fill: parent
-                    anchors.leftMargin: 20
-                    tabs: [qsTr("数据集"), qsTr("拟合"), qsTr("仿真")]
-                    currentIndex: root.currentMainTabIndex
-                    onTabClicked: function(index) {
-                        root.currentMainTabIndex = index
-                        if (index === 0)
-                            root.refreshDatasetPageCaches()
-                        if (index === 1) {
-                            root.refreshFitPageCaches(true)
-                            fitCircuitDeferTimer.restart()
-                            Qt.callLater(root.activateFitCircuitPreview)
-                        } else {
-                            fitCircuitDeferTimer.stop()
-                        }
-                        if (index === 2) {
-                            root.refreshDatasetPageCaches()
-                            root.refreshSimulationPageCaches()
-                        }
-                    }
-                }
-            }
-
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                Loader {
-                    anchors.fill: parent
-                    active: root.currentMainTabIndex === 0
-                    sourceComponent: datasetPageComponent
-                }
-
-                Loader {
-                    id: fittingPageLoader
-                    anchors.fill: parent
-                    active: root.currentMainTabIndex === 1
-                    sourceComponent: fittingPageComponent
-                    onLoaded: root.activateFitCircuitPreview()
-                }
-
-                Loader {
-                    anchors.fill: parent
-                    active: root.currentMainTabIndex === 2
-                    sourceComponent: simulationPageComponent
-                }
-            }
-        }
+        host: root
+        datasetPageComponent: datasetPageComponent
+        fittingPageComponent: fittingPageComponent
+        simulationPageComponent: simulationPageComponent
     }
 
-    // EC_EIS_AUTOTEST=1 — circuit layout (async) + fitting tab + performFit.
-    property int _autotestStep: 0
-    property int _autotestLoaderWaits: 0
-    property int _autotestCircuitWaits: 0
-    property int _autotestAfterFitWaits: 0
+    readonly property alias fittingPageLoader: workspaceContent.fittingPageLoader
 
-    function autotestCircuitCdc() {
-        return fitCircuitCdc()
+    EisWorkspaceAutotest {
+        id: workspaceAutotest
+        host: root
     }
 
-    function autotestRequestCircuitLayout() {
-        scheduleFitCircuitLayout()
-    }
-
-    Timer {
-        id: autotestAfterFitTimer
-        interval: 300
-        repeat: true
-        running: false
-        onTriggered: {
-            var nodes = root.circuitLayoutNodeCount()
-            if (nodes > 0) {
-                console.warn("[eis.autotest] AUTOTEST_CIRCUIT_OK afterFit nodes=" + nodes)
-                console.warn("[eis.autotest] AUTOTEST_PASS fitFinished")
-                stop()
-                Qt.exit(0)
-                return
-            }
-            root._autotestAfterFitWaits++
-            if (root._autotestAfterFitWaits === 1 || root._autotestAfterFitWaits % 4 === 0)
-                root.autotestRequestCircuitLayout()
-            if (root._autotestAfterFitWaits >= 40) {
-                console.warn("[eis.autotest] AUTOTEST_FAIL circuit layout after fit (nodes=0)")
-                stop()
-                Qt.exit(1)
-            }
-        }
-    }
-
-    Timer {
-        id: autotestTimer
-        interval: 500
-        repeat: true
-        running: EisService.autotestMode && !EisService.integrationTestMode
-        onTriggered: {
-            if (root._autotestStep === 0) {
-                console.warn("[EIS autotest] init demo + caches")
-                if (EisService.dataSetSummaries.length === 0)
-                    EisService.initDemoDataSet()
-                root.refreshDatasetPageCaches()
-                root.refreshFitPageCaches(true)
-                root._autotestStep = 1
-            } else if (root._autotestStep === 1) {
-                console.warn("[EIS autotest] switch to fitting tab (production circuit path)")
-                root.currentMainTabIndex = 1
-                fitCircuitDeferTimer.restart()
-                root._autotestLoaderWaits = 0
-                root._autotestCircuitWaits = 0
-                root._autotestStep = 2
-            } else if (root._autotestStep === 2) {
-                if (!fittingPageLoader.item) {
-                    root._autotestLoaderWaits++
-                    console.warn("[EIS autotest] waiting for fittingPageLoader.item n=" + root._autotestLoaderWaits)
-                    if (root._autotestLoaderWaits >= 24) {
-                        console.warn("[eis.autotest] AUTOTEST_FAIL fitting page loader timeout")
-                        stop()
-                        Qt.exit(1)
-                    }
-                    return
-                }
-                var nodesUi = root.circuitLayoutNodeCount()
-                if (nodesUi > 0 && fittingPageLoader.item.circuitPanelLoaded) {
-                    console.warn("[eis.autotest] AUTOTEST_CIRCUIT_OK beforeFit nodes=" + nodesUi)
-                    root._autotestStep = 3
-                    return
-                }
-                root._autotestCircuitWaits++
-                if (root._autotestCircuitWaits % 3 === 0)
-                    scheduleFitCircuitLayout()
-                if (root._autotestCircuitWaits >= 24) {
-                    console.warn("[eis.autotest] AUTOTEST_FAIL circuit UI (nodes=0)")
-                    stop()
-                    Qt.exit(1)
-                }
-            } else if (root._autotestStep === 3) {
-                console.warn("[EIS autotest] triggerExecuteFit")
-                fittingPageLoader.item.triggerExecuteFit()
-                root._autotestStep = 4
-                stop()
-            }
-        }
-    }
-
-    // EC_EIS_INTEGRATION_TEST=1 — production circuit path + real fromCdc (no perform-fit).
-    property int _integrationStep: 0
-    property int _integrationWaits: 0
-
-    Timer {
-        id: integrationTestTimer
-        interval: 500
-        repeat: true
-        running: EisService.integrationTestMode
-        onTriggered: {
-            if (root._integrationStep === 0) {
-                console.warn("[EIS integration] init demo")
-                if (EisService.dataSetSummaries.length === 0)
-                    EisService.initDemoDataSet()
-                root.refreshDatasetPageCaches()
-                root.refreshFitPageCaches(true)
-                root._integrationStep = 1
-            } else if (root._integrationStep === 1) {
-                console.warn("[EIS integration] switch to fitting tab (production circuit path)")
-                root.currentMainTabIndex = 1
-                fitCircuitDeferTimer.restart()
-                root._integrationWaits = 0
-                root._integrationStep = 2
-            } else if (root._integrationStep === 2) {
-                if (!fittingPageLoader.item) {
-                    root._integrationWaits++
-                    if (root._integrationWaits >= 24) {
-                        console.warn("[eis.integration] AUTOTEST_FAIL fitting page timeout")
-                        stop()
-                        Qt.exit(1)
-                    }
-                    return
-                }
-                var intCdc = EisService.integrationTestCdc
-                fittingPageLoader.item.circuitPreviewCdcText = intCdc
-                if (fittingPageLoader.item.fitSettings)
-                    fittingPageLoader.item.fitSettings.cdc = intCdc
-                var n = root.circuitLayoutNodeCount()
-                var hasCtr = root.circuitLayoutHasContainer()
-                if (n > 0 && fittingPageLoader.item.circuitPanelLoaded && hasCtr) {
-                    console.warn("[eis.integration] AUTOTEST_INTEGRATION_OK nodes=" + n
-                                 + " container=1 cdc=" + intCdc)
-                    console.warn("[eis.integration] AUTOTEST_PASS integration")
-                    stop()
-                    Qt.exit(0)
-                    return
-                }
-                root._integrationWaits++
-                if (root._integrationWaits % 4 === 0)
-                    scheduleFitCircuitLayout()
-                if (root._integrationWaits >= 40) {
-                    console.warn("[eis.integration] AUTOTEST_FAIL circuit layout nodes="
-                                 + n + " container=" + (hasCtr ? 1 : 0)
-                                 + " cdc=" + intCdc)
-                    stop()
-                    Qt.exit(1)
-                }
-            }
-        }
-    }
 }

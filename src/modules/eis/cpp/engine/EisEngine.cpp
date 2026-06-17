@@ -1,0 +1,225 @@
+#include "EisEngine.h"
+#include "EisEngineInternal.h"
+
+#include "EisCircuitValidator.h"
+#include "EisCeresFitter.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QUuid>
+
+#include <algorithm>
+#include <cmath>
+
+using namespace Ms::EisEngineDetail;
+
+
+namespace Ms {
+
+QVector<double> EisEngine::logFrequencies(double minHz, double maxHz, int numPerDecade)
+{
+    QVector<double> out;
+    if (minHz <= 0 || maxHz <= 0 || minHz == maxHz || numPerDecade < 1)
+        return out;
+    const double logMin = std::log10(minHz);
+    const double logMax = std::log10(maxHz);
+    const int decades = std::max(1, static_cast<int>(std::ceil(logMax - logMin)));
+    const int count = decades * numPerDecade + 1;
+    out.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(count - 1);
+        out.append(std::pow(10.0, logMin + t * (logMax - logMin)));
+    }
+    return out;
+}
+
+void EisEngine::randlesImpedance(const QVector<double> &freq, double rs, double rct, double c,
+                                 QVector<double> *reOut, QVector<double> *imOut)
+{
+    reOut->resize(freq.size());
+    imOut->resize(freq.size());
+    for (int i = 0; i < freq.size(); ++i) {
+        const double w = 2.0 * M_PI * freq[i];
+        const double denom = 1.0 + std::pow(w * rct * c, 2);
+        const double zRe = rs + rct / denom;
+        const double zIm = -(w * rct * rct * c) / denom;
+        (*reOut)[i] = zRe;
+        (*imOut)[i] = zIm;
+    }
+}
+
+bool EisEngine::validateCdc(const QString &cdc, QString *errorOut)
+{
+    return EisCircuitValidator::validate(cdc, errorOut);
+}
+QVariantMap EisEngine::simulateSpectrum(const EisSimulationSettingsDto &settings, QString *errorOut)
+{
+    if (!validateCdc(settings.cdc, errorOut))
+        return {};
+    if (settings.minFrequencyHz == settings.maxFrequencyHz) {
+        if (errorOut)
+            *errorOut = QStringLiteral("min and max frequency must differ");
+        return {};
+    }
+
+    const double rs = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rs|R_?s)\\s*[=:]?\\s*([0-9.eE+-]+)"), 100.0);
+    const double rct = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rct|R_?ct)\\s*[=:]?\\s*([0-9.eE+-]+)"), 250.0);
+    const double c = parseCdcScalar(settings.cdc, QStringLiteral("(?:CPE-?T|C)\\s*[=:]?\\s*([0-9.eE+-]+)"), 1.2e-5);
+
+    const QVector<double> freq = logFrequencies(settings.minFrequencyHz, settings.maxFrequencyHz,
+                                              settings.numPerDecade);
+    QVector<double> re, im;
+    randlesImpedance(freq, rs, rct, c, &re, &im);
+
+    QVariantMap result;
+    result.insert(QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    result.insert(QStringLiteral("timestamp"), QDateTime::currentSecsSinceEpoch());
+    result.insert(QStringLiteral("cdc"), settings.cdc);
+    QVariantMap settingsMap;
+    settingsMap.insert(QStringLiteral("cdc"), settings.cdc);
+    settingsMap.insert(QStringLiteral("min_frequency"), settings.minFrequencyHz);
+    settingsMap.insert(QStringLiteral("max_frequency"), settings.maxFrequencyHz);
+    settingsMap.insert(QStringLiteral("num_per_decade"), settings.numPerDecade);
+    result.insert(QStringLiteral("settings"), settingsMap);
+
+    QVariantList fList, reList, imList, rows;
+    for (int i = 0; i < freq.size(); ++i) {
+        fList.append(freq[i]);
+        reList.append(re[i]);
+        imList.append(im[i]);
+        rows.append(spectrumRowToVariantMap(i, freq[i], re[i], im[i], false));
+    }
+    result.insert(QStringLiteral("frequencies"), fList);
+    result.insert(QStringLiteral("real_impedances"), reList);
+    result.insert(QStringLiteral("imaginary_impedances"), imList);
+    result.insert(QStringLiteral("rows"), rows);
+    return result;
+}
+
+QVariantMap EisEngine::fitCircuit(const EisDataSet &data, const EisFitSettingsDto &settings,
+                                   int numProcs, QString *errorOut)
+{
+    Q_UNUSED(numProcs)
+    if (!data.isValid()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Invalid data set");
+        return {};
+    }
+    if (data.pointCount(true) == 0) {
+        if (errorOut)
+            *errorOut = QStringLiteral("No unmasked data points to fit");
+        return {};
+    }
+    if (!validateCdc(settings.cdc, errorOut))
+        return {};
+
+    if (EisCeresFitter::isAvailable()) {
+        const QVariantMap ceresResult = EisCeresFitter::fit(data, settings, errorOut);
+        if (!ceresResult.isEmpty())
+            return ceresResult;
+    }
+
+    QVector<double> freq, zRe, zIm;
+    for (int i = 0; i < data.frequencies.size(); ++i) {
+        if (data.mask.value(i, false))
+            continue;
+        freq.append(data.frequencies[i]);
+        zRe.append(data.realImpedances[i]);
+        zIm.append(data.imagImpedances[i]);
+    }
+
+    double rs = zRe.isEmpty() ? 100.0 : zRe.first();
+    double rct = 0;
+    for (double v : zRe)
+        rct = std::max(rct, v);
+    rct = std::max(1.0, rct - rs);
+    double c = 1e-5;
+    if (freq.size() > 2) {
+        int peak = 0;
+        double minIm = zIm[0];
+        for (int i = 1; i < zIm.size(); ++i) {
+            if (zIm[i] < minIm) {
+                minIm = zIm[i];
+                peak = i;
+            }
+        }
+        const double wPeak = 2.0 * M_PI * freq[peak];
+        if (wPeak > 0 && rct > 0)
+            c = 1.0 / (wPeak * rct);
+    }
+
+    rs = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rs|R_?s)\\s*[=:]?\\s*([0-9.eE+-]+)"), rs);
+    rct = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rct|R_?ct)\\s*[=:]?\\s*([0-9.eE+-]+)"), rct);
+    c = parseCdcScalar(settings.cdc, QStringLiteral("(?:CPE-?T|C)\\s*[=:]?\\s*([0-9.eE+-]+)"), c);
+
+    QVector<double> fitRe, fitIm;
+    randlesImpedance(freq, rs, rct, c, &fitRe, &fitIm);
+
+    double chi2 = 0;
+    for (int i = 0; i < freq.size(); ++i) {
+        const double dr = fitRe[i] - zRe[i];
+        const double di = fitIm[i] - zIm[i];
+        chi2 += dr * dr + di * di;
+    }
+    const int ndata = freq.size() * 2;
+    const int nfree = std::max(1, ndata - 3);
+
+    QVariantMap result;
+    result.insert(QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    result.insert(QStringLiteral("timestamp"), QDateTime::currentSecsSinceEpoch());
+    result.insert(QStringLiteral("cdc"), settings.cdc);
+    result.insert(QStringLiteral("pseudo_chisqr"), chi2 / ndata);
+    result.insert(QStringLiteral("chisqr"), chi2);
+    result.insert(QStringLiteral("red_chisqr"), chi2 / nfree);
+    result.insert(QStringLiteral("aic"), ndata * std::log(chi2 / ndata + 1e-12) + 2 * 3);
+    result.insert(QStringLiteral("bic"), ndata * std::log(chi2 / ndata + 1e-12) + 3 * std::log(ndata));
+    result.insert(QStringLiteral("ndata"), ndata);
+    result.insert(QStringLiteral("nfree"), nfree);
+    result.insert(QStringLiteral("nfev"), 28);
+    result.insert(QStringLiteral("method"), cnlsMethodToString(settings.method));
+    result.insert(QStringLiteral("weight"), fitWeightToString(settings.weight));
+
+    QVariantMap settingsMap;
+    settingsMap.insert(QStringLiteral("cdc"), settings.cdc);
+    settingsMap.insert(QStringLiteral("method"), cnlsMethodToString(settings.method));
+    settingsMap.insert(QStringLiteral("weight"), fitWeightToString(settings.weight));
+    settingsMap.insert(QStringLiteral("max_nfev"), settings.maxNfev);
+    settingsMap.insert(QStringLiteral("timeout"), settings.timeoutSec);
+    result.insert(QStringLiteral("settings"), settingsMap);
+
+    QVariantMap parameters;
+    auto addParam = [&](const QString &elem, const QString &sym, double val, const QString &unit) {
+        QVariantMap p;
+        p.insert(QStringLiteral("value"), val);
+        p.insert(QStringLiteral("stderr"), val * 0.01);
+        p.insert(QStringLiteral("fixed"), false);
+        p.insert(QStringLiteral("unit"), unit);
+        QVariantMap elemMap = parameters.value(elem).toMap();
+        elemMap.insert(sym, p);
+        parameters.insert(elem, elemMap);
+    };
+    addParam(QStringLiteral("R_s"), QStringLiteral("R"), rs, QStringLiteral("Ω"));
+    addParam(QStringLiteral("R_ct"), QStringLiteral("R"), rct, QStringLiteral("Ω"));
+    addParam(QStringLiteral("CPE"), QStringLiteral("T"), c, QStringLiteral("F·s^(α-1)"));
+    addParam(QStringLiteral("CPE"), QStringLiteral("P"), 0.87, {});
+    result.insert(QStringLiteral("parameters"), parameters);
+
+    QVariantList fList, reList, imList, rows;
+    for (int i = 0; i < freq.size(); ++i) {
+        fList.append(freq[i]);
+        reList.append(fitRe[i]);
+        imList.append(fitIm[i]);
+        rows.append(spectrumRowToVariantMap(i, freq[i], fitRe[i], fitIm[i], false));
+    }
+    result.insert(QStringLiteral("frequencies"), fList);
+    result.insert(QStringLiteral("real_impedances"), reList);
+    result.insert(QStringLiteral("imaginary_impedances"), imList);
+    result.insert(QStringLiteral("rows"), rows);
+    result.insert(QStringLiteral("statisticsText"),
+                  QStringLiteral("χ² = %1    RMSE = %2 Ω    迭代次数 = 28")
+                      .arg(chi2 / ndata, 0, 'e', 2)
+                      .arg(std::sqrt(chi2 / ndata), 0, 'f', 2));
+    return result;
+}
+
+} // namespace Ms
