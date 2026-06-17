@@ -17,7 +17,7 @@ ColumnLayout {
 
     Label {
         Layout.bottomMargin: 8
-        text: qsTr("????")
+        text: qsTr("创建方式")
         font.pixelSize: 14
         color: host ? host.fgColor : EsDialogTheme.fgColor
     }
@@ -30,8 +30,8 @@ ColumnLayout {
 
         Repeater {
             model: [
-                { mode: "blank", icon: "plus", title: qsTr("????"), description: qsTr("??????????") },
-                { mode: "copy", icon: "copy", title: qsTr("??????"), description: qsTr("????????????") }
+                { mode: "blank", icon: "plus", title: qsTr("空白序列"), description: qsTr("从零开始构建实验序列") },
+                { mode: "copy", icon: "copy", title: qsTr("复制已有序列"), description: qsTr("从现有序列复制步骤与参数") }
             ]
 
             delegate: Rectangle {

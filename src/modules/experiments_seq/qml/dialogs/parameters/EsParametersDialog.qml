@@ -50,7 +50,7 @@ Popup {
         spacing: 0
 
         EsDialogHeader {
-            title: qsTr("??????")
+            title: qsTr("序列参数设置")
             subtitle: root.sequenceName
             onCloseClicked: root.close()
         }
@@ -103,7 +103,7 @@ Popup {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("?????????????????????????????")
+                            text: qsTr("序列参数设置将应用于该序列中的所有实验方法，锁定后不可修改")
                             font.pixelSize: 12
                             color: root.accentColor
                             wrapMode: Text.WordWrap
@@ -116,7 +116,7 @@ Popup {
         EsDialogSeparator {}
 
         EsDialogFooter {
-            primaryText: qsTr("??")
+            primaryText: qsTr("保存")
             primaryVisible: true
             onCancelClicked: root.close()
             onPrimaryClicked: {

@@ -81,7 +81,7 @@ Popup {
         spacing: 0
 
         EsDialogHeader {
-            title: qsTr("?????")
+            title: qsTr("创建新序列")
             onCloseClicked: root.close()
         }
 
@@ -124,7 +124,7 @@ Popup {
         EsDialogSeparator {}
 
         EsDialogFooter {
-            primaryText: qsTr("??")
+            primaryText: qsTr("创建")
             primaryVisible: true
             onCancelClicked: root.close()
             onPrimaryClicked: root.confirmCreate()

@@ -18,7 +18,7 @@ ColumnLayout {
 
     Label {
         Layout.bottomMargin: 8
-        text: qsTr("????")
+        text: qsTr("序列名称")
         font.pixelSize: 14
         color: host ? host.fgColor : EsDialogTheme.fgColor
     }
@@ -26,7 +26,7 @@ ColumnLayout {
     TextField {
         id: nameField
         Layout.fillWidth: true
-        placeholderText: qsTr("???????")
+        placeholderText: qsTr("请输入序列名称")
         font.pixelSize: 14
         color: host ? host.fgColor : EsDialogTheme.fgColor
         padding: 8
@@ -48,7 +48,7 @@ ColumnLayout {
 
     Label {
         Layout.topMargin: 6
-        text: qsTr("??? %1 ?????????").arg(root.channelLabel)
+        text: qsTr("在通道 %1 上创建新的实验序列").arg(root.channelLabel)
         font.pixelSize: 12
         color: host ? host.mutedColor : EsDialogTheme.mutedColor
     }
