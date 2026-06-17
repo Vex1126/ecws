@@ -62,6 +62,12 @@ qt_add_qml_module(experiments_seq
         qml/shared/EsFormSelectField.qml
         qml/shared/EsInfoTip.qml
         qml/workspace/EsChannelGrid.qml
+        qml/workspace/EsMainViewHeader.qml
+        qml/workspace/EsMainViewContent.qml
+        qml/workspace/EsSequenceDetailPanel.qml
+        qml/workspace/EsSequenceDetailHeader.qml
+        qml/workspace/EsSequenceStepList.qml
+        qml/workspace/EsSequenceActionBar.qml
         qml/workspace/EsSequenceListPanel.qml
         qml/workspace/EsStepRow.qml
         qml/dialogs/create/EsCreateSequenceDialog.qml
