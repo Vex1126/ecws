@@ -7,6 +7,7 @@ import Ms.GlobalSetting 1.0 as GlobalSetting
 import Ms.MethodLibrary 1.0 as MethodLibrary
 import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
 import Ms.RealtimeMonitor 1.0 as RealtimeMonitor
+import Ms.DataProcessing 1.0 as DataProcessing
 import QmlBenchtop 1.0
 
 Item {
@@ -52,6 +53,8 @@ Item {
         case "nav_ops_debug": return "ops_debug"
         case "content_help": return "about"
         case "proc_eis_fitting": return "eis_workspace"
+        case "proc_explorer": return "data_processing"
+        case "proc_quantitative": return "data_processing"
         case "global_settings": return "global_settings"
         case "acq_ms_method": return "method_library"
         case "acq_sequence": return "experiments_seq"
@@ -154,6 +157,7 @@ Item {
                         case "method_library": return methodLibraryComponent
                         case "experiments_seq": return experimentsSeqComponent
                         case "realtime_monitor": return realtimeMonitorComponent
+                        case "data_processing": return dataProcessingComponent
                         default: return dashboardComponent
                         }
                     }
@@ -251,6 +255,15 @@ Item {
         EcEisModuleHost {
             anchors.fill: parent
             warnOnce: root.warnEisModuleOnce
+        }
+    }
+
+    Component {
+        id: dataProcessingComponent
+
+        DataProcessing.MainView {
+            anchors.fill: parent
+            onBackRequested: root.currentCenterPage = "home"
         }
     }
 

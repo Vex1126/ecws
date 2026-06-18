@@ -103,6 +103,7 @@ if(_QMLIMPORTSCANNER)
         "${CMAKE_SOURCE_DIR}/methods/method_management"
         "${CMAKE_SOURCE_DIR}/src/modules/primary_ui"
         "${CMAKE_SOURCE_DIR}/src/modules/eis"
+        "${CMAKE_SOURCE_DIR}/dataprocess/data_processing"
         "${CMAKE_SOURCE_DIR}/dataprocess/ec_control"
         "${CMAKE_SOURCE_DIR}/dataprocess/ec_graph"
         "${CMAKE_SOURCE_DIR}/dataprocess/ec_data_processing"
