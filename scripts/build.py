@@ -291,6 +291,26 @@ def _maybe_lint(cfg: BuildConfig) -> int:
     return 0
 
 
+def _bentchtop_prefixes(cfg: BuildConfig) -> tuple[str, str]:
+    """Ensure L0/L1 install prefixes; return (core_prefix, platform_prefix) as strings."""
+    from bentchtop_packages import ensure_bentchtop_packages, use_bentchtop_packages
+
+    if not use_bentchtop_packages():
+        return "", os.environ.get("BENTCHTOP_PREFIX", "").strip()
+    force = os.environ.get("EC_HOST_REINSTALL_BENTCHTOP", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    core_prefix, platform_prefix = ensure_bentchtop_packages(
+        build_type=cfg.build_type,
+        jobs=cfg.jobs,
+        force=force,
+    )
+    return str(core_prefix), str(platform_prefix)
+
+
 def _configure_cmake(cfg: BuildConfig) -> int:
     if os.name == "nt" and not _generator_works(cfg.generator):
         print(
@@ -319,17 +339,33 @@ def _configure_cmake(cfg: BuildConfig) -> int:
         cfg.generator,
         f"-DCMAKE_BUILD_TYPE={cfg.build_type}",
     ]
+    core_prefix, platform_prefix = _bentchtop_prefixes(cfg)
+
     qt_dir = os.environ.get("QTDIR", "").strip()
-    if qt_dir:
-        existing = os.environ.get("CMAKE_PREFIX_PATH", "").strip()
-        merged = f"{qt_dir}{os.pathsep}{existing}" if existing else qt_dir
-        cmd.append(f"-DCMAKE_PREFIX_PATH={merged}")
     qt5_dir = os.environ.get("Qt5_DIR", "").strip()
+    qt6_dir = os.environ.get("Qt6_DIR", "").strip()
     if qt5_dir:
         cmd.append(f"-DQt5_DIR={qt5_dir}")
+    if qt6_dir:
+        cmd.append(f"-DQt6_DIR={qt6_dir}")
     prefix = os.environ.get("CMAKE_PREFIX_PATH", "").strip()
-    if prefix and not qt_dir:
-        cmd.append(f"-DCMAKE_PREFIX_PATH={prefix}")
+    prefix_parts: list[str] = []
+    if core_prefix:
+        prefix_parts.append(core_prefix)
+    if platform_prefix:
+        prefix_parts.append(platform_prefix)
+    if prefix:
+        prefix_parts.append(prefix)
+    if qt_dir and not prefix_parts:
+        prefix_parts.append(qt_dir)
+    elif qt_dir:
+        prefix_parts.insert(0, qt_dir)
+    if prefix_parts:
+        cmd.append(f"-DCMAKE_PREFIX_PATH={os.pathsep.join(prefix_parts)}")
+    if platform_prefix:
+        cmd.append(f"-DBENTCHTOP_PREFIX={platform_prefix}")
+    if core_prefix:
+        cmd.append(f"-DBENTCHTOP_CORE_PREFIX={core_prefix}")
     return _run(cmd, cwd=cfg.repo_root, env=_build_env(cfg))
 
 
@@ -487,7 +523,10 @@ def _cli(argv: list[str]) -> int:
             "\n"
             "Optional env overrides:\n"
             "  PH_METER_TARGET   CMake target name (default: daemon)\n"
-            "  PH_METER_RUN_EXE  Runtime executable basename (default: host-daemon)\n"
+            "  PH_METER_RUN_EXE  Runtime executable basename (default: ecws-daemon)\n"
+            "  MS_EC_USE_BENTCHTOP_PACKAGES  OFF to skip L0/L1 find_package\n"
+            "  BENTCHTOP_PREFIX / BENTCHTOP_CORE_PREFIX  L1/L0 install prefixes\n"
+            "  EC_HOST_REINSTALL_BENTCHTOP  1 to force rebuild L0/L1 packages\n"
         )
         return 0
     if sub == "configure":

@@ -3,6 +3,9 @@ project(ec-host LANGUAGES CXX)
 
 option(MS_EC_FORCE_CONDA_DEPS "Force /opt/anaconda3 dependency roots" OFF)
 option(MS_EC_ENABLE_LICENSE_CLIENT "Build qt-license-client module" ON)
+option(MS_EC_USE_BENTCHTOP_PACKAGES
+    "Link platform layer against installed BentchtopCore/BentchtopPlatform (see .local.env.example)"
+    ON)
 
 # 在 Apple arm64 上构建时，优先使用 Homebrew 的 arm64 依赖；屏蔽 conda 的 x86_64 libs
 # 避免 protobuf/absl 的 INTERFACE 依赖污染，最终出现 Undefined symbols for architecture arm64。
@@ -42,21 +45,10 @@ if(COMMAND qt_policy)
 endif()
 
 # ============================================
-# qt_commons（与本仓库同根的 qt_commons/ 子目录）
+# Platform layer (shell/daemon/QML compat; formerly qt_commons)
+# Consumes BentchtopCore + BentchtopPlatform when MS_EC_USE_BENTCHTOP_PACKAGES=ON
 # ============================================
-add_subdirectory(qt_commons/qt-log)
-add_subdirectory(qt_commons/qml-benchtop)
-add_subdirectory(qt_commons/qt-base)
-add_subdirectory(qt_commons/qt-daemon)
-if(MS_EC_ENABLE_LICENSE_CLIENT)
-    find_package(OpenSSL QUIET)
-    if(OpenSSL_FOUND)
-        add_subdirectory(qt_commons/qt-license-client)
-    else()
-        message(WARNING "OpenSSL not found; skipping qt-license-client")
-    endif()
-endif()
-add_subdirectory(qt_commons/qt-algorithms)
+add_subdirectory(src/platform)
 
 # 仪器设备
 add_subdirectory(instruments/equipment_connection)
@@ -90,8 +82,8 @@ add_subdirectory(report/report_generation)
 # 可选：cmake --build . --target ms-lupdate — 从源码更新 translations/*.ts
 if(TARGET Qt6::lupdate)
     file(GLOB_RECURSE MS_TR_QML CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-base/**/*.qml"
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/**/*.qml"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-base/**/*.qml"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-daemon/**/*.qml"
         "${CMAKE_SOURCE_DIR}/instruments/**/*.qml"
         "${CMAKE_SOURCE_DIR}/methods/**/*.qml"
         "${CMAKE_SOURCE_DIR}/acquire/**/*.qml"
@@ -101,8 +93,8 @@ if(TARGET Qt6::lupdate)
         "${CMAKE_SOURCE_DIR}/report/**/*.qml"
     )
     file(GLOB_RECURSE MS_TR_CPP CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-base/**/*.cpp"
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/**/*.cpp"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-base/**/*.cpp"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-daemon/**/*.cpp"
     )
     add_custom_target(ms-lupdate
         COMMAND Qt6::lupdate

@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "menus": [
+    {
+      "id": "top.home",
+      "title": "主页",
+      "type": "group",
+      "functionKey": "nav.shell.home",
+      "children": [
+        {
+          "id": "home.ms_core",
+          "title": "主页",
+          "type": "plugin",
+          "moduleId": "ms_core",
+          "dll": "ms_core_plugin.dll",
+          "loadOrder": -1,
+          "isHome": true,
+          "icon": "home",
+          "childrenSource": "dll",
+          "functionKey": "nav.ms_core"
+        }
+      ]
+    },
+    {
+      "id": "top.tune",
+      "title": "调谐",
+      "type": "plugin",
+      "moduleId": "tune_calib",
+      "dll": "tune_calib_plugin.dll",
+      "loadOrder": 0,
+      "route": "plugin:tune_calib",
+      "icon": "methodEdit",
+      "childrenSource": "dll",
+      "functionKey": "nav.tune_calib"
+    },
+    {
+      "id": "top.acquire",
+      "title": "采集",
+      "type": "plugin",
+      "moduleId": "ms_acquire_core",
+      "dll": "ms_acquire_core.dll",
+      "loadOrder": 1,
+      "route": "plugin:ms_acquire_core",
+      "icon": "lineChart",
+      "childrenSource": "dll",
+      "functionKey": "nav.ms_acquire_core"
+    },
+    {
+      "id": "top.process",
+      "title": "分析",
+      "type": "plugin",
+      "moduleId": "process_core",
+      "dll": "process_core.dll",
+      "loadOrder": 2,
+      "route": "plugin:process_core",
+      "icon": "database",
+      "childrenSource": "dll",
+      "functionKey": "nav.process_core"
+    },
+    {
+      "id": "top.system",
+      "title": "系统",
+      "type": "group",
+      "route": "builtin:settings",
+      "functionKey": "nav.shell.system",
+      "children": [
+        {
+          "id": "sys.settings",
+          "title": "系统设置",
+          "type": "builtin",
+          "route": "builtin:settings",
+          "icon": "gear",
+          "functionKey": "nav.settings"
+        },
+        {
+          "id": "sys.user",
+          "title": "用户管理",
+          "type": "builtin",
+          "route": "builtin:user",
+          "icon": "user",
+          "functionKey": "nav.user"
+        },
+        {
+          "id": "sys.audit",
+          "title": "安全审计",
+          "type": "builtin",
+          "route": "builtin:audit",
+          "icon": "audit",
+          "functionKey": "nav.audit"
+        },
+        {
+          "id": "sys.log",
+          "title": "日志管理",
+          "type": "builtin",
+          "route": "builtin:log",
+          "icon": "file",
+          "functionKey": "nav.log"
+        }
+      ]
+    },
+    {
+      "id": "top.help",
+      "title": "帮助",
+      "type": "group",
+      "route": "builtin:about",
+      "functionKey": "nav.shell.help",
+      "children": [
+        {
+          "id": "help.about",
+          "title": "关于",
+          "type": "builtin",
+          "route": "builtin:about",
+          "icon": "info",
+          "functionKey": "nav.about"
+        },
+        {
+          "id": "help.license",
+          "title": "许可证",
+          "type": "builtin",
+          "route": "builtin:license",
+          "icon": "key",
+          "functionKey": "nav.license"
+        },
+        {
+          "id": "help.process",
+          "title": "进程管理",
+          "type": "builtin",
+          "route": "builtin:process",
+          "icon": "file"
+        },
+        {
+          "id": "help.ops_debug",
+          "title": "运维调试",
+          "type": "builtin",
+          "route": "builtin:ops_debug",
+          "icon": "methodEdit"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+syntax = "proto3";
+package daemon;
+
+import "common.proto";
+
+option cc_enable_arenas = true;
+
+// 守护进程控制协议
+service DaemonControl {
+  // 进程注册
+  rpc RegisterProcess(RegisterRequest) returns (RegisterReply);
+  
+  // 进程退出上报
+  rpc ReportExit(ExitReport) returns (common.Empty);
+  
+  // 查询系统状态
+  rpc QuerySystemStatus(common.Empty) returns (SystemStatus);
+  
+  // 控制进程（启动/停止/重启）
+  rpc ControlProcess(ProcessControlRequest) returns (ProcessControlReply);
+}
+
+message RegisterRequest {
+  common.ProcessId pid = 1;
+  uint32 os_pid = 2;
+  string version = 3;
+  string executable_path = 4;
+}
+
+message RegisterReply {
+  bool accepted = 1;
+  string reason = 2;
+}
+
+message ExitReport {
+  common.ProcessId pid = 1;
+  int32 exit_code = 2;
+  string reason = 3;
+}
+
+message SystemStatus {
+  repeated ProcessStatus processes = 1;
+  uint64 uptime_ms = 2;
+  bool is_primary = 3;
+}
+
+message ProcessStatus {
+  common.ProcessId pid = 1;
+  bool alive = 2;
+  uint64 last_heartbeat_ms = 3;
+  uint32 restart_count = 4;
+}
+
+message ProcessControlRequest {
+  common.ProcessId pid = 1;
+  ProcessControlCommand command = 2;
+}
+
+enum ProcessControlCommand {
+  CMD_START = 0;
+  CMD_STOP = 1;
+  CMD_RESTART = 2;
+  CMD_STATUS = 3;
+}
+
+message ProcessControlReply {
+  bool success = 1;
+  string message = 2;
+}

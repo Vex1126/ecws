@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/i18n">
+        <file alias="ms_zh_CN.qm">@MS_QM_ZH_FOR_QRC@</file>
+        <file alias="ms_en_US.qm">@MS_QM_EN_FOR_QRC@</file>
+    </qresource>
+</RCC>

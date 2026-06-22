@@ -39,7 +39,7 @@ def _daemon_identity_from_config(build_dir: Path | None = None) -> tuple[str, st
     if build_dir is not None:
         candidates.append(build_dir / "bin" / "config" / "daemon" / "supervisor.json")
     repo = Path(__file__).resolve().parent.parent
-    candidates.append(repo / "qt_commons" / "qt-daemon" / "config" / "daemon" / "supervisor.json")
+    candidates.append(repo / "src" / "platform" / "qt-daemon" / "config" / "daemon" / "supervisor.json")
     for path in candidates:
         if not path.is_file():
             continue
@@ -98,6 +98,10 @@ Key environment variables:
   PH_METER_SKIP_LINT     Set to 1 to skip lint before build
   PH_METER_TARGET        CMake target name (default: daemon)
   PH_METER_RUN_EXE       Runtime executable basename (default: host-daemon)
+  MS_EC_USE_BENTCHTOP_PACKAGES  OFF to skip L0/L1 find_package (shell-only build)
+  BENTCHTOP_PREFIX / BENTCHTOP_CORE_PREFIX  L1/L0 install prefixes (.local.env)
+  BENTCHTOP_CORE_DIR / BENTCHTOP_PLATFORM_DIR  L0/L1 source (auto build+install if missing)
+  EC_HOST_REINSTALL_BENTCHTOP  1 to force rebuild L0/L1 packages
   PH_METER_FULLSCREEN    Read by the app at runtime: 1/true/yes/on => fullscreen +
                          frameless. Otherwise the app default is 1280x800 windowed,
                          unless lscpu reports an ARM Cortex CPU.

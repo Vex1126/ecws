@@ -1,0 +1,29 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource>
+    <file>demo-app/BenchtopApp.qml</file>
+    <file>qml-components/lib_data/DigitalMeter.qml</file>
+    <file>qml-components/lib_data/DataStatistics.qml</file>
+    <file>qml-components/lib_dialog/AppMessageBox.qml</file>
+    <file>qml-components/lib_dialog/ContextMenu.qml</file>
+    <file>qml-components/lib_dialog/Dialog.qml</file>
+    <file>qml-components/lib_dialog/EmptyState.qml</file>
+    <file>qml-components/lib_dialog/InfoBar.qml</file>
+    <file>qml-components/lib_dialog/ProgressBar.qml</file>
+    <file>qml-components/lib_dialog/ThemedInfoTip.qml</file>
+    <file>qml-components/lib_filter/ThemeManager.qml</file>
+    <file>qml-components/lib_filter/TouchAdapter.qml</file>
+    <file>qml-components/lib_form/DateTimeField.qml</file>
+    <file>qml-components/lib_form/FormErrorLine.qml</file>
+    <file>qml-components/lib_form/UnitTextField.qml</file>
+    <file>qml-components/lib_form/ValidationSummary.qml</file>
+    <file>qml-components/lib_input/Card.qml</file>
+    <file>qml-components/lib_instrument/RealTimeChart.qml</file>
+    <file>qml-components/lib_instrument/VacuumMonitor.qml</file>
+    <file>qml-components/lib_instrument/IonSourceStatus.qml</file>
+    <file>qml-components/lib_instrument/GradientProgram.qml</file>
+    <file>qml-components/lib_nav/NavigationView.qml</file>
+    <file>demo-app/MainWindow.qml</file>
+    <file>demo-app/NavigationPanel.qml</file>
+    <file>demo-app/ComponentShowcase.qml</file>
+</qresource>
+</RCC>

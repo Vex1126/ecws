@@ -96,9 +96,9 @@ endforeach()
 find_program(_QMLIMPORTSCANNER qmlimportscanner HINTS "${_QT_BIN}")
 if(_QMLIMPORTSCANNER)
     set(_SCAN_ROOTS
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon"
-        "${CMAKE_SOURCE_DIR}/qt_commons/qt-base"
-        "${CMAKE_SOURCE_DIR}/qt_commons/qml-benchtop"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-daemon"
+        "${CMAKE_SOURCE_DIR}/src/platform/qt-base"
+        "${CMAKE_SOURCE_DIR}/src/platform/qml-benchtop"
         "${CMAKE_SOURCE_DIR}/instruments/equipment_connection"
         "${CMAKE_SOURCE_DIR}/methods/method_management"
         "${CMAKE_SOURCE_DIR}/src/modules/primary_ui"

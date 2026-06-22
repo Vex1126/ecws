@@ -59,19 +59,36 @@ powershell -File scripts/build-windows-installer.ps1
 
 产物默认输出到 `dist/`。详见 [installer/README.md](installer/README.md)。
 
-## `qt_commons` 依赖与分支
+## 平台依赖（Bentchtop L0/L1，替代 `qt_commons`）
 
-主工程依赖的公共包位于 `qt_commons/`。以下为当前开发环境中的分支绑定信息（更新时间：2026-05-26）：
+壳层源码已内聚到 `src/platform/`（`qt-log`、`qml-benchtop`、`qt-base`、`qt-daemon`、可选 `qt-license-client`），不再依赖 gitignore 的 `qt_commons/` 目录。
+
+| 外部包 | 仓库 | CMake 入口 | 用途 |
+|--------|------|------------|------|
+| BentchtopCore (L0) | `MSPlatformCore` | `find_package` → `Bentchtop::Core` | 模块契约、日志/存储/通信 |
+| BentchtopPlatform (L1) | `MSCommonSuite` | `find_package` → `Bentchtop::Platform` | 公共业务模块 + `qml/Bentchtop` |
+
+**本地开发：**
+
+1. 复制 `.local.env.example` → `.local.env`，设置 `BENTCHTOP_PREFIX`（及可选 `BENTCHTOP_CORE_DIR` / `BENTCHTOP_PLATFORM_DIR`）。
+2. `python run.py` 会在 configure 前自动 ensure L0/L1 安装包（已存在则跳过）。
+3. 关闭平台包链接：`MS_EC_USE_BENTCHTOP_PACKAGES=OFF`（仅编译 `src/platform` 壳层，行为与迁移前一致）。
+
+QML 仍使用 `import qtbase` + `import QmlBenchtop 1.0`，UI 与迁移前一致；L1 的 `Bentchtop.*` QML 随构建部署到 `bin/qml/Bentchtop/` 供后续 C++ 服务接入。
+
+## ~~`qt_commons` 依赖与分支~~（已弃用）
+
+以下为历史记录（2026-05-26）。公共包已迁入 `src/platform/`，平台能力改由 Bentchtop L0/L1 预编译包提供：
 
 | 包名 | 用途 | 是否已在主工程接入 | 当前分支 | 跟踪远端 |
 |---|---|---|---|---|
-| `qt-log` | 日志基础能力 | 是 | `main` | `origin/main` |
-| `qml-benchtop` | 通用 QML 组件库 | 是 | `dev_xy` | `origin/dev_xy` |
-| `qt-base` | 基础 UI/框架模块 | 是 | `dev_lhb` | `origin/dev_lhb` |
-| `qt-daemon` | 守护与子进程调度 | 是 | `dev_lhb` | `origin/dev_lhb` |
-| `qt-license-client` | 许可证客户端（按 OpenSSL 条件启用） | 条件接入 | `main` | `origin/main` |
-| `qt-algorithms` | 算法公共模块 | 是 | `main` | `origin/main` |
-| `qt-ime` | 输入法相关能力（当前顶层未接入） | 否 | `main` | `origin/main` |
+| `qt-log` | 日志基础能力 | 是（`src/platform/qt-log`） | — | — |
+| `qml-benchtop` | 通用 QML 组件库 | 是（`src/platform/qml-benchtop`） | — | — |
+| `qt-base` | 基础 UI/框架模块 | 是（`src/platform/qt-base`） | — | — |
+| `qt-daemon` | 守护与子进程调度 | 是（`src/platform/qt-daemon`） | — | — |
+| `qt-license-client` | 许可证客户端（按 OpenSSL 条件启用） | 条件接入 | — | — |
+| `qt-algorithms` | 算法公共模块 | 否 | — | — |
+| `qt-ime` | 输入法相关能力 | 否 | — | — |
 
 ## 目录结构
 
@@ -103,4 +120,24 @@ try/
 - 行高：24px
 - 字体：10px 内容，13px 标题
 - 颜色：`#333` 正文、`#666` 次要、`#f5f5f5` 悬浮、`#e3f2fd` 选中、`#2a7fd4` 主色
+
+---
+
+## Session Summary（2026-06-22）
+
+**目的：** 引入 MSPlatformCore / MSCommonSuite（Bentchtop L0/L1），弃用 `qt_commons` 外部依赖，保持 ec-host 壳层 UI 与行为不变。
+
+**完成项：**
+- 确认 `src/platform/` 已内聚原 `qt_commons` 包（qt-log、qml-benchtop、qt-base、qt-daemon）。
+- 根 `CMakeLists.txt` 改为 `add_subdirectory(src/platform)`，移除 `qt_commons/` 与 `qt-algorithms` 引用。
+- 新增 `scripts/bentchtop_packages.py`：configure 前自动 ensure L0/L1 安装前缀（参考 ms-workstation）。
+- 更新 `scripts/build.py`：双 prefix（core + platform）注入 CMake；支持 `EC_HOST_REINSTALL_BENTCHTOP`。
+- 扩展 `cmake/EcHostDeployBentchtop.cmake`：对齐 ms-workstation 部署 L0/L1 DLL 与 `qml/Bentchtop`。
+- 更新 `.local.env.example`、`run.py` 帮助与 README 平台依赖说明；`.gitignore` 忽略 `@` 引用占位目录。
+
+**验证：** `build-mingw65-Debug` 配置通过（BentchtopPlatform 0.1.0）；`bin/` 已部署 L0/L1 DLL、`qml/Bentchtop`、`qt-base.dll`、`QmlBenchtop`；`python run.py` 可正常启动。
+
+**决策：** Phase 1 保留 `import qtbase` + `QmlBenchtop`，L1 包仅 C++ 链接与运行时部署，不批量改 QML。
+
+**涉及文件：** `CMakeLists.txt`、`src/platform/`、`scripts/bentchtop_packages.py`、`scripts/build.py`、`cmake/EcHostBentchtop.cmake`、`cmake/EcHostDeployBentchtop.cmake`、`.local.env.example`、`.gitignore`、`run.py`、`README.md`。
 

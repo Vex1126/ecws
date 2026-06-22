@@ -10,6 +10,15 @@ build-*/
 
 /qt_commons/
 
+# Cursor @-reference stubs (real repos live under ../MSPlatform/)
+/MSCommonSuite/
+/MSPlatformCore/
+/ms-workstation/
+
+# Nested build artifacts under vendored platform layer
+/src/platform/*/build/
+/src/platform/*/.qtcreator/
+
 ### STS ###
 .apt_generated
 .classpath

@@ -1,0 +1,31 @@
+{
+    "identity": {
+        "executableBasename": "ecws-daemon",
+        "lockFileBasename": "ecws_daemon.lock",
+        "ipcServerName": "ecws_daemon"
+    },
+    "heartbeat": {
+        "intervalMs": 2000,
+        "timeoutMs": 10000,
+        "maxMissedCount": 3,
+        "suspectThresholdMs": 8000
+    },
+    "recovery": {
+        "maxRestartAttempts": 5,
+        "cooldownPeriodMs": 5000,
+        "backoffMultiplier": 2,
+        "maxBackoffMs": 30000,
+        "enableEscalation": true
+    },
+    "processStart": {
+        "startupTimeoutMs": 10000,
+        "shutdownTimeoutMs": 5000,
+        "autoRestart": true
+    },
+    "monitor": {
+        "checkIntervalMs": 5000,
+        "maxCpuPercent": 90.0,
+        "maxMemoryPercent": 85.0,
+        "maxFileDescriptors": 1024
+    }
+}

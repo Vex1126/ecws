@@ -152,7 +152,7 @@ endif()
 set(CMAKE_AUTOMOC ON)
 
 if(NOT TARGET qt-base-core)
-    message(FATAL_ERROR "equipment_connection: qt-base-core not found; add qt_commons/qt-base before instruments")
+    message(FATAL_ERROR "equipment_connection: qt-base-core not found; add src/platform before instruments")
 endif()
 
 # CAN 实现单独做成共享库：设备插件 DLL 仅链接 equipment_connection 时拿不到 qt_add_qml_module
@@ -222,10 +222,10 @@ target_link_libraries(equipment_connection PUBLIC equipment_can PRIVATE
 )
 
 target_sources(equipment_connection PRIVATE
-    "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/config/DaemonIdentityLoader.cpp"
+    "${CMAKE_SOURCE_DIR}/src/platform/qt-daemon/config/DaemonIdentityLoader.cpp"
 )
 target_include_directories(equipment_connection PRIVATE
-    "${CMAKE_SOURCE_DIR}/qt_commons/qt-daemon/config"
+    "${CMAKE_SOURCE_DIR}/src/platform/qt-daemon/config"
 )
 
 set(WS_PROTO_SRC_DIR "${CMAKE_SOURCE_DIR}/workstation/Application/workstation/protobuf")
