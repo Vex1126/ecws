@@ -7,8 +7,9 @@ Popup {
     id: root
     modal: true
     focus: true
-    width: 440
-    height: Math.min(560, parent ? parent.height - 80 : 560)
+    width: DpMetrics.dialogWidth
+    height: Math.min(DpMetrics.dialogMaxHeight,
+                     parent ? parent.height - DpMetrics.dialogVerticalMargin : DpMetrics.dialogMaxHeight)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     signal processingRequested(var step)
@@ -98,26 +99,26 @@ Popup {
     }
 
     background: Rectangle {
-        radius: 12
+        radius: DpMetrics.radiusXl
         color: DpTheme.card
         border.color: DpTheme.border
-        border.width: 1
+        border.width: DpMetrics.borderWidth
     }
 
     contentItem: ColumnLayout {
-        spacing: 0
+        spacing: DpMetrics.spacingNone
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            Layout.leftMargin: 20
-            Layout.rightMargin: 16
+            Layout.preferredHeight: DpMetrics.dialogHeaderHeight
+            Layout.leftMargin: DpMetrics.formSideMargin
+            Layout.rightMargin: DpMetrics.spacingXl
 
             Label {
                 Layout.fillWidth: true
                 text: root.titleForDialog()
                 color: DpTheme.text
-                font.pixelSize: 15
+                font.pixelSize: DpTypography.sectionTitle
                 font.weight: Font.Medium
             }
             Button {
@@ -127,22 +128,22 @@ Popup {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: DpTheme.border }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: DpMetrics.dividerSize; color: DpTheme.border }
 
         Flickable {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: formColumn.implicitHeight + 24
+            contentHeight: formColumn.implicitHeight + DpMetrics.formBottomPad
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             Column {
                 id: formColumn
-                width: parent.width - 40
-                x: 20
-                y: 16
-                spacing: 14
+                width: parent.width - DpMetrics.formSideMargin * 2
+                x: DpMetrics.formSideMargin
+                y: DpMetrics.formTopMargin
+                spacing: DpMetrics.formFieldSpacing
 
                 DpDialogField {
                     visible: root.dialogId === "smooth"
@@ -161,7 +162,7 @@ Popup {
                     text: qsTr("对当前曲线计算一阶导数 dy/dx，用于识别拐点与峰位。")
                     wrapMode: Text.WordWrap
                     color: DpTheme.textMuted
-                    font.pixelSize: 12
+                    font.pixelSize: DpTypography.body
                 }
 
                 Label {
@@ -169,7 +170,7 @@ Popup {
                     text: qsTr("对当前曲线做数值积分（梯形法），用于求电荷量 / 峰面积。")
                     wrapMode: Text.WordWrap
                     color: DpTheme.textMuted
-                    font.pixelSize: 12
+                    font.pixelSize: DpTypography.body
                 }
 
                 DpDialogField {
@@ -186,7 +187,7 @@ Popup {
                     text: qsTr("基线方法：线性基线。按首尾点拟合基线并扣除。")
                     wrapMode: Text.WordWrap
                     color: DpTheme.textMuted
-                    font.pixelSize: 12
+                    font.pixelSize: DpTypography.body
                 }
 
                 DpDialogField {
@@ -235,7 +236,7 @@ Popup {
                     visible: root.dialogId === "options"
                     label: qsTr("图形显示")
                     Column {
-                        spacing: 8
+                        spacing: DpMetrics.spacingSm
                         CheckBox { text: qsTr("显示网格"); checked: root.page && root.page.options.grid; onToggled: root.pagePatchRequested({ options: { grid: checked, markers: root.page.options.markers, legend: root.page.options.legend, lineWidth: root.page.options.lineWidth } }) }
                         CheckBox { text: qsTr("显示数据点标记"); checked: root.page && root.page.options.markers; onToggled: root.pagePatchRequested({ options: { grid: root.page.options.grid, markers: checked, legend: root.page.options.legend, lineWidth: root.page.options.lineWidth } }) }
                         CheckBox { text: qsTr("显示图例"); checked: root.page && root.page.options.legend; onToggled: root.pagePatchRequested({ options: { grid: root.page.options.grid, markers: root.page.options.markers, legend: checked, lineWidth: root.page.options.lineWidth } }) }
@@ -254,12 +255,12 @@ Popup {
 
                 DpDialogField {
                     visible: root.dialogId === "font"
-                    label: qsTr("坐标 / 标注字体：") + (root.page ? root.page.fontSize : 12) + " px"
+                    label: qsTr("坐标 / 标注字体：") + (root.page ? root.page.fontSize : DpTypography.defaultPlotFont) + " px"
                     Slider {
-                        from: 9
-                        to: 18
+                        from: DpTypography.minPlotFont
+                        to: DpTypography.maxPlotFont
                         stepSize: 1
-                        value: root.page ? root.page.fontSize : 12
+                        value: root.page ? root.page.fontSize : DpTypography.defaultPlotFont
                         onMoved: root.pagePatchRequested({ fontSize: value })
                     }
                 }
@@ -280,13 +281,13 @@ Popup {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: DpTheme.border }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: DpMetrics.dividerSize; color: DpTheme.border }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 58
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
+            Layout.preferredHeight: DpMetrics.dialogFooterHeight
+            Layout.leftMargin: DpMetrics.formSideMargin
+            Layout.rightMargin: DpMetrics.formSideMargin
             Item { Layout.fillWidth: true }
             Button { text: qsTr("取消"); onClicked: root.close() }
             Button {

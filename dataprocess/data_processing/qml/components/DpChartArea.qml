@@ -19,12 +19,12 @@ Item {
         if (page.bg === "black")
             return DpTheme.panelDark
         if (page.bg === "white")
-            return "#FFFFFF"
+            return DpTheme.white
         return DpTheme.background
     }
 
     function axisColor() {
-        return page && page.bg === "black" ? "#8B949E" : DpTheme.textMuted
+        return page && page.bg === "black" ? DpTheme.axisDark : DpTheme.textMuted
     }
 
     function parallelPanels() {
@@ -42,7 +42,7 @@ Item {
             if (!f)
                 continue
             var ds = DataProcessingService.buildDataset(f)
-            out.push({ key: f.id, title: f.name, ds: ds, points: ds.points, color: "#36CFC9" })
+            out.push({ key: f.id, title: f.name, ds: ds, points: ds.points, color: DpTheme.dataAccent })
         }
         return out
     }
@@ -54,7 +54,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.margins: DpMetrics.canvasMargin
         sourceComponent: root.page && root.page.parallelFiles.length > 0 ? parallelComponent : singleComponent
     }
 
@@ -75,7 +75,7 @@ Item {
             markers: root.page ? root.page.options.markers : false
             legend: root.page ? root.page.options.legend : true
             lineWidth: root.page ? root.page.options.lineWidth : 1.8
-            fontSize: root.page ? root.page.fontSize : 12
+            fontSize: root.page ? root.page.fontSize : DpTypography.defaultPlotFont
         }
     }
 
@@ -85,8 +85,8 @@ Item {
         GridView {
             id: grid
             clip: true
-            cellWidth: Math.max(260, width / (root.parallelPanels().length <= 4 ? 2 : 3))
-            cellHeight: Math.max(220, height / Math.ceil(root.parallelPanels().length / (root.parallelPanels().length <= 4 ? 2 : 3)))
+            cellWidth: Math.max(DpMetrics.parallelMinWidth, width / (root.parallelPanels().length <= 4 ? 2 : 3))
+            cellHeight: Math.max(DpMetrics.parallelMinHeight, height / Math.ceil(root.parallelPanels().length / (root.parallelPanels().length <= 4 ? 2 : 3)))
             model: root.parallelPanels()
 
             delegate: Item {
@@ -96,7 +96,7 @@ Item {
 
                 DpLinePlot {
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.margins: DpMetrics.parallelPlotMargin
                     title: modelData.title
                     points: modelData.points
                     xLabel: modelData.ds.xLabel
@@ -108,7 +108,7 @@ Item {
                     markers: root.page ? root.page.options.markers : false
                     legend: false
                     lineWidth: root.page ? root.page.options.lineWidth : 1.8
-                    fontSize: root.page ? root.page.fontSize - 1 : 11
+                    fontSize: root.page ? root.page.fontSize - 1 : DpTypography.smallPlotFont
                 }
             }
         }

@@ -7,7 +7,7 @@ Rectangle {
     id: root
     color: DpTheme.card
     border.color: DpTheme.border
-    border.width: 0
+    border.width: DpMetrics.spacingNone
 
     signal tabChanged(string tabId)
     property var page: null
@@ -29,7 +29,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: 1
+        width: DpMetrics.dividerSize
         color: DpTheme.border
     }
 
@@ -38,7 +38,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 42
+        height: DpMetrics.infoTabHeight
         color: DpTheme.card
 
         Row {
@@ -61,14 +61,14 @@ Rectangle {
                     anchors.centerIn: parent
                     text: modelData.label
                     color: root.activeTab() === modelData.id ? DpTheme.primary : DpTheme.textMuted
-                    font.pixelSize: 12
+                    font.pixelSize: DpTypography.body
                 }
                 Rectangle {
                     visible: root.activeTab() === modelData.id
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 2
+                    height: DpMetrics.indicatorSize
                     color: DpTheme.primary
                 }
                 MouseArea {
@@ -85,7 +85,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: tabBar.bottom
-        height: 1
+        height: DpMetrics.dividerSize
         color: DpTheme.border
     }
 
@@ -93,7 +93,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: tabBar.bottom
-        anchors.topMargin: 1
+        anchors.topMargin: DpMetrics.dividerSize
         anchors.bottom: parent.bottom
         sourceComponent: root.activeTab() === "table" ? tableComponent
                        : root.activeTab() === "params" ? paramsComponent : resultsComponent
@@ -114,15 +114,15 @@ Rectangle {
 
                 Rectangle {
                     width: parent.width
-                    height: 32
+                    height: DpMetrics.tableHeaderHeight
                     color: DpTheme.muted
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        Label { text: "#"; color: DpTheme.textMuted; font.pixelSize: 11; Layout.preferredWidth: 34 }
-                        Label { text: root.dataset ? root.dataset.xLabel.split(" ")[0] : "x"; color: DpTheme.textMuted; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                        Label { text: root.dataset ? root.dataset.yLabel.split(" ")[0] : "y"; color: DpTheme.textMuted; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                        anchors.leftMargin: DpMetrics.spacingLg
+                        anchors.rightMargin: DpMetrics.spacingLg
+                        Label { text: "#"; color: DpTheme.textMuted; font.pixelSize: DpTypography.bodySmall; Layout.preferredWidth: DpMetrics.tableIndexWidth }
+                        Label { text: root.dataset ? root.dataset.xLabel.split(" ")[0] : "x"; color: DpTheme.textMuted; font.pixelSize: DpTypography.bodySmall; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                        Label { text: root.dataset ? root.dataset.yLabel.split(" ")[0] : "y"; color: DpTheme.textMuted; font.pixelSize: DpTypography.bodySmall; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
                     }
                 }
 
@@ -132,17 +132,17 @@ Rectangle {
                     delegate: Rectangle {
                         required property int index
                         width: tableColumn.width
-                        height: 28
-                        color: index % 2 ? "#FAFBFD" : DpTheme.card
+                        height: DpMetrics.tableRowHeight
+                        color: index % 2 ? DpTheme.rowAlt : DpTheme.card
                         property var point: root.displayedPoints[index * 4] || { x: 0, y: 0 }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            Label { text: String(index * 4); color: DpTheme.textMuted; font.pixelSize: 11; Layout.preferredWidth: 34 }
-                            Label { text: Number(parent.parent.point.x).toFixed(3); color: DpTheme.text; font.pixelSize: 11; font.family: "Consolas"; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                            Label { text: Number(parent.parent.point.y).toFixed(3); color: DpTheme.text; font.pixelSize: 11; font.family: "Consolas"; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                            anchors.leftMargin: DpMetrics.spacingLg
+                            anchors.rightMargin: DpMetrics.spacingLg
+                            Label { text: String(index * 4); color: DpTheme.textMuted; font.pixelSize: DpTypography.bodySmall; Layout.preferredWidth: DpMetrics.tableIndexWidth }
+                            Label { text: Number(parent.parent.point.x).toFixed(3); color: DpTheme.text; font.pixelSize: DpTypography.bodySmall; font.family: DpTypography.monoFamily; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                            Label { text: Number(parent.parent.point.y).toFixed(3); color: DpTheme.text; font.pixelSize: DpTypography.bodySmall; font.family: DpTypography.monoFamily; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
                         }
                     }
                 }
@@ -163,17 +163,17 @@ Rectangle {
         Flickable {
             clip: true
             contentWidth: width
-            contentHeight: resultsColumn.implicitHeight + 24
+            contentHeight: resultsColumn.implicitHeight + DpMetrics.pageMargin
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             Column {
                 id: resultsColumn
                 width: parent.width
-                padding: 12
-                spacing: 0
+                padding: DpMetrics.spacingLg
+                spacing: DpMetrics.spacingNone
 
                 DpKeyValueList {
-                    width: parent.width - 24
+                    width: parent.width - DpMetrics.pageMargin
                     title: ""
                     rows: root.dataset ? root.dataset.results : []
                 }
@@ -182,13 +182,13 @@ Rectangle {
                     visible: root.page && root.page.manualResults.length > 0
                     text: qsTr("手动结果")
                     color: DpTheme.accent
-                    font.pixelSize: 10
-                    topPadding: 10
-                    bottomPadding: 4
+                    font.pixelSize: DpTypography.caption
+                    topPadding: DpMetrics.spacingMd
+                    bottomPadding: DpMetrics.spacingXxs
                 }
                 DpKeyValueList {
                     visible: root.page && root.page.manualResults.length > 0
-                    width: parent.width - 24
+                    width: parent.width - DpMetrics.pageMargin
                     title: ""
                     rows: root.page ? root.page.manualResults : []
                 }
@@ -197,15 +197,15 @@ Rectangle {
                     visible: root.peaks.length > 0
                     text: qsTr("峰型分析")
                     color: DpTheme.primary
-                    font.pixelSize: 10
-                    topPadding: 10
-                    bottomPadding: 4
+                    font.pixelSize: DpTypography.caption
+                    topPadding: DpMetrics.spacingMd
+                    bottomPadding: DpMetrics.spacingXxs
                 }
                 Repeater {
                     model: root.peaks
                     delegate: DpKeyValueList {
                         required property var modelData
-                        width: resultsColumn.width - 24
+                        width: resultsColumn.width - DpMetrics.pageMargin
                         title: ""
                         rows: [
                             { label: modelData.kind === "max" ? qsTr("氧化峰电位") : qsTr("还原峰电位"), value: Number(modelData.x).toFixed(3) + " V" },

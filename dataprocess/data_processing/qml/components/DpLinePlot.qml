@@ -4,10 +4,10 @@ import Ms.DataProcessing 1.0
 
 Rectangle {
     id: root
-    radius: 8
+    radius: DpMetrics.radiusLg
     color: plotBackground
     border.color: DpTheme.border
-    border.width: 1
+    border.width: DpMetrics.borderWidth
 
     property string title: ""
     property var points: []
@@ -22,7 +22,7 @@ Rectangle {
     property bool markers: false
     property bool legend: true
     property real lineWidth: 1.8
-    property int fontSize: 12
+    property int fontSize: DpTypography.defaultPlotFont
 
     onPointsChanged: canvas.requestPaint()
     onOverlaysChanged: canvas.requestPaint()
@@ -95,7 +95,7 @@ Rectangle {
     Canvas {
         id: canvas
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: DpMetrics.plotMargin
 
         onPaint: {
             var ctx = getContext("2d")
@@ -114,7 +114,7 @@ Rectangle {
                 series.push(root.overlays[i].points || [])
             var b = root.bounds(series)
 
-            ctx.font = root.fontSize + "px Microsoft YaHei"
+            ctx.font = root.fontSize + "px " + DpTypography.chartFamily
             if (root.title.length > 0) {
                 ctx.fillStyle = DpTheme.text
                 ctx.fillText(root.title, left, 19)
@@ -132,7 +132,7 @@ Rectangle {
                 var x = left + plotW * i / 5
                 var y = top + plotH * i / 5
                 if (root.grid) {
-                    ctx.strokeStyle = root.plotBackground === DpTheme.panelDark ? "#30363D" : "#E5E7EB"
+                    ctx.strokeStyle = root.plotBackground === DpTheme.panelDark ? DpTheme.plotGridDark : DpTheme.plotGrid
                     ctx.beginPath()
                     ctx.moveTo(x, top)
                     ctx.lineTo(x, top + plotH)
@@ -148,7 +148,7 @@ Rectangle {
             drawSeries(ctx, root.points, b, left, top, plotW, plotH, root.lineColor, false)
             for (i = 0; i < root.overlays.length; ++i) {
                 var ov = root.overlays[i]
-                drawSeries(ctx, ov.points || [], b, left, top, plotW, plotH, ov.color || "#36CFC9", true)
+                drawSeries(ctx, ov.points || [], b, left, top, plotW, plotH, ov.color || DpTheme.dataAccent, true)
             }
 
             for (i = 0; i < root.peaks.length; ++i) {

@@ -63,7 +63,7 @@ Item {
             manualResults: [],
             options: { grid: true, markers: false, lineWidth: 1.8, legend: true },
             bg: "card",
-            fontSize: 12,
+            fontSize: DpTypography.defaultPlotFont,
             zoom: false,
             infoTab: ds.type === "IE" || ds.type === "It" ? "results" : "results"
         }
@@ -142,9 +142,8 @@ Item {
         var page = activePage()
         if (!page)
             return
-        var colors = ["#36CFC9", "#FF7D00", "#722ED1", "#F53F3F", "#00B42A"]
         var overlays = page.overlays.slice()
-        overlays.push({ fileId: fileId, color: colors[overlays.length % colors.length] })
+        overlays.push({ fileId: fileId, color: DpTheme.overlayColors[overlays.length % DpTheme.overlayColors.length] })
         patchPage({ overlays: overlays })
         flash(qsTr("已增加层叠文件"))
     }
@@ -231,7 +230,7 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 0
+            spacing: DpMetrics.spacingNone
 
             DpPageHeader {
                 Layout.fillWidth: true
@@ -242,10 +241,10 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 0
+                spacing: DpMetrics.spacingNone
 
                 DpProjectTree {
-                    Layout.preferredWidth: 288
+                    Layout.preferredWidth: DpMetrics.sidebarWidth
                     Layout.fillHeight: true
                     activeFileIds: root.activeFileIds()
                     onFileActivated: function(file) { root.openFile(file) }
@@ -265,18 +264,18 @@ Item {
                             text: qsTr("暂无图形页面\n\n从左侧项目文件树中选择一个数据文件，对其执行数据处理并创建图形页面。")
                             horizontalAlignment: Text.AlignHCenter
                             color: DpTheme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: DpTypography.emptyState
                             lineHeight: 1.35
                         }
 
                         ColumnLayout {
                             anchors.fill: parent
                             visible: root.pages.length > 0
-                            spacing: 0
+                            spacing: DpMetrics.spacingNone
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 42
+                                Layout.preferredHeight: DpMetrics.pageTabHeight
                                 color: DpTheme.card
                                 Row {
                                     anchors.fill: parent
@@ -284,25 +283,25 @@ Item {
                                         model: root.pages
                                         delegate: Rectangle {
                                             required property var modelData
-                                            width: Math.min(210, tabLabel.implicitWidth + 58)
-                                            height: 42
+                                            width: Math.min(DpMetrics.pageTabMaxWidth, tabLabel.implicitWidth + DpMetrics.dialogFooterHeight)
+                                            height: DpMetrics.pageTabHeight
                                             color: root.activePageId === modelData.id ? DpTheme.background : DpTheme.card
                                             border.color: DpTheme.border
-                                            border.width: 1
+                                            border.width: DpMetrics.borderWidth
                                             RowLayout {
                                                 anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 6
-                                                Label { text: "▦"; color: root.activePageId === modelData.id ? DpTheme.primary : DpTheme.textMuted; font.pixelSize: 12 }
+                                                anchors.leftMargin: DpMetrics.spacingMd
+                                                anchors.rightMargin: DpMetrics.spacingXs
+                                                Label { text: "▦"; color: root.activePageId === modelData.id ? DpTheme.primary : DpTheme.textMuted; font.pixelSize: DpTypography.body }
                                                 Label {
                                                     id: tabLabel
                                                     Layout.fillWidth: true
                                                     text: modelData.title
                                                     elide: Text.ElideRight
                                                     color: root.activePageId === modelData.id ? DpTheme.primary : DpTheme.textMuted
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: DpTypography.body
                                                 }
-                                                Label { text: "×"; color: DpTheme.textMuted; font.pixelSize: 14 }
+                                                Label { text: "×"; color: DpTheme.textMuted; font.pixelSize: DpTypography.closeIcon }
                                             }
                                             MouseArea {
                                                 anchors.fill: parent
@@ -312,7 +311,7 @@ Item {
                                             MouseArea {
                                                 anchors.right: parent.right
                                                 anchors.top: parent.top
-                                                width: 30
+                                                width: DpMetrics.pageTabCloseWidth
                                                 height: parent.height
                                                 onClicked: root.closePage(modelData.id)
                                             }
@@ -342,37 +341,37 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: chainFlow.implicitHeight + 12
+                                Layout.preferredHeight: chainFlow.implicitHeight + DpMetrics.spacingLg
                                 visible: root.activePage() && root.activePage().processing.length > 0
-                                color: "#F8FAFD"
+                                color: DpTheme.chainBg
                                 Flow {
                                     id: chainFlow
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 8
+                                    anchors.leftMargin: DpMetrics.spacingLg
+                                    anchors.rightMargin: DpMetrics.spacingLg
+                                    spacing: DpMetrics.spacingSm
 
                                     Label {
                                         text: qsTr("处理链：")
                                         color: DpTheme.textMuted
-                                        font.pixelSize: 10
+                                        font.pixelSize: DpTypography.caption
                                     }
                                     Repeater {
                                         model: root.activePage() ? root.activePage().processing : []
                                         delegate: Rectangle {
                                             required property var modelData
-                                            width: chipText.implicitWidth + 28
-                                            height: 22
-                                            radius: 5
+                                            width: chipText.implicitWidth + DpMetrics.chipHorizontalPad
+                                            height: DpMetrics.chipHeight
+                                            radius: DpMetrics.radiusMd - 1
                                             color: DpTheme.card
                                             border.color: DpTheme.border
                                             Row {
                                                 anchors.centerIn: parent
-                                                spacing: 5
-                                                Label { id: chipText; text: modelData.label; color: DpTheme.text; font.pixelSize: 10 }
-                                                Label { text: "×"; color: DpTheme.textMuted; font.pixelSize: 10 }
+                                                spacing: DpMetrics.spacingXs - 1
+                                                Label { id: chipText; text: modelData.label; color: DpTheme.text; font.pixelSize: DpTypography.caption }
+                                                Label { text: "×"; color: DpTheme.textMuted; font.pixelSize: DpTypography.caption }
                                             }
                                             MouseArea {
                                                 anchors.fill: parent
@@ -386,7 +385,7 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                spacing: 0
+                                spacing: DpMetrics.spacingNone
 
                                 DpChartArea {
                                     Layout.fillWidth: true
@@ -402,7 +401,7 @@ Item {
                                 }
 
                                 DpInfoPanel {
-                                    Layout.preferredWidth: 288
+                                    Layout.preferredWidth: DpMetrics.infoPanelWidth
                                     Layout.fillHeight: true
                                     property var p: root.activePage()
                                     property var ds: root.datasetForPage(p)
@@ -424,7 +423,7 @@ Item {
     DpToast {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 70
+        anchors.topMargin: DpMetrics.toastTopMargin
         text: root.toastText
     }
 

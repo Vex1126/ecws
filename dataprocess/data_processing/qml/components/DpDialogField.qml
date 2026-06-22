@@ -7,12 +7,12 @@ ColumnLayout {
     id: root
     property string label: ""
     default property alias content: fieldHost.data
-    spacing: 6
+    spacing: DpMetrics.spacingXs
 
     Label {
         text: root.label
         color: DpTheme.textMuted
-        font.pixelSize: 12
+        font.pixelSize: DpTypography.body
     }
 
     Item {

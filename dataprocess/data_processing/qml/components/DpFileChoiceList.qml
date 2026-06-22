@@ -11,7 +11,7 @@ Flickable {
     property var selectedFiles: []
     property bool multiSelect: false
 
-    implicitHeight: 230
+    implicitHeight: DpMetrics.choiceListHeight
     clip: true
     contentWidth: width
     contentHeight: fileColumn.implicitHeight
@@ -24,7 +24,7 @@ Flickable {
     Column {
         id: fileColumn
         width: parent.width
-        spacing: 6
+        spacing: DpMetrics.spacingXs
 
         Repeater {
             model: root.files
@@ -32,38 +32,38 @@ Flickable {
             delegate: Rectangle {
                 required property var modelData
                 width: fileColumn.width
-                height: 38
-                radius: 8
-                color: root.selected(modelData.id) ? "#F0F6FF" : (choiceMouse.containsMouse ? DpTheme.muted : DpTheme.card)
+                height: DpMetrics.choiceRowHeight
+                radius: DpMetrics.radiusLg
+                color: root.selected(modelData.id) ? DpTheme.selected : (choiceMouse.containsMouse ? DpTheme.muted : DpTheme.card)
                 border.color: root.selected(modelData.id) ? DpTheme.primary : DpTheme.border
-                border.width: 1
+                border.width: DpMetrics.borderWidth
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                    anchors.leftMargin: DpMetrics.spacingMd
+                    anchors.rightMargin: DpMetrics.spacingMd
+                    spacing: DpMetrics.spacingSm
 
                     Rectangle {
                         visible: root.multiSelect
-                        Layout.preferredWidth: 14
-                        Layout.preferredHeight: 14
-                        radius: 3
+                        Layout.preferredWidth: DpMetrics.checkboxSize
+                        Layout.preferredHeight: DpMetrics.checkboxSize
+                        radius: DpMetrics.radiusSm
                         color: root.selected(modelData.id) ? DpTheme.primary : "transparent"
                         border.color: root.selected(modelData.id) ? DpTheme.primary : DpTheme.border
                         Label {
                             anchors.centerIn: parent
                             text: "✓"
                             visible: root.selected(modelData.id)
-                            color: "white"
-                            font.pixelSize: 10
+                            color: DpTheme.white
+                            font.pixelSize: DpTypography.caption
                         }
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 10
-                        Layout.preferredHeight: 10
-                        radius: 2
+                        Layout.preferredWidth: DpMetrics.fileDotSize
+                        Layout.preferredHeight: DpMetrics.fileDotSize
+                        radius: DpMetrics.radiusXs
                         color: DataProcessingService.extensionColor(modelData.ext)
                     }
                     Label {
@@ -71,12 +71,12 @@ Flickable {
                         text: modelData.name
                         color: DpTheme.text
                         elide: Text.ElideRight
-                        font.pixelSize: 12
+                        font.pixelSize: DpTypography.body
                     }
                     Label {
                         text: "." + modelData.ext
                         color: DpTheme.textMuted
-                        font.pixelSize: 10
+                        font.pixelSize: DpTypography.caption
                     }
                 }
 

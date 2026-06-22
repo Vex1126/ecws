@@ -5,16 +5,16 @@ Rectangle {
     property alias text: toastLabel.text
 
     visible: text.length > 0
-    width: toastLabel.implicitWidth + 28
-    height: 32
-    radius: 8
-    color: "#202938"
+    width: toastLabel.implicitWidth + DpMetrics.toastHorizontalPad
+    height: DpMetrics.toastHeight
+    radius: DpMetrics.radiusLg
+    color: DpTheme.toastBg
     z: 10
 
     Label {
         id: toastLabel
         anchors.centerIn: parent
-        color: "white"
-        font.pixelSize: 12
+        color: DpTheme.white
+        font.pixelSize: DpTypography.body
     }
 }

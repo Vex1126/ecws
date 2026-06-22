@@ -8,23 +8,23 @@ Rectangle {
     signal backRequested()
 
     color: DpTheme.card
-    implicitHeight: 72
+    implicitHeight: DpMetrics.pageHeaderHeight
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 24
-        anchors.rightMargin: 24
-        spacing: 18
+        anchors.leftMargin: DpMetrics.pageMargin
+        anchors.rightMargin: DpMetrics.pageMargin
+        spacing: DpMetrics.spacingHeader
 
         Item {
-            Layout.preferredWidth: 26
-            Layout.preferredHeight: 40
+            Layout.preferredWidth: DpMetrics.pageHeaderBackWidth
+            Layout.preferredHeight: DpMetrics.pageHeaderBackHeight
 
             Label {
                 anchors.centerIn: parent
                 text: "‹"
-                color: "#111827"
-                font.pixelSize: 34
+                color: DpTheme.textStrong
+                font.pixelSize: DpTypography.headerIcon
                 font.weight: Font.Light
             }
 
@@ -36,26 +36,26 @@ Rectangle {
         }
 
         Item {
-            Layout.preferredWidth: 24
-            Layout.preferredHeight: 24
+            Layout.preferredWidth: DpMetrics.pageHeaderIconSize
+            Layout.preferredHeight: DpMetrics.pageHeaderIconSize
 
-            Rectangle { x: 2; y: 14; width: 3; height: 8; radius: 1.5; color: "#36CFC9" }
-            Rectangle { x: 10; y: 8; width: 3; height: 14; radius: 1.5; color: "#36CFC9" }
-            Rectangle { x: 18; y: 4; width: 3; height: 18; radius: 1.5; color: "#36CFC9" }
-            Rectangle { x: 1; y: 22; width: 22; height: 2; radius: 1; color: "#36CFC9" }
+            Rectangle { x: 2; y: 14; width: 3; height: 8; radius: 1.5; color: DpTheme.dataAccent }
+            Rectangle { x: 10; y: 8; width: 3; height: 14; radius: 1.5; color: DpTheme.dataAccent }
+            Rectangle { x: 18; y: 4; width: 3; height: 18; radius: 1.5; color: DpTheme.dataAccent }
+            Rectangle { x: 1; y: 22; width: 22; height: DpMetrics.indicatorSize; radius: 1; color: DpTheme.dataAccent }
         }
 
         Label {
             text: qsTr("数据处理")
-            color: "#111827"
-            font.pixelSize: 22
+            color: DpTheme.textStrong
+            font.pixelSize: DpTypography.pageTitle
             font.weight: Font.Medium
         }
 
         Label {
             text: qsTr("· 解析、绘图与离线分析")
-            color: "#8B95A5"
-            font.pixelSize: 16
+            color: DpTheme.textSubtle
+            font.pixelSize: DpTypography.pageSubtitle
         }
 
         Item {
@@ -67,7 +67,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 1
+        height: DpMetrics.dividerSize
         color: DpTheme.border
     }
 }

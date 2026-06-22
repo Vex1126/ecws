@@ -7,8 +7,8 @@ Rectangle {
     id: root
     color: DpTheme.card
     border.color: DpTheme.border
-    border.width: 0
-    implicitHeight: 45
+    border.width: DpMetrics.spacingNone
+    implicitHeight: DpMetrics.toolbarHeight
 
     signal toolTriggered(string toolId)
     property string label: ""
@@ -18,14 +18,14 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 6
+        anchors.leftMargin: DpMetrics.spacingLg
+        anchors.rightMargin: DpMetrics.spacingLg
+        spacing: DpMetrics.spacingXs
 
         Label {
             text: root.label
             color: DpTheme.textMuted
-            font.pixelSize: 11
+            font.pixelSize: DpTypography.bodySmall
         }
 
         Repeater {
@@ -33,12 +33,12 @@ Rectangle {
 
             delegate: Rectangle {
                 required property var modelData
-                Layout.preferredHeight: 28
-                Layout.preferredWidth: toolText.implicitWidth + 24
-                radius: 6
-                color: root.activeTools[modelData.id] ? "#F0F6FF"
+                Layout.preferredHeight: DpMetrics.toolbarButtonHeight
+                Layout.preferredWidth: toolText.implicitWidth + DpMetrics.pageMargin
+                radius: DpMetrics.radiusMd
+                color: root.activeTools[modelData.id] ? DpTheme.selected
                       : (toolMouse.containsMouse ? DpTheme.muted : DpTheme.card)
-                border.width: 1
+                border.width: DpMetrics.borderWidth
                 border.color: root.activeTools[modelData.id] ? DpTheme.primary : DpTheme.border
 
                 Label {
@@ -46,7 +46,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: modelData.label
                     color: root.activeTools[modelData.id] ? DpTheme.primary : DpTheme.text
-                    font.pixelSize: 11
+                    font.pixelSize: DpTypography.bodySmall
                 }
 
                 MouseArea {
@@ -63,17 +63,17 @@ Rectangle {
 
         Rectangle {
             visible: root.showTrailingActions
-            Layout.preferredWidth: 78
-            Layout.preferredHeight: 28
-            radius: 6
+            Layout.preferredWidth: DpMetrics.toolbarActionWidth
+            Layout.preferredHeight: DpMetrics.toolbarButtonHeight
+            radius: DpMetrics.radiusMd
             color: saveMouse.containsMouse ? DpTheme.muted : DpTheme.card
             border.color: DpTheme.border
-            border.width: 1
+            border.width: DpMetrics.borderWidth
             Label {
                 anchors.centerIn: parent
                 text: qsTr("保存数据")
                 color: DpTheme.text
-                font.pixelSize: 11
+                font.pixelSize: DpTypography.bodySmall
             }
             MouseArea {
                 id: saveMouse
@@ -86,15 +86,15 @@ Rectangle {
 
         Rectangle {
             visible: root.showTrailingActions
-            Layout.preferredWidth: 78
-            Layout.preferredHeight: 28
-            radius: 6
+            Layout.preferredWidth: DpMetrics.toolbarActionWidth
+            Layout.preferredHeight: DpMetrics.toolbarButtonHeight
+            radius: DpMetrics.radiusMd
             color: exportMouse.containsMouse ? DpTheme.primaryHover : DpTheme.primary
             Label {
                 anchors.centerIn: parent
                 text: qsTr("导出图形")
-                color: "white"
-                font.pixelSize: 11
+                color: DpTheme.white
+                font.pixelSize: DpTypography.bodySmall
             }
             MouseArea {
                 id: exportMouse
@@ -110,7 +110,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 1
+        height: DpMetrics.dividerSize
         color: DpTheme.border
     }
 }

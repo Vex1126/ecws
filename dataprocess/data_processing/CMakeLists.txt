@@ -21,6 +21,8 @@ target_include_directories(data_processing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sr
 set_target_properties(data_processing PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 set_source_files_properties(qml/components/DpTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/components/DpMetrics.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/components/DpTypography.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(data_processing
     URI Ms.DataProcessing
@@ -35,10 +37,12 @@ qt_add_qml_module(data_processing
         qml/components/DpInfoPanel.qml
         qml/components/DpKeyValueList.qml
         qml/components/DpLinePlot.qml
+        qml/components/DpMetrics.qml
         qml/components/DpPageHeader.qml
         qml/components/DpProjectTree.qml
         qml/components/DpSettingsDialog.qml
         qml/components/DpTheme.qml
         qml/components/DpToolbar.qml
         qml/components/DpToast.qml
+        qml/components/DpTypography.qml
 )

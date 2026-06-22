@@ -7,17 +7,17 @@ Column {
     id: root
     property string title: ""
     property var rows: []
-    spacing: 0
-    padding: 12
+    spacing: DpMetrics.spacingNone
+    padding: DpMetrics.spacingLg
 
     Label {
         visible: root.title.length > 0
         width: parent.width - root.padding * 2
         text: root.title
         color: DpTheme.textMuted
-        font.pixelSize: 11
+        font.pixelSize: DpTypography.bodySmall
         wrapMode: Text.WordWrap
-        bottomPadding: 8
+        bottomPadding: DpMetrics.spacingSm
     }
 
     Repeater {
@@ -26,25 +26,25 @@ Column {
         delegate: Rectangle {
             required property var modelData
             width: root.width - root.padding * 2
-            height: 31
+            height: DpMetrics.keyValueRowHeight
             color: "transparent"
 
             RowLayout {
                 anchors.fill: parent
-                spacing: 8
+                spacing: DpMetrics.spacingSm
 
                 Label {
                     Layout.fillWidth: true
                     text: modelData.label
                     color: DpTheme.textMuted
                     elide: Text.ElideRight
-                    font.pixelSize: 11
+                    font.pixelSize: DpTypography.bodySmall
                 }
                 Label {
                     text: modelData.value
                     color: DpTheme.text
-                    font.pixelSize: 11
-                    font.family: "Consolas"
+                    font.pixelSize: DpTypography.bodySmall
+                    font.family: DpTypography.monoFamily
                 }
             }
 
@@ -52,8 +52,8 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 1
-                color: "#EEF1F6"
+                height: DpMetrics.dividerSize
+                color: DpTheme.rowDivider
             }
         }
     }

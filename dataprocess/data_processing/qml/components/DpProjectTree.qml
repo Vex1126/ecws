@@ -7,7 +7,7 @@ Rectangle {
     id: root
     color: DpTheme.card
     border.color: DpTheme.border
-    border.width: 0
+    border.width: DpMetrics.spacingNone
 
     signal fileActivated(var file)
     property var activeFileIds: ({})
@@ -31,43 +31,43 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: 1
+        width: DpMetrics.dividerSize
         color: DpTheme.border
     }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 0
+        spacing: DpMetrics.spacingNone
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 46
+            Layout.preferredHeight: DpMetrics.sideHeaderHeight
             color: DpTheme.card
             border.color: DpTheme.border
-            border.width: 0
+            border.width: DpMetrics.spacingNone
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 10
-                spacing: 8
+                anchors.leftMargin: DpMetrics.spacingLg
+                anchors.rightMargin: DpMetrics.spacingMd
+                spacing: DpMetrics.spacingSm
 
                 Label {
                     text: qsTr("项目文件")
                     color: DpTheme.text
-                    font.pixelSize: 13
+                    font.pixelSize: DpTypography.panelTitle
                     font.weight: Font.Medium
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    radius: 7
+                    Layout.preferredWidth: DpMetrics.treeActionSize
+                    Layout.preferredHeight: DpMetrics.treeActionSize
+                    radius: DpMetrics.radiusLg - 1
                     color: openMouse.containsMouse ? DpTheme.muted : "transparent"
                     Label {
                         anchors.centerIn: parent
                         text: "📂"
-                        font.pixelSize: 15
+                        font.pixelSize: DpTypography.folderIcon
                     }
                     MouseArea {
                         id: openMouse
@@ -83,7 +83,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 1
+                height: DpMetrics.dividerSize
                 color: DpTheme.border
             }
         }
@@ -93,7 +93,7 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: treeColumn.implicitHeight + 8
+            contentHeight: treeColumn.implicitHeight + DpMetrics.spacingSm
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -101,7 +101,7 @@ Rectangle {
             Column {
                 id: treeColumn
                 width: parent.width
-                topPadding: 4
+                topPadding: DpMetrics.spacingXxs
 
                 Repeater {
                     model: DataProcessingService.projects()
@@ -112,36 +112,36 @@ Rectangle {
 
                         Rectangle {
                             width: parent.width
-                            height: 36
+                            height: DpMetrics.treeFolderRowHeight
                             color: folderMouse.containsMouse ? DpTheme.muted
-                                  : (root.openProjectId === modelData.id ? "#F7FAFF" : "transparent")
+                                  : (root.openProjectId === modelData.id ? DpTheme.selectedSoft : "transparent")
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 6
+                                anchors.leftMargin: DpMetrics.spacingMd
+                                anchors.rightMargin: DpMetrics.spacingMd
+                                spacing: DpMetrics.spacingXs
 
                                 Label {
                                     text: root.expandedProjects[modelData.id] ? "⌄" : "›"
                                     color: DpTheme.textMuted
-                                    font.pixelSize: 15
+                                    font.pixelSize: DpTypography.folderIcon
                                 }
                                 Label {
                                     text: root.expandedProjects[modelData.id] ? "📂" : "📁"
-                                    font.pixelSize: 14
+                                    font.pixelSize: DpTypography.projectIcon
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     text: modelData.name
                                     elide: Text.ElideRight
                                     color: DpTheme.text
-                                    font.pixelSize: 13
+                                    font.pixelSize: DpTypography.panelTitle
                                 }
                                 Label {
                                     text: String(modelData.files.length)
                                     color: DpTheme.textMuted
-                                    font.pixelSize: 10
+                                    font.pixelSize: DpTypography.caption
                                 }
                             }
 
@@ -160,20 +160,20 @@ Rectangle {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: treeColumn.width
-                                height: 30
+                                height: DpMetrics.treeFileRowHeight
                                 color: fileMouse.containsMouse ? DpTheme.muted
-                                      : (root.isActive(modelData.id) ? "#F0F6FF" : "transparent")
+                                      : (root.isActive(modelData.id) ? DpTheme.selected : "transparent")
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 34
-                                    anchors.rightMargin: 10
-                                    spacing: 8
+                                    anchors.leftMargin: DpMetrics.tableIndexWidth
+                                    anchors.rightMargin: DpMetrics.spacingMd
+                                    spacing: DpMetrics.spacingSm
 
                                     Rectangle {
-                                        Layout.preferredWidth: 10
-                                        Layout.preferredHeight: 10
-                                        radius: 2
+                                        Layout.preferredWidth: DpMetrics.fileDotSize
+                                        Layout.preferredHeight: DpMetrics.fileDotSize
+                                        radius: DpMetrics.radiusXs
                                         color: DataProcessingService.extensionColor(modelData.ext)
                                     }
                                     Label {
@@ -181,19 +181,19 @@ Rectangle {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         color: root.isActive(modelData.id) ? DpTheme.primary : DpTheme.text
-                                        font.pixelSize: 12
+                                        font.pixelSize: DpTypography.body
                                     }
                                     Label {
                                         text: "." + modelData.ext
                                         color: DataProcessingService.extensionColor(modelData.ext)
-                                        font.pixelSize: 9
-                                        font.family: "Consolas"
+                                        font.pixelSize: DpTypography.tiny
+                                        font.family: DpTypography.monoFamily
                                     }
                                     Rectangle {
                                         visible: root.isActive(modelData.id)
-                                        Layout.preferredWidth: 6
-                                        Layout.preferredHeight: 6
-                                        radius: 3
+                                        Layout.preferredWidth: DpMetrics.activeDotSize
+                                        Layout.preferredHeight: DpMetrics.activeDotSize
+                                        radius: DpMetrics.radiusSm
                                         color: DpTheme.success
                                     }
                                 }
@@ -214,11 +214,11 @@ Rectangle {
 
         Label {
             Layout.fillWidth: true
-            Layout.margins: 12
+            Layout.margins: DpMetrics.spacingLg
             text: qsTr("点击数据文件即可创建图形页面。绿色圆点表示该文件正在数据处理中。")
             wrapMode: Text.WordWrap
             color: DpTheme.textMuted
-            font.pixelSize: 10
+            font.pixelSize: DpTypography.caption
             lineHeight: 1.2
         }
     }
