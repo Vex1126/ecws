@@ -15,7 +15,6 @@ Item {
 
     signal featureAction(string actionId)
     property var deviceRows: []
-    property var recentExperimentRows: []
     property bool sidebarCollapsed: false
     property string currentCenterPage: "home"
     readonly property int onlineDeviceCount: {
@@ -38,8 +37,6 @@ Item {
             return
         if (typeof databaseManager.queryEcHomeDevices === "function")
             deviceRows = databaseManager.queryEcHomeDevices(4)
-        if (typeof databaseManager.queryEcHomeRecentExperiments === "function")
-            recentExperimentRows = databaseManager.queryEcHomeRecentExperiments(5)
     }
 
     function centerPageForAction(actionId) {
@@ -297,25 +294,10 @@ Item {
                     onFeatureAction: function(actionId) { root.handleHomeAction(actionId) }
                 }
 
-                RowLayout {
+                EcHomeDevicePanel {
                     width: parent.width
-                    spacing: 24
-
-                    EcHomeDevicePanel {
-                        Layout.alignment: Qt.AlignTop
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        devices: root.deviceRows
-                        onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
-                    }
-
-                    EcHomeRecentExperimentsPanel {
-                        Layout.alignment: Qt.AlignTop
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        records: root.recentExperimentRows
-                        onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
-                    }
+                    devices: root.deviceRows
+                    onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
                 }
             }
         }

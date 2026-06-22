@@ -1,0 +1,15 @@
+{
+  "database": {
+    "driver": "QSQLITE",
+    "fileName": "./data/platform/platform.db",
+    "connectionName": "bentchtop_platform"
+  },
+  "pool": {
+    "maxConnections": 4,
+    "connectionTimeoutMs": 3000
+  },
+  "migration": {
+    "autoMigrate": true,
+    "schemaVersion": 1
+  }
+}

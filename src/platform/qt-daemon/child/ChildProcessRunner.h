@@ -25,6 +25,7 @@ class MenuCatalogModel;
 class DataStoragePathChecker;
 class HostSession;
 class HelpPdfContext;
+class BentchtopShellServices;
 
 /**
  * @brief 子进程运行器
@@ -68,6 +69,7 @@ private:
     std::unique_ptr<DataStoragePathChecker> m_dataStoragePathCheck;
     std::unique_ptr<HostSession> m_hostSession;
     std::unique_ptr<HelpPdfContext> m_helpPdfContext;
+    std::unique_ptr<BentchtopShellServices> m_bentchtopServices;
     AppI18nController* m_appI18n = nullptr;
     DaemonShutdownIpc* m_daemonShutdown = nullptr;
 };

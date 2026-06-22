@@ -36,6 +36,8 @@
 #include "HostSession.h"
 #include "i18n/AppI18n.h"
 #include "shell/DaemonShutdownIpc.h"
+#include "bentchtop/BentchtopShellServices.h"
+#include "bentchtop/EcHostBentchtopStrict.h"
 #include "config/ProcessConfigMapping.h"
 #include "pdfium/help_pdf_context.h"
 
@@ -282,6 +284,7 @@ void ChildProcessRunner::stop()
         m_qmlEngine = nullptr;
     }
     m_helpPdfContext.reset();
+    m_bentchtopServices.reset();
     m_qtBaseDb.reset();
     m_qtBaseBrand.reset();
     m_menuCatalog.reset();
@@ -598,6 +601,29 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
 
     if (needsPrimaryRuntimeContext) {
         m_qtBaseDb = std::make_unique<DatabaseManager>();
+        const QString configRoot = appDir + QStringLiteral("/config");
+        m_bentchtopServices = std::make_unique<BentchtopShellServices>();
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+        QString dbDir = resolveWritableDbDirectory();
+        QDir().mkpath(dbDir);
+        const QString dbPath = QDir(dbDir).filePath(QStringLiteral("qtbase.db"));
+        const auto boot = ec_host::bentchtop::bootstrapPrimaryRuntime(
+            *m_bentchtopServices, *m_qtBaseDb, configRoot, dbPath);
+        if (!boot.ok) {
+            Logger_ErrorM("system", "ChildProcessRunner", "Primary runtime bootstrap failed: %s",
+                          qPrintable(boot.errorMessage));
+            fprintf(stderr, "[ChildProcessRunner] FATAL: %s\n", qPrintable(boot.errorMessage));
+            fflush(stderr);
+            return false;
+        }
+        m_qtBaseDb->applyLogDirectoryFromDatabase(true);
+#else
+        if (m_bentchtopServices->initialize(configRoot)) {
+            m_qtBaseDb->setUserPermissionService(m_bentchtopServices->userPermission());
+            m_qtBaseDb->setAuditLogService(m_bentchtopServices->auditLog());
+            m_qtBaseDb->setSystemSettingsService(m_bentchtopServices->systemSettings());
+            m_qtBaseDb->setInstrumentControlService(m_bentchtopServices->instrumentControl());
+        }
         QString dbDir = resolveWritableDbDirectory();
         QString dbPath = dbDir + QLatin1String("/qtbase.db");
         if (m_qtBaseDb->openDatabase(dbPath)) {
@@ -607,6 +633,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         } else {
             Logger_WarnM("system", "ChildProcessRunner", "failed to open qt-base db at %s", qPrintable(dbPath));
         }
+#endif
         m_qtBaseBrand = std::make_unique<BrandConfig>();
         QString brandPath = appDir + QLatin1String("/config/brand-config.json");
         if (!m_qtBaseBrand->loadFromFile(brandPath))

@@ -9,6 +9,8 @@
 #include "IdleSessionController.h"
 #include "HostSession.h"
 #include "db/DatabaseManager.h"
+#include "bentchtop/BentchtopShellServices.h"
+#include "bentchtop/EcHostBentchtopStrict.h"
 #include "settings/DataStoragePathChecker.h"
 #include "plugins/WorkbenchModuleHost.h"
 #include "menu/MenuCatalogModel.h"
@@ -25,9 +27,31 @@ int main(int argc, char *argv[])
     app.setApplicationName("qt-base");
     app.setApplicationDisplayName("Qt Base");
 
-    // 初始化数据库
+    // 初始化数据库与 Bentchtop L1（strict：失败则退出）
     DatabaseManager databaseManager;
-    QString dbDir = QCoreApplication::applicationDirPath() + "/db";
+    BentchtopShellServices bentchtopServices(&app);
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString configRoot = appDir + QStringLiteral("/config");
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    const QString dbPath = ec_host::bentchtop::resolveOverlayDbPath(appDir);
+    const auto boot = ec_host::bentchtop::bootstrapPrimaryRuntime(
+        bentchtopServices, databaseManager, configRoot, dbPath);
+    if (!boot.ok) {
+        Logger_ErrorM("system", "qt-base", "Primary runtime bootstrap failed: %s", qPrintable(boot.errorMessage));
+        Logger_Flush();
+        Logger_Release();
+        return -1;
+    }
+    databaseManager.applyLogDirectoryFromDatabase(true);
+    Logger_InfoM("system", "qt-base", "Database overlay initialized at %s", qPrintable(dbPath));
+#else
+    if (bentchtopServices.initialize(configRoot)) {
+        databaseManager.setUserPermissionService(bentchtopServices.userPermission());
+        databaseManager.setAuditLogService(bentchtopServices.auditLog());
+        databaseManager.setSystemSettingsService(bentchtopServices.systemSettings());
+        databaseManager.setInstrumentControlService(bentchtopServices.instrumentControl());
+    }
+    QString dbDir = appDir + "/db";
     QDir dir;
     if (!dir.exists(dbDir)) {
         dir.mkpath(dbDir);
@@ -42,6 +66,7 @@ int main(int argc, char *argv[])
     } else {
         Logger_WarnM("system", "qt-base", "Failed to open database at %s", qPrintable(dbPath));
     }
+#endif
 
     // 初始化品牌配置
     BrandConfig brandConfig;

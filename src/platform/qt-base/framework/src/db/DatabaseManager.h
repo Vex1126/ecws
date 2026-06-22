@@ -13,6 +13,22 @@
 
 class IDatabaseBackend;
 
+namespace bentchtop::modules::audit_log {
+class IAuditLogService;
+}
+
+namespace bentchtop::modules::system_settings {
+class ISystemSettingsService;
+}
+
+namespace bentchtop::modules::instrument_control {
+class IInstrumentControlService;
+}
+
+namespace bentchtop::modules::user_permission {
+class IUserPermissionService;
+}
+
 class QT_BASE_EXPORT DatabaseManager : public QObject
 {
     Q_OBJECT
@@ -63,6 +79,11 @@ public:
     /// 逗号分隔的用户名列表（用于审计筛选下拉），来自 sys_user
     Q_INVOKABLE QString getAuditTrailUsernames() const;
     Q_INVOKABLE QString getLoginSetting(const QString& key) const;
+
+    void setUserPermissionService(bentchtop::modules::user_permission::IUserPermissionService* service);
+    void setAuditLogService(bentchtop::modules::audit_log::IAuditLogService* service);
+    void setSystemSettingsService(bentchtop::modules::system_settings::ISystemSettingsService* service);
+    void setInstrumentControlService(bentchtop::modules::instrument_control::IInstrumentControlService* service);
 
     Q_PROPERTY(qint64 sessionUserUid READ sessionUserUid NOTIFY sessionChanged)
     Q_PROPERTY(QString sessionUsername READ sessionUsername NOTIFY sessionChanged)
@@ -125,24 +146,10 @@ public:
     Q_INVOKABLE bool removeSettingsByModule(const QString& module);
     Q_INVOKABLE QJsonObject getSettingsByModule(const QString& module) const;
 
-    /// Phase B（质谱业务）：调谐会话 / 历史 / 质量校准 / QC 吊销 — 与 docs/database-schema-design.md §4.7 一致
-    Q_INVOKABLE QString msTuneSessionStart(const QVariantMap &row);
-    Q_INVOKABLE bool msTuneSessionEnd(const QString &sessionId, const QString &state, const QString &endedAtIsoUtc,
-        const QString &tuneDiskResultPath = QString());
-    Q_INVOKABLE bool msInsertTuneHistoryEntry(const QString &sessionId, int score, bool qualified,
-        const QString &metricsJson, const QString &profileJson, const QString &contextJson,
-        const QString &occurredAtIsoUtc);
-    Q_INVOKABLE QString msInsertMassCalibration(const QVariantMap &meta, const QVariantList &points);
-    Q_INVOKABLE bool msInsertQcTuneCalDecision(const QVariantMap &row);
-    Q_INVOKABLE QVariantMap msLatestQcTuneCalSuspension(const QString &instrumentSerial) const;
     /// EC 首页设备概览（来源：ec_device_info/ec_device_channel，按最近更新时间倒序）
     Q_INVOKABLE QJsonArray queryEcHomeDevices(int limit = 8) const;
     /// EC 全局设置页：当前激活且在线的设备（ec/active_device_serial → 否则取最近在线设备）
     Q_INVOKABLE QVariantMap queryEcActiveDevice() const;
-    /// EC 首页最近实验（来源：exp_task + ec_method，按最近更新时间倒序）
-    Q_INVOKABLE QJsonArray queryEcHomeRecentExperiments(int limit = 8) const;
-    /// EC 设备管理详情：实验统计（当前为 mock，后续对接 exp_task 聚合）
-    Q_INVOKABLE QVariantMap queryEcDeviceExperimentStatistics(const QString &deviceSerial) const;
     /// EC 设备管理页：设备列表（来源 ec_device_info / ec_device_channel）
     Q_INVOKABLE QVariantList queryEcManagementDevices() const;
     Q_INVOKABLE bool deleteEcDevice(const QString &deviceSerial);
@@ -171,6 +178,19 @@ private:
     void updateLoginLogLogout(qint64 logUid, const QString& logoutType);
     void clearSession();
     void upgradePasswordHash(qint64 userUid, const QString& plainPassword);
+    bool useL1Auth() const;
+    bool useL1Audit() const;
+    bool useL1Settings() const;
+    bool useL1Device() const;
+
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    void emitStrictL1Unavailable(const QString& serviceName) const;
+#endif
+
+    bentchtop::modules::user_permission::IUserPermissionService* m_userPermission = nullptr;
+    bentchtop::modules::audit_log::IAuditLogService* m_auditLog = nullptr;
+    bentchtop::modules::system_settings::ISystemSettingsService* m_systemSettings = nullptr;
+    bentchtop::modules::instrument_control::IInstrumentControlService* m_instrumentControl = nullptr;
 
     qint64 m_sessionUserUid = 0;
     QString m_sessionUsername;

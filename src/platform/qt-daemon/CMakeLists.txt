@@ -246,13 +246,10 @@ target_link_libraries(daemon
     Qt6::Sql
 )
 if(MS_EC_USE_BENTCHTOP_PACKAGES)
-    if(TARGET Bentchtop::Core)
-        target_link_libraries(daemon PRIVATE Bentchtop::Core)
-    endif()
-    if(TARGET Bentchtop::Platform)
-        target_link_libraries(daemon PRIVATE Bentchtop::Platform)
-    endif()
+    target_compile_definitions(daemon PRIVATE MS_EC_USE_BENTCHTOP_PACKAGES=1)
 endif()
+include("${CMAKE_SOURCE_DIR}/cmake/EcHostLinkBentchtop.cmake")
+ec_host_link_bentchtop_shell(daemon)
 
 # Windows 下链接 psapi（进程内存信息）
 if(WIN32)

@@ -18,6 +18,12 @@
 #include <QCoreApplication>
 #include <QFile>
 
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+#include "system_settings/ISystemSettingsService.h"
+#include "instrument_control/IInstrumentControlService.h"
+#include "bentchtop/EcHostDeviceBridge.h"
+#endif
+
 namespace {
 
 bool sqliteTableExists(const QSqlDatabase& db, const QString& tableName)
@@ -30,20 +36,6 @@ bool sqliteTableExists(const QSqlDatabase& db, const QString& tableName)
     if (!q.exec())
         return false;
     return q.next();
-}
-
-QString mapTaskStatusText(const QString& statusRaw)
-{
-    const QString s = statusRaw.trimmed().toLower();
-    if (s == QLatin1String("running"))
-        return QStringLiteral("进行中");
-    if (s == QLatin1String("finished") || s == QLatin1String("completed"))
-        return QStringLiteral("已完成");
-    if (s == QLatin1String("cancelled") || s == QLatin1String("canceled"))
-        return QStringLiteral("已取消");
-    if (s == QLatin1String("draft"))
-        return QStringLiteral("草稿");
-    return statusRaw.trimmed().isEmpty() ? QStringLiteral("未知") : statusRaw.trimmed();
 }
 
 QString deriveEcDeviceModel(const QString &serial, const QString &hardwareVer)
@@ -584,6 +576,7 @@ bool DatabaseManager::initSchema()
     }
 
     // 初始化默认密码策略
+#ifndef MS_EC_USE_BENTCHTOP_PACKAGES
     QSqlQuery pol(db);
     pol.prepare(
         "INSERT OR IGNORE INTO sys_security_policies "
@@ -742,369 +735,20 @@ bool DatabaseManager::initSchema()
             "'nav.shell.home','nav.shell.system','nav.shell.help','nav.about','nav.license','nav.settings','nav.audit','nav.log') "
             "AND f.is_deleted = 0");
     }
-
-    // —— Phase B：调谐 / 质量校准 / QC 吊销（与 docs/database-schema-design.md §4.7 对齐，表前缀 ms_）
-    if (!q.exec(
-            "CREATE TABLE IF NOT EXISTS ms_tune_session ("
-            "id TEXT PRIMARY KEY, "
-            "instrument_id TEXT, "
-            "instrument_serial TEXT, "
-            "method_id TEXT, "
-            "method_version_label TEXT, "
-            "started_at TEXT NOT NULL, "
-            "ended_at TEXT, "
-            "state TEXT, "
-            "polarity TEXT, "
-            "scan_mode TEXT, "
-            "mass_axis TEXT, "
-            "mrm_ion_pairs_json TEXT, "
-            "tune_disk_result_path TEXT, "
-            "operator_user TEXT, "
-            "created_at TEXT NOT NULL, "
-            "extra_context_json TEXT)")) {
-        Logger_ErrorM("system", "DatabaseManager", "Failed to create ms_tune_session: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_tune_session_started ON ms_tune_session (started_at DESC)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_tune_session_inst ON ms_tune_session (instrument_serial, started_at DESC)");
-
-    if (!q.exec(
-            "CREATE TABLE IF NOT EXISTS ms_tune_history_entry ("
-            "id TEXT PRIMARY KEY, "
-            "tune_session_id TEXT NOT NULL, "
-            "occurred_at TEXT NOT NULL, "
-            "score INTEGER, "
-            "qualified INTEGER NOT NULL DEFAULT 0, "
-            "metrics_json TEXT, "
-            "profile_json TEXT, "
-            "context_json TEXT)")) {
-        Logger_ErrorM("system", "DatabaseManager", "Failed to create ms_tune_history_entry: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_tune_hist_session ON ms_tune_history_entry (tune_session_id, occurred_at DESC)");
-
-    if (!q.exec(
-            "CREATE TABLE IF NOT EXISTS ms_mass_calibration ("
-            "id TEXT PRIMARY KEY, "
-            "instrument_serial TEXT, "
-            "method_id TEXT, "
-            "method_version_label TEXT, "
-            "polarity TEXT, "
-            "mass_axis TEXT, "
-            "scan_mode TEXT, "
-            "mrm_ion_pairs_json TEXT, "
-            "valid_from TEXT, "
-            "valid_until TEXT, "
-            "ppm_tolerance REAL, "
-            "fit_type TEXT, "
-            "comp_offset REAL, "
-            "comp_slope REAL, "
-            "comp_quad_a REAL DEFAULT 0, "
-            "qualified INTEGER NOT NULL DEFAULT 0, "
-            "status_note TEXT, "
-            "operator_user TEXT, "
-            "data_storage_root TEXT, "
-            "created_at TEXT NOT NULL, "
-            "source_label TEXT)")) {
-        Logger_ErrorM("system", "DatabaseManager", "Failed to create ms_mass_calibration: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_mass_cal_created ON ms_mass_calibration (created_at DESC)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_mass_cal_inst ON ms_mass_calibration (instrument_serial, created_at DESC)");
-
-    if (!q.exec(
-            "CREATE TABLE IF NOT EXISTS ms_mass_calibration_point ("
-            "id TEXT PRIMARY KEY, "
-            "calibration_id TEXT NOT NULL, "
-            "nominal_mass REAL, "
-            "measured_mass REAL, "
-            "delta_ppm REAL, "
-            "remark TEXT, "
-            "sort_order INTEGER NOT NULL DEFAULT 0)")) {
-        Logger_ErrorM("system", "DatabaseManager", "Failed to create ms_mass_calibration_point: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_mass_cal_pt ON ms_mass_calibration_point (calibration_id, sort_order)");
-
-    if (!q.exec(
-            "CREATE TABLE IF NOT EXISTS ms_qc_tune_cal_decision ("
-            "id TEXT PRIMARY KEY, "
-            "occurred_at TEXT NOT NULL, "
-            "instrument_serial TEXT, "
-            "suspend_tune INTEGER NOT NULL DEFAULT 0, "
-            "suspend_cal INTEGER NOT NULL DEFAULT 0, "
-            "reason TEXT, "
-            "rule_type TEXT, "
-            "rule_threshold REAL, "
-            "observed_value REAL, "
-            "sample_name TEXT, "
-            "metrics_json TEXT, "
-            "actor_user TEXT)")) {
-        Logger_ErrorM("system", "DatabaseManager", "Failed to create ms_qc_tune_cal_decision: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    q.exec("CREATE INDEX IF NOT EXISTS idx_ms_qc_decision_inst_time ON ms_qc_tune_cal_decision (instrument_serial, occurred_at DESC)");
-
-    q.exec("INSERT OR REPLACE INTO schema_info (key, value) VALUES ('ms_tune_calib_schema', '1')");
+#endif // !MS_EC_USE_BENTCHTOP_PACKAGES
 
     Logger_InfoM("system", "DatabaseManager", "Database schema initialized");
     return true;
 }
 
-QString DatabaseManager::msTuneSessionStart(const QVariantMap &row)
-{
-    if (!isDatabaseOpen())
-        return {};
-    const QSqlDatabase db = sqlDatabase();
-    if (db.driverName() != QLatin1String("QSQLITE"))
-        return {};
-
-    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-    const QString started = row.value(QStringLiteral("started_at")).toString().trimmed().isEmpty()
-        ? now
-        : row.value(QStringLiteral("started_at")).toString();
-    const QString state = row.value(QStringLiteral("state")).toString().trimmed().isEmpty()
-        ? QStringLiteral("running")
-        : row.value(QStringLiteral("state")).toString();
-
-    QSqlQuery q(db);
-    q.prepare(
-        "INSERT INTO ms_tune_session (id, instrument_id, instrument_serial, method_id, method_version_label, "
-        "started_at, state, polarity, scan_mode, mass_axis, mrm_ion_pairs_json, operator_user, created_at, extra_context_json) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-    q.addBindValue(id);
-    q.addBindValue(row.value(QStringLiteral("instrument_id")).toString());
-    q.addBindValue(row.value(QStringLiteral("instrument_serial")).toString());
-    q.addBindValue(row.value(QStringLiteral("method_id")).toString());
-    q.addBindValue(row.value(QStringLiteral("method_version_label")).toString());
-    q.addBindValue(started);
-    q.addBindValue(state);
-    q.addBindValue(row.value(QStringLiteral("polarity")).toString());
-    q.addBindValue(row.value(QStringLiteral("scan_mode")).toString());
-    q.addBindValue(row.value(QStringLiteral("mass_axis")).toString());
-    q.addBindValue(row.value(QStringLiteral("mrm_ion_pairs_json")).toString());
-    q.addBindValue(row.value(QStringLiteral("operator_user")).toString());
-    q.addBindValue(now);
-    q.addBindValue(row.value(QStringLiteral("extra_context_json")).toString());
-    if (!q.exec()) {
-        Logger_ErrorM("system", "DatabaseManager", "msTuneSessionStart: %s", qPrintable(q.lastError().text()));
-        return {};
-    }
-    return id;
-}
-
-bool DatabaseManager::msTuneSessionEnd(const QString &sessionId, const QString &state, const QString &endedAtIsoUtc,
-    const QString &tuneDiskResultPath)
-{
-    if (sessionId.isEmpty() || !isDatabaseOpen())
-        return false;
-    QSqlQuery q(sqlDatabase());
-    q.prepare(
-        "UPDATE ms_tune_session SET ended_at = ?, state = ?, tune_disk_result_path = COALESCE(?, tune_disk_result_path) "
-        "WHERE id = ?");
-    q.addBindValue(endedAtIsoUtc);
-    q.addBindValue(state);
-    q.addBindValue(tuneDiskResultPath.isEmpty() ? QVariant() : QVariant(tuneDiskResultPath));
-    q.addBindValue(sessionId);
-    if (!q.exec()) {
-        Logger_ErrorM("system", "DatabaseManager", "msTuneSessionEnd: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    return true;
-}
-
-bool DatabaseManager::msInsertTuneHistoryEntry(const QString &sessionId, int score, bool qualified,
-    const QString &metricsJson, const QString &profileJson, const QString &contextJson, const QString &occurredAtIsoUtc)
-{
-    if (sessionId.isEmpty() || !isDatabaseOpen())
-        return false;
-    const QString eid = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString t = occurredAtIsoUtc.isEmpty() ? QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs) : occurredAtIsoUtc;
-    QSqlQuery q(sqlDatabase());
-    q.prepare(
-        "INSERT INTO ms_tune_history_entry (id, tune_session_id, occurred_at, score, qualified, metrics_json, profile_json, "
-        "context_json) VALUES (?,?,?,?,?,?,?,?)");
-    q.addBindValue(eid);
-    q.addBindValue(sessionId);
-    q.addBindValue(t);
-    q.addBindValue(score);
-    q.addBindValue(qualified ? 1 : 0);
-    q.addBindValue(metricsJson);
-    q.addBindValue(profileJson);
-    q.addBindValue(contextJson);
-    if (!q.exec()) {
-        Logger_ErrorM("system", "DatabaseManager", "msInsertTuneHistoryEntry: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    return true;
-}
-
-QString DatabaseManager::msInsertMassCalibration(const QVariantMap &meta, const QVariantList &points)
-{
-    if (!isDatabaseOpen())
-        return {};
-    QSqlDatabase db = sqlDatabase();
-    if (db.driverName() != QLatin1String("QSQLITE"))
-        return {};
-
-    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString now = meta.value(QStringLiteral("created_at")).toString().trimmed().isEmpty()
-        ? QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
-        : meta.value(QStringLiteral("created_at")).toString();
-
-    QSqlQuery q(db);
-    if (!db.transaction()) {
-        Logger_ErrorM("system", "DatabaseManager", "msInsertMassCalibration: transaction begin failed");
-        return {};
-    }
-
-    q.prepare(
-        "INSERT INTO ms_mass_calibration (id, instrument_serial, method_id, method_version_label, polarity, mass_axis, "
-        "scan_mode, mrm_ion_pairs_json, valid_from, valid_until, ppm_tolerance, fit_type, comp_offset, comp_slope, "
-        "comp_quad_a, qualified, status_note, operator_user, data_storage_root, created_at, source_label) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-    q.addBindValue(id);
-    q.addBindValue(meta.value(QStringLiteral("instrument_serial")).toString());
-    q.addBindValue(meta.value(QStringLiteral("method_id")).toString());
-    q.addBindValue(meta.value(QStringLiteral("method_version_label")).toString());
-    q.addBindValue(meta.value(QStringLiteral("polarity")).toString());
-    q.addBindValue(meta.value(QStringLiteral("mass_axis")).toString());
-    q.addBindValue(meta.value(QStringLiteral("scan_mode")).toString());
-    q.addBindValue(meta.value(QStringLiteral("mrm_ion_pairs_json")).toString());
-    q.addBindValue(meta.value(QStringLiteral("valid_from")).toString());
-    q.addBindValue(meta.value(QStringLiteral("valid_until")).toString());
-    q.addBindValue(meta.value(QStringLiteral("ppm_tolerance")).toDouble());
-    q.addBindValue(meta.value(QStringLiteral("fit_type")).toString());
-    q.addBindValue(meta.value(QStringLiteral("comp_offset")).toDouble());
-    q.addBindValue(meta.value(QStringLiteral("comp_slope")).toDouble());
-    q.addBindValue(meta.value(QStringLiteral("comp_quad_a")).toDouble());
-    q.addBindValue(meta.value(QStringLiteral("qualified")).toBool() ? 1 : 0);
-    q.addBindValue(meta.value(QStringLiteral("status_note")).toString());
-    q.addBindValue(meta.value(QStringLiteral("operator_user")).toString());
-    q.addBindValue(meta.value(QStringLiteral("data_storage_root")).toString());
-    q.addBindValue(now);
-    q.addBindValue(meta.value(QStringLiteral("source_label")).toString());
-    if (!q.exec()) {
-        Logger_ErrorM("system", "DatabaseManager", "msInsertMassCalibration: %s", qPrintable(q.lastError().text()));
-        db.rollback();
-        return {};
-    }
-
-    int order = 0;
-    for (const QVariant &pv : points) {
-        const QVariantMap p = pv.toMap();
-        const QString pid = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        q.prepare(
-            "INSERT INTO ms_mass_calibration_point (id, calibration_id, nominal_mass, measured_mass, delta_ppm, remark, "
-            "sort_order) VALUES (?,?,?,?,?,?,?)");
-        q.addBindValue(pid);
-        q.addBindValue(id);
-        q.addBindValue(p.value(QStringLiteral("nominal_mass")).toDouble());
-        q.addBindValue(p.value(QStringLiteral("measured_mass")).toDouble());
-        q.addBindValue(p.value(QStringLiteral("delta_ppm")).toDouble());
-        q.addBindValue(p.value(QStringLiteral("remark")).toString());
-        q.addBindValue(order);
-        if (!q.exec()) {
-            Logger_ErrorM("system", "DatabaseManager", "msInsertMassCalibration point: %s", qPrintable(q.lastError().text()));
-            db.rollback();
-            return {};
-        }
-        ++order;
-    }
-
-    if (!db.commit()) {
-        Logger_ErrorM("system", "DatabaseManager", "msInsertMassCalibration: commit failed");
-        db.rollback();
-        return {};
-    }
-    return id;
-}
-
-bool DatabaseManager::msInsertQcTuneCalDecision(const QVariantMap &row)
-{
-    if (!isDatabaseOpen())
-        return false;
-    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString now = row.value(QStringLiteral("occurred_at")).toString().trimmed().isEmpty()
-        ? QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
-        : row.value(QStringLiteral("occurred_at")).toString();
-    QSqlQuery q(sqlDatabase());
-    q.prepare(
-        "INSERT INTO ms_qc_tune_cal_decision (id, occurred_at, instrument_serial, suspend_tune, suspend_cal, reason, "
-        "rule_type, rule_threshold, observed_value, sample_name, metrics_json, actor_user) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
-    q.addBindValue(id);
-    q.addBindValue(now);
-    q.addBindValue(row.value(QStringLiteral("instrument_serial")).toString());
-    q.addBindValue(row.value(QStringLiteral("suspend_tune")).toBool() ? 1 : 0);
-    q.addBindValue(row.value(QStringLiteral("suspend_cal")).toBool() ? 1 : 0);
-    q.addBindValue(row.value(QStringLiteral("reason")).toString());
-    q.addBindValue(row.value(QStringLiteral("rule_type")).toString());
-    q.addBindValue(row.value(QStringLiteral("rule_threshold")).toDouble());
-    q.addBindValue(row.value(QStringLiteral("observed_value")).toDouble());
-    q.addBindValue(row.value(QStringLiteral("sample_name")).toString());
-    q.addBindValue(row.value(QStringLiteral("metrics_json")).toString());
-    q.addBindValue(row.value(QStringLiteral("actor_user")).toString());
-    if (!q.exec()) {
-        Logger_ErrorM("system", "DatabaseManager", "msInsertQcTuneCalDecision: %s", qPrintable(q.lastError().text()));
-        return false;
-    }
-    return true;
-}
-
-QVariantMap DatabaseManager::msLatestQcTuneCalSuspension(const QString &instrumentSerial) const
-{
-    QVariantMap out;
-    out.insert(QStringLiteral("suspend_tune"), false);
-    out.insert(QStringLiteral("suspend_cal"), false);
-    if (!isDatabaseOpen())
-        return out;
-
-    auto fillFromQuery = [](QSqlQuery &q) -> QVariantMap {
-        QVariantMap m;
-        if (!q.next())
-            return m;
-        m.insert(QStringLiteral("suspend_tune"), q.value(0).toInt() != 0);
-        m.insert(QStringLiteral("suspend_cal"), q.value(1).toInt() != 0);
-        m.insert(QStringLiteral("reason"), q.value(2).toString());
-        m.insert(QStringLiteral("rule_type"), q.value(3).toString());
-        m.insert(QStringLiteral("rule_threshold"), q.value(4).toDouble());
-        m.insert(QStringLiteral("observed_value"), q.value(5).toDouble());
-        m.insert(QStringLiteral("occurred_at"), q.value(6).toString());
-        m.insert(QStringLiteral("sample_name"), q.value(7).toString());
-        return m;
-    };
-
-    const QString serial = instrumentSerial.trimmed();
-    QSqlQuery q(sqlDatabase());
-    if (!serial.isEmpty()) {
-        q.prepare(
-            "SELECT suspend_tune, suspend_cal, reason, rule_type, rule_threshold, observed_value, occurred_at, sample_name "
-            "FROM ms_qc_tune_cal_decision WHERE instrument_serial = ? ORDER BY occurred_at DESC LIMIT 1");
-        q.addBindValue(serial);
-        if (q.exec()) {
-            const QVariantMap r = fillFromQuery(q);
-            if (!r.isEmpty())
-                return r;
-        }
-    }
-
-    QSqlQuery q2(sqlDatabase());
-    q2.prepare(
-        "SELECT suspend_tune, suspend_cal, reason, rule_type, rule_threshold, observed_value, occurred_at, sample_name "
-        "FROM ms_qc_tune_cal_decision WHERE instrument_serial IS NULL OR instrument_serial = '' ORDER BY occurred_at DESC "
-        "LIMIT 1");
-    if (q2.exec()) {
-        const QVariantMap r = fillFromQuery(q2);
-        if (!r.isEmpty())
-            return r;
-    }
-    return out;
-}
-
 QJsonArray DatabaseManager::queryEcHomeDevices(int limit) const
 {
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    if (useL1Device())
+        return ec_host::device::ecHomeDevicesFromL1(m_instrumentControl->deviceService(), limit);
+    emitStrictL1Unavailable(QStringLiteral("Device"));
+    return {};
+#else
     QJsonArray out;
     if (!isDatabaseOpen())
         return out;
@@ -1150,10 +794,35 @@ QJsonArray DatabaseManager::queryEcHomeDevices(int limit) const
         out.append(obj);
     }
     return out;
+#endif
 }
 
 QVariantMap DatabaseManager::queryEcActiveDevice() const
 {
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    if (useL1Device()) {
+        const QString activeSerial = getSetting(QStringLiteral("ec/active_device_serial")).trimmed();
+        QVariantMap l1Row =
+            ec_host::device::ecActiveDeviceFromL1(m_instrumentControl->deviceService(), activeSerial);
+        if (l1Row.value(QStringLiteral("visible")).toBool()) {
+            const QString commIp = getSetting(QStringLiteral("instrument_comm.ip_address")).trimmed();
+            QString firmware = l1Row.value(QStringLiteral("full_version")).toString().trimmed();
+            if (firmware.isEmpty())
+                firmware = l1Row.value(QStringLiteral("hardware_ver")).toString().trimmed();
+            if (firmware.isEmpty())
+                firmware = QStringLiteral("-");
+            l1Row.insert(QStringLiteral("firmware_version"), firmware);
+            l1Row.insert(QStringLiteral("ip_address"), commIp.isEmpty() ? QStringLiteral("-") : commIp);
+            l1Row.insert(QStringLiteral("status_label"), QStringLiteral("在线"));
+            return l1Row;
+        }
+        return l1Row;
+    }
+    emitStrictL1Unavailable(QStringLiteral("Device"));
+    QVariantMap unavailable;
+    unavailable.insert(QStringLiteral("visible"), false);
+    return unavailable;
+#else
     QVariantMap out;
     out.insert(QStringLiteral("visible"), false);
     if (!isDatabaseOpen())
@@ -1233,104 +902,19 @@ QVariantMap DatabaseManager::queryEcActiveDevice() const
     out.insert(QStringLiteral("status"), QStringLiteral("online"));
     out.insert(QStringLiteral("status_label"), QStringLiteral("在线"));
     return out;
-}
-
-QJsonArray DatabaseManager::queryEcHomeRecentExperiments(int limit) const
-{
-    QJsonArray out;
-    if (!isDatabaseOpen())
-        return out;
-
-    const QSqlDatabase db = sqlDatabase();
-    if (db.driverName() != QLatin1String("QSQLITE"))
-        return out;
-    if (!sqliteTableExists(db, QStringLiteral("exp_task")))
-        return out;
-
-    const bool hasMethodTable = sqliteTableExists(db, QStringLiteral("ec_method"));
-
-    QSqlQuery q(db);
-    if (hasMethodTable) {
-        q.prepare(
-            "SELECT t.task_code, t.task_name, t.task_status, t.operator_name, "
-            "COALESCE(t.gmt_modified, t.gmt_created, ''), "
-            "COALESCE(m.method_name_cn, m.method_code, ''), "
-            "COALESCE(t.remark, '') "
-            "FROM exp_task t "
-            "LEFT JOIN ec_method m ON m.id = t.method_id AND COALESCE(m.is_deleted, 0) = 0 "
-            "WHERE COALESCE(t.is_deleted, 0) = 0 "
-            "ORDER BY datetime(COALESCE(t.gmt_modified, t.gmt_created, '1970-01-01 00:00:00')) DESC "
-            "LIMIT ?");
-    } else {
-        q.prepare(
-            "SELECT t.task_code, t.task_name, t.task_status, t.operator_name, "
-            "COALESCE(t.gmt_modified, t.gmt_created, ''), "
-            "'' AS method_name, "
-            "COALESCE(t.remark, '') "
-            "FROM exp_task t "
-            "WHERE COALESCE(t.is_deleted, 0) = 0 "
-            "ORDER BY datetime(COALESCE(t.gmt_modified, t.gmt_created, '1970-01-01 00:00:00')) DESC "
-            "LIMIT ?");
-    }
-    q.addBindValue(limit > 0 ? limit : 1);
-    if (!q.exec()) {
-        Logger_WarnM("system", "DatabaseManager", "queryEcHomeRecentExperiments failed: %s", qPrintable(q.lastError().text()));
-        return out;
-    }
-
-    while (q.next()) {
-        QJsonObject obj;
-        obj.insert(QStringLiteral("task_code"), q.value(0).toString());
-        obj.insert(QStringLiteral("task_name"), q.value(1).toString());
-        obj.insert(QStringLiteral("task_status"), q.value(2).toString());
-        obj.insert(QStringLiteral("task_status_text"), mapTaskStatusText(q.value(2).toString()));
-        obj.insert(QStringLiteral("operator_name"), q.value(3).toString());
-        obj.insert(QStringLiteral("occurred_at"), q.value(4).toString());
-        obj.insert(QStringLiteral("method_name"), q.value(5).toString());
-        obj.insert(QStringLiteral("remark"), q.value(6).toString());
-        out.append(obj);
-    }
-    return out;
-}
-
-QVariantMap DatabaseManager::queryEcDeviceExperimentStatistics(const QString &deviceSerial) const
-{
-    QVariantMap out;
-    out.insert(QStringLiteral("visible"), false);
-
-    const QString serial = deviceSerial.trimmed();
-    if (serial.isEmpty())
-        return out;
-
-    // Mock：按设备序列号生成稳定但不同的统计数据，便于联调 UI。
-    quint32 seed = 0;
-    for (const QChar ch : serial)
-        seed = seed * 31u + static_cast<quint32>(ch.unicode());
-
-    const auto pick = [&](int base, int spread) -> int {
-        return base + static_cast<int>(seed % static_cast<quint32>(spread + 1));
-    };
-
-    const int today = pick(3, 12);
-    const int week = pick(28, 40);
-    const int month = pick(120, 120);
-    const int total = pick(900, 800);
-    const double successRate = 96.0 + static_cast<double>(seed % 40) / 10.0;
-    const int runtimeHours = pick(1500, 1200);
-
-    out.insert(QStringLiteral("visible"), true);
-    out.insert(QStringLiteral("device_serial"), serial);
-    out.insert(QStringLiteral("today_experiments"), today);
-    out.insert(QStringLiteral("week_experiments"), week);
-    out.insert(QStringLiteral("month_experiments"), month);
-    out.insert(QStringLiteral("total_experiments"), total);
-    out.insert(QStringLiteral("success_rate"), successRate);
-    out.insert(QStringLiteral("total_runtime_hours"), runtimeHours);
-    return out;
+#endif
 }
 
 QVariantList DatabaseManager::queryEcManagementDevices() const
 {
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    if (useL1Device()) {
+        const QString ipAddress = getSetting(QStringLiteral("instrument_comm.ip_address")).trimmed();
+        return ec_host::device::ecManagementDevicesFromL1(m_instrumentControl->deviceService(), ipAddress);
+    }
+    emitStrictL1Unavailable(QStringLiteral("Device"));
+    return {};
+#else
     QVariantList out;
     const QString ipAddress = getSetting(QStringLiteral("instrument_comm.ip_address")).trimmed();
 
@@ -1356,10 +940,17 @@ QVariantList DatabaseManager::queryEcManagementDevices() const
         appendEcManagementDevicesFromDatabase(sqlDatabase(), ipAddress, &out);
 
     return out;
+#endif
 }
 
 bool DatabaseManager::deleteEcDevice(const QString &deviceSerial)
 {
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    if (useL1Device())
+        return ec_host::device::removeEcDeviceViaL1(m_instrumentControl->deviceService(), deviceSerial);
+    emitStrictL1Unavailable(QStringLiteral("Device"));
+    return false;
+#else
     const QString serial = deviceSerial.trimmed();
     if (serial.isEmpty())
         return false;
@@ -1395,6 +986,7 @@ bool DatabaseManager::deleteEcDevice(const QString &deviceSerial)
     }
 
     return attempted && ok;
+#endif
 }
 
 bool DatabaseManager::setEcActiveDeviceSerial(const QString &deviceSerial)
@@ -1424,6 +1016,84 @@ QVariantMap DatabaseManager::scanEcOnlineDevicesForAddDialog()
     ++s_scanGeneration;
 
     out.insert(QStringLiteral("accepted"), true);
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    if (useL1Device()) {
+        out.insert(QStringLiteral("devices"),
+            ec_host::device::ecOnlineScanResultsFromL1(m_instrumentControl->deviceService()));
+        return out;
+    }
+    emitStrictL1Unavailable(QStringLiteral("Device"));
+    out.insert(QStringLiteral("accepted"), false);
+    out.insert(QStringLiteral("error"), QStringLiteral("L1 设备服务未就绪"));
+    return out;
+#else
     out.insert(QStringLiteral("devices"), buildMockEcOnlineDevicesForAddDialog(s_scanGeneration));
     return out;
+#endif
+}
+
+void DatabaseManager::setUserPermissionService(bentchtop::modules::user_permission::IUserPermissionService* service)
+{
+    m_userPermission = service;
+}
+
+void DatabaseManager::setAuditLogService(bentchtop::modules::audit_log::IAuditLogService* service)
+{
+    m_auditLog = service;
+}
+
+void DatabaseManager::setSystemSettingsService(bentchtop::modules::system_settings::ISystemSettingsService* service)
+{
+    m_systemSettings = service;
+}
+
+void DatabaseManager::setInstrumentControlService(
+    bentchtop::modules::instrument_control::IInstrumentControlService* service)
+{
+    m_instrumentControl = service;
+}
+
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+void DatabaseManager::emitStrictL1Unavailable(const QString& serviceName) const
+{
+    const_cast<DatabaseManager*>(this)->errorOccurred(
+        QStringLiteral("Bentchtop L1 %1 不可用，已禁止 SQLite 业务回退").arg(serviceName));
+}
+#endif
+
+bool DatabaseManager::useL1Auth() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_userPermission != nullptr;
+#else
+    return false;
+#endif
+}
+
+bool DatabaseManager::useL1Audit() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_auditLog != nullptr;
+#else
+    return false;
+#endif
+}
+
+bool DatabaseManager::useL1Settings() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_systemSettings != nullptr && m_systemSettings->isReady();
+#else
+    return false;
+#endif
+}
+
+bool DatabaseManager::useL1Device() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_instrumentControl && m_instrumentControl->isReady()
+        && ec_host::device::isL1DeviceServiceReady(m_instrumentControl->deviceService());
+#else
+    return false;
+#endif
 }

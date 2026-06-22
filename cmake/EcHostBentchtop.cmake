@@ -68,25 +68,28 @@ if(_ec_bentchtop_platform_prefix AND NOT _ec_bentchtop_core_prefix)
 endif()
 
 if(NOT _ec_bentchtop_platform_prefix OR NOT _ec_bentchtop_core_prefix)
-    set(_ec_bentchtop_candidates
+    set(_ec_bentchtop_platform_candidates
         "${CMAKE_SOURCE_DIR}/build/bentchtop-prefix"
         "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/build/platform-prefix"
-        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/build/core-prefix"
     )
-    foreach(_candidate IN LISTS _ec_bentchtop_candidates)
+    set(_ec_bentchtop_core_candidates
+        "${CMAKE_SOURCE_DIR}/build/bentchtop-core-prefix"
+        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/build/core-prefix"
+        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSPlatformCore/build-sdk"
+    )
+    foreach(_candidate IN LISTS _ec_bentchtop_platform_candidates)
         _ec_host_has_bentchtop_platform_config("${_candidate}" _has_platform)
-        _ec_host_has_bentchtop_core_config("${_candidate}" _has_core)
         if(_has_platform AND NOT _ec_bentchtop_platform_prefix)
             set(_ec_bentchtop_platform_prefix "${_candidate}")
         endif()
+    endforeach()
+    foreach(_candidate IN LISTS _ec_bentchtop_core_candidates)
+        _ec_host_has_bentchtop_core_config("${_candidate}" _has_core)
         if(_has_core AND NOT _ec_bentchtop_core_prefix)
             set(_ec_bentchtop_core_prefix "${_candidate}")
         endif()
-        if(_ec_bentchtop_platform_prefix AND _ec_bentchtop_core_prefix)
-            break()
-        endif()
     endforeach()
-    unset(_candidate _has_platform _has_core)
+    unset(_ec_bentchtop_platform_candidates _ec_bentchtop_core_candidates _candidate _has_platform _has_core)
 endif()
 
 if(_ec_bentchtop_core_prefix)

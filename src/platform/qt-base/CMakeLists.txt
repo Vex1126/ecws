@@ -71,6 +71,18 @@ add_library(qt-base-core SHARED
     framework/src/db/PasswordHasher.cpp
     framework/src/plugins/WorkbenchModuleHost.cpp
     framework/src/plugins/WorkbenchModuleHost.h
+    framework/src/bentchtop/BentchtopShellServices.cpp
+    framework/src/bentchtop/BentchtopShellServices.h
+    framework/src/bentchtop/EcHostFuncKeyMap.cpp
+    framework/src/bentchtop/EcHostFuncKeyMap.h
+    framework/src/bentchtop/EcHostSettingsKeyMap.cpp
+    framework/src/bentchtop/EcHostSettingsKeyMap.h
+    framework/src/bentchtop/EcHostDeviceBridge.cpp
+    framework/src/bentchtop/EcHostDeviceBridge.h
+    framework/src/bentchtop/EcHostL1Bridge.cpp
+    framework/src/bentchtop/EcHostL1Bridge.h
+    framework/src/bentchtop/EcHostBentchtopStrict.cpp
+    framework/src/bentchtop/EcHostBentchtopStrict.h
     framework/src/menu/MenuCatalogModel.cpp
     framework/src/menu/MenuCatalogModel.h
     framework/src/menu/MenuJson.cpp
@@ -103,13 +115,10 @@ target_link_libraries(qt-base-core PUBLIC
 )
 target_link_libraries(qt-base-core PRIVATE LoggerDll)
 if(MS_EC_USE_BENTCHTOP_PACKAGES)
-    if(TARGET Bentchtop::Core)
-        target_link_libraries(qt-base-core PRIVATE Bentchtop::Core)
-    endif()
-    if(TARGET Bentchtop::Platform)
-        target_link_libraries(qt-base-core PRIVATE Bentchtop::Platform)
-    endif()
+    target_compile_definitions(qt-base-core PRIVATE MS_EC_USE_BENTCHTOP_PACKAGES=1)
 endif()
+include("${CMAKE_SOURCE_DIR}/cmake/EcHostLinkBentchtop.cmake")
+ec_host_link_bentchtop_shell(qt-base-core)
 if(TARGET qmlbenchtop)
     target_link_libraries(qt-base-core PRIVATE qmlbenchtop)
 endif()
@@ -254,6 +263,10 @@ add_custom_command(TARGET qt-base-core POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/config"
         "${CMAKE_BINARY_DIR}/bin/config"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/config/database"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/config/database/database_config.json"
+        "${CMAKE_BINARY_DIR}/bin/config/database/database_config.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_LIST_DIR}/../qt-log/config/logger.conf"
         "${CMAKE_BINARY_DIR}/bin/config/logger.conf"

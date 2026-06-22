@@ -1,3 +1,6 @@
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+#include "bentchtop/EcHostSettingsKeyMap.h"
+#endif
 #include "db/SettingsSchema.h"
 #include <QSqlQuery>
 #include <QSqlError>
@@ -93,7 +96,12 @@ bool initSettingsSchema(const QSqlDatabase& db)
         {"login.default_password", "CHANGEME", "login"}
     };
     for (const SettingSeed &s : settingSeeds) {
-        def.bindValue(":k", QString::fromUtf8(s.k));
+        const QString key = QString::fromUtf8(s.k);
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+        if (ec_host::settings::isLegacySettingMappedToL1(key))
+            continue;
+#endif
+        def.bindValue(":k", key);
         def.bindValue(":v", QString::fromUtf8(s.v));
         def.bindValue(":m", QString::fromUtf8(s.m));
         def.exec();

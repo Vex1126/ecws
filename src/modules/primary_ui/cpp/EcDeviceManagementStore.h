@@ -4,10 +4,11 @@
 #include <QtCore/QString>
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
-#include <atomic>
 #include <QtQml/qqmlregistration.h>
 #include <QQmlEngine>
 #include <QJSEngine>
+
+class DatabaseManager;
 
 namespace Ms {
 
@@ -30,11 +31,11 @@ public:
 
     bool databaseReady() const { return m_databaseReady; }
 
+    void bindDatabaseManager(DatabaseManager *databaseManager);
+
     Q_INVOKABLE bool ensureDatabase();
     Q_INVOKABLE bool deleteDevice(const QString &serialNumber);
     Q_INVOKABLE QVariantList loadDevicesFromDatabase();
-    Q_INVOKABLE QVariantMap queryExperimentStatistics(const QString &deviceSerial);
-    /// 添加设备弹窗：扫描局域网在线设备（mock；独占模式，忙时直接返回 busy）
     Q_INVOKABLE QVariantMap scanOnlineDevicesForAddDialog();
 
 signals:
@@ -42,14 +43,12 @@ signals:
     void databaseReadyChanged();
 
 private:
-    bool openDatabase();
-    void loadActiveDeviceId();
-    void persistActiveDeviceId();
+    void refreshActiveDeviceIdFromBackend();
+    void updateDatabaseReady();
 
+    DatabaseManager *m_databaseManager = nullptr;
     QString m_activeDeviceId;
-    QString m_connectionName;
     bool m_databaseReady = false;
-    std::atomic<bool> m_onlineDeviceScanBusy { false };
 };
 
 } // namespace Ms

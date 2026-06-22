@@ -50,7 +50,6 @@ Item {
     signal deleteDeviceRequested(var device)
 
     property string editingIp: ""
-    property var experimentStats: ({})
 
     readonly property color _mutedFg: "#64748B"
     readonly property color _rowBorder: "#E2E8F0"
@@ -59,52 +58,7 @@ Item {
 
     onSelectedDeviceIdChanged: {
         editingIp = ""
-        loadExperimentStatistics()
     }
-
-    function formatThousands(value) {
-        var num = Math.round(Number(value))
-        if (isNaN(num))
-            return "-"
-        var s = String(num)
-        return s.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-    }
-
-    function formatExperimentCount(value) {
-        return formatThousands(value) + " " + qsTr("次")
-    }
-
-    function formatSuccessRate(value) {
-        var num = Number(value)
-        if (isNaN(num))
-            return "-"
-        return num.toFixed(1) + "%"
-    }
-
-    function formatRuntimeHours(value) {
-        return formatThousands(value) + " " + qsTr("小时")
-    }
-
-    function loadExperimentStatistics() {
-        var serial = String(selectedDeviceId || "").trim()
-        if (serial.length === 0) {
-            experimentStats = {}
-            return
-        }
-
-        var stats = null
-        if (typeof databaseManager !== "undefined" && databaseManager
-                && typeof databaseManager.queryEcDeviceExperimentStatistics === "function") {
-            stats = databaseManager.queryEcDeviceExperimentStatistics(serial)
-        } else if (typeof EcDeviceManagementStore !== "undefined"
-                && typeof EcDeviceManagementStore.queryExperimentStatistics === "function") {
-            stats = EcDeviceManagementStore.queryExperimentStatistics(serial)
-        }
-
-        experimentStats = stats && stats.visible ? stats : {}
-    }
-
-    Component.onCompleted: loadExperimentStatistics()
 
     Column {
         anchors.fill: parent
@@ -586,64 +540,6 @@ Item {
                         width: parent.width
                         label: qsTr("运行时间")
                         value: !root.hasSelectedDevice ? "-" : qsTr("3小时28分钟")
-                        showBottomBorder: false
-                    }
-                }
-            }
-
-            EcDeviceSectionCard {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                title: qsTr("实验统计")
-                iconName: "activity"
-                iconColor: Theme.inesaPrimaryBlue
-
-                Column {
-                    width: parent.width
-                    spacing: 12
-
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("今日实验")
-                        value: root.experimentStats.today_experiments !== undefined
-                               ? root.formatExperimentCount(root.experimentStats.today_experiments)
-                               : "-"
-                    }
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("本周实验")
-                        value: root.experimentStats.week_experiments !== undefined
-                               ? root.formatExperimentCount(root.experimentStats.week_experiments)
-                               : "-"
-                    }
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("本月实验")
-                        value: root.experimentStats.month_experiments !== undefined
-                               ? root.formatExperimentCount(root.experimentStats.month_experiments)
-                               : "-"
-                    }
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("总实验数")
-                        value: root.experimentStats.total_experiments !== undefined
-                               ? root.formatExperimentCount(root.experimentStats.total_experiments)
-                               : "-"
-                    }
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("成功率")
-                        value: root.experimentStats.success_rate !== undefined
-                               ? root.formatSuccessRate(root.experimentStats.success_rate)
-                               : "-"
-                        valueColor: root.experimentStats.success_rate !== undefined ? root._successFg : Theme.textPrimary
-                    }
-                    EcDeviceInfoRow {
-                        width: parent.width
-                        label: qsTr("累计运行时长")
-                        value: root.experimentStats.total_runtime_hours !== undefined
-                               ? root.formatRuntimeHours(root.experimentStats.total_runtime_hours)
-                               : "-"
                         showBottomBorder: false
                     }
                 }
