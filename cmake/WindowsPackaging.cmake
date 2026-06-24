@@ -11,6 +11,8 @@ if(NOT WIN32)
     return()
 endif()
 
+find_package(Python3 COMPONENTS Interpreter QUIET)
+
 set(EC_HOST_APP_NAME "电化学工作站")
 set(EC_HOST_APP_VENDOR "上海仪电科学仪器股份有限公司")
 set(EC_HOST_APP_VERSION "3.2.1")
@@ -32,6 +34,31 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
 endif()
 
 set(_EC_PKG_DATA_DIR "${CMAKE_SOURCE_DIR}/installer/packages/com.mshost.core/data")
+
+set(_EC_MIGRATIONS_ROOT "")
+if(DEFINED BENTCHTOP_PLATFORM_DIR AND EXISTS "${BENTCHTOP_PLATFORM_DIR}/modules")
+    set(_EC_MIGRATIONS_ROOT "${BENTCHTOP_PLATFORM_DIR}/modules")
+elseif(EXISTS "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/modules")
+    set(_EC_MIGRATIONS_ROOT "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/modules")
+endif()
+
+if(TARGET daemon AND _EC_MIGRATIONS_ROOT AND Python3_EXECUTABLE)
+    set(_EC_PLATFORM_DB_SEED "${CMAKE_BINARY_DIR}/bin/config/seed/platform.db")
+    add_custom_command(
+        OUTPUT "${_EC_PLATFORM_DB_SEED}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/config/seed"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/seed_platform_db.py"
+            --migrations-root "${_EC_MIGRATIONS_ROOT}"
+            --output "${_EC_PLATFORM_DB_SEED}"
+        DEPENDS "${CMAKE_SOURCE_DIR}/scripts/seed_platform_db.py"
+        COMMENT "Generate config/seed/platform.db for offline L1 bootstrap"
+        VERBATIM
+    )
+    add_custom_target(deploy_platform_db_seed DEPENDS "${_EC_PLATFORM_DB_SEED}")
+    add_dependencies(daemon deploy_platform_db_seed)
+elseif(TARGET daemon AND MS_EC_USE_BENTCHTOP_PACKAGES)
+    message(WARNING "deploy_platform_db_seed: skip (Python3 or MSCommonSuite migrations missing)")
+endif()
 
 if(TARGET daemon)
     set(_MINGW_BIN_DIR "")
@@ -66,12 +93,25 @@ if(TARGET daemon)
             -DMINGW_BIN_DIR="${_MINGW_BIN_DIR}"
             -P "${CMAKE_SOURCE_DIR}/cmake/prune_package_data.cmake"
     )
+    if(TARGET ec_host_app_icon)
+        list(APPEND _STAGE_COMMANDS
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${EC_HOST_APP_ICON_ICO}"
+                "${CMAKE_SOURCE_DIR}/installer/config/app.ico"
+        )
+    endif()
 
     add_custom_target(stage-windows-installer
         ${_STAGE_COMMANDS}
         DEPENDS daemon
         COMMENT "Stage bin/ + Qt runtime for Windows installer (installer/packages/com.mshost.core/data)"
     )
+    if(TARGET deploy_platform_db_seed)
+        add_dependencies(stage-windows-installer deploy_platform_db_seed)
+    endif()
+    if(TARGET ec_host_app_icon)
+        add_dependencies(stage-windows-installer ec_host_app_icon)
+    endif()
 endif()
 
 # --- cmake --install rules (used by CPack NSIS; component avoids submodule install conflicts) ---
@@ -83,6 +123,24 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/bin/"
     PATTERN "*.pdb" EXCLUDE
     PATTERN "*.dll.a" EXCLUDE
 )
+
+if(_EC_MIGRATIONS_ROOT AND EXISTS "${_EC_MIGRATIONS_ROOT}/system_settings/migrations")
+    install(DIRECTORY "${_EC_MIGRATIONS_ROOT}/system_settings/migrations/"
+        DESTINATION config/migrations/system_settings
+        COMPONENT runtime
+        FILES_MATCHING PATTERN "*.sql"
+    )
+    install(DIRECTORY "${_EC_MIGRATIONS_ROOT}/user_permission/migrations/"
+        DESTINATION config/migrations/user_permission
+        COMPONENT runtime
+        FILES_MATCHING PATTERN "*.sql"
+    )
+    install(DIRECTORY "${_EC_MIGRATIONS_ROOT}/audit_log/migrations/"
+        DESTINATION config/migrations/audit_log
+        COMPONENT runtime
+        FILES_MATCHING PATTERN "*.sql"
+    )
+endif()
 
 if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     get_filename_component(_MINGW_BIN_INSTALL "${CMAKE_CXX_COMPILER}" DIRECTORY)
@@ -101,9 +159,17 @@ set(CPACK_PACKAGE_NAME "${EC_HOST_APP_NAME}")
 set(CPACK_PACKAGE_VENDOR "${EC_HOST_APP_VENDOR}")
 set(CPACK_PACKAGE_VERSION "${EC_HOST_APP_VERSION}")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Electrochemical Workstation host software")
-# NSIS 需使用反斜杠；INESA/ecws 在部分环境下会显示/创建成 INESAecws
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "INESA\\ecws")
+# NSIS InstallDir = "@ROOT@\@DIRECTORY@"（CPack 模板固定用反斜杠拼接）
+# ROOT 仅 $PROGRAMFILES64；DIRECTORY 为 INESA\ecws，避免 ROOT 里写 /INESA 被吞成 Program FilesINESA。
+set(CPACK_NSIS_INSTALL_ROOT [==[$PROGRAMFILES64]==])
+set(CPACK_PACKAGE_INSTALL_DIRECTORY [==[INESA\ecws]==])
 set(CPACK_PACKAGE_FILE_NAME "ec-host-${EC_HOST_APP_VERSION}-win64")
+
+set(_EC_LICENSE_FILE "${CMAKE_SOURCE_DIR}/installer/packages/com.mshost.core/meta/LICENSE.txt")
+if(EXISTS "${_EC_LICENSE_FILE}")
+    # NSIS 许可页显示中文须 UTF-8 BOM（见 CPack 文档 CPACK_RESOURCE_FILE_LICENSE）。
+    set(CPACK_RESOURCE_FILE_LICENSE "${_EC_LICENSE_FILE}")
+endif()
 
 set(CPACK_GENERATOR "NSIS")
 set(CPACK_NSIS_PACKAGE_NAME "${EC_HOST_APP_NAME}")
@@ -117,5 +183,17 @@ set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
 set(CPACK_PACKAGE_EXECUTABLES "${EC_HOST_DAEMON_EXE_NAME};${EC_HOST_APP_NAME}")
 set(CPACK_CREATE_DESKTOP_LINKS "${EC_HOST_DAEMON_EXE_NAME}")
 set(CPACK_NSIS_MENU_LINKS "${EC_HOST_DAEMON_EXE_NAME}.exe" "${EC_HOST_APP_NAME}")
+
+if(TARGET ec_host_app_icon)
+    # NSIS File on Windows requires native backslash paths (forward slashes fail).
+    file(TO_NATIVE_PATH "${EC_HOST_APP_ICON_BMP}" _ec_nsis_banner)
+    file(TO_NATIVE_PATH "${EC_HOST_APP_ICON_ICO}" _ec_nsis_icon)
+    string(REPLACE "\\" "\\\\" _ec_nsis_banner "${_ec_nsis_banner}")
+    string(REPLACE "\\" "\\\\" _ec_nsis_icon "${_ec_nsis_icon}")
+    set(CPACK_PACKAGE_ICON "${_ec_nsis_banner}")
+    set(CPACK_NSIS_MUI_ICON "${_ec_nsis_icon}")
+    set(CPACK_NSIS_MUI_UNIICON "${_ec_nsis_icon}")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "${EC_HOST_DAEMON_EXE_NAME}.exe")
+endif()
 
 include(CPack)

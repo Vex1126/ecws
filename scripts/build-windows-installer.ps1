@@ -1,241 +1,176 @@
-# Build ec-host Windows installer (Qt IFW preferred, CPack NSIS fallback).
-#
-# Usage:
-#   powershell -File scripts/build-windows-installer.ps1
-#   powershell -File scripts/build-windows-installer.ps1 -BuildDir build-mingw65-Release -Generator NSIS
-#
-# Environment:
-#   CMAKE_PREFIX_PATH  Qt 6.5+ root (e.g. D:/Qt/6.5.3/mingw_64)
-#   QTIFW_DIR          Qt Installer Framework root (optional; auto-detected)
-#   PATH_ADD           Extra PATH entries (optional; reads .local.env if present)
-
+# Build ec-host Windows offline installer (Qt IFW preferred, CPack NSIS fallback).
 param(
-    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$BuildDir = "",
-    [ValidateSet("IFW", "NSIS", "Auto")]
-    [string]$Generator = "Auto",
-    [switch]$SkipConfigure,
-    [switch]$SkipBuild,
-    [int]$Jobs = 0
+    [string]$BuildDir = "build-mingw65-Release",
+    [ValidateSet("Auto", "IFW", "NSIS")]
+    [string]$Generator = "Auto"
 )
 
-Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $RepoRoot
 
-function Read-LocalEnv {
-    param([string]$Root)
-    $envFile = Join-Path $Root ".local.env"
-    if (-not (Test-Path $envFile)) { return }
-    Get-Content $envFile | ForEach-Object {
-        if ($_ -match '^\s*#') { return }
-        if ($_ -match '^PATH_ADD=(.+)$') {
-            $Env:PATH = $Matches[1] + ";" + $Env:PATH
-        }
-        if ($_ -match '^CMAKE_PREFIX_PATH=(.+)$') {
-            $Env:CMAKE_PREFIX_PATH = $Matches[1]
-        }
-        if ($_ -match '^QTIFW_DIR=(.+)$') {
-            $Env:QTIFW_DIR = $Matches[1]
-        }
+function Load-DotEnv([string]$Path) {
+    if (-not (Test-Path $Path)) { return }
+    Get-Content $Path | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -eq "" -or $line.StartsWith("#")) { return }
+        $idx = $line.IndexOf("=")
+        if ($idx -lt 1) { return }
+        $key = $line.Substring(0, $idx).Trim()
+        $val = $line.Substring($idx + 1).Trim()
+        if ($val -match '^["''](.*)["'']$') { $val = $Matches[1] }
+        Set-Item -Path "Env:$key" -Value $val
     }
 }
 
-function Read-BrandConfig {
-    param([string]$Path)
-    $json = Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json
-    $version = [string]$json.app.version
-    if ($version -match '^V(.+)$') { $version = $Matches[1] }
-    return @{
-        Name = [string]$json.app.name
-        Company = [string]$json.app.company
-        Version = $version
+Load-DotEnv (Join-Path $RepoRoot ".local.env")
+
+# Installer -BuildDir overrides .local.env PROJECT_BUILD so build.py and post-steps agree.
+$env:PROJECT_BUILD = $BuildDir
+
+if ($env:PATH_ADD) {
+    $addPaths = ($env:PATH_ADD -split ";") | Where-Object { $_.Trim() -ne "" }
+    if ($addPaths.Count -gt 0) {
+        $env:PATH = ($addPaths -join ";") + ";" + $env:PATH
     }
 }
 
-function Update-IfwMetadata {
-    param(
-        [string]$InstallerRoot,
-        [hashtable]$Brand
-    )
-    $configXml = Join-Path $InstallerRoot "config\config.xml"
-    $packageXml = Join-Path $InstallerRoot "packages\com.mshost.core\meta\package.xml"
-    $today = (Get-Date).ToString("yyyy-MM-dd")
-
-    $config = [xml](Get-Content $configXml -Encoding UTF8)
-    $config.Installer.Name = $Brand.Name
-    $config.Installer.Version = $Brand.Version
-    $config.Installer.Title = "$($Brand.Name) 安装程序"
-    $config.Installer.Publisher = $Brand.Company
-    $config.Save($configXml)
-
-    $pkg = [xml](Get-Content $packageXml -Encoding UTF8)
-    $pkg.Package.DisplayName = $Brand.Name
-    $pkg.Package.Version = $Brand.Version
-    $pkg.Package.ReleaseDate = $today
-    $pkg.Save($packageXml)
+function Find-CmakeExe {
+    $cmd = Get-Command cmake -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    if ($env:PATH_ADD) {
+        foreach ($dir in ($env:PATH_ADD -split ";")) {
+            $candidate = Join-Path $dir.Trim() "cmake.exe"
+            if (Test-Path $candidate) { return $candidate }
+        }
+    }
+    $hits = Get-ChildItem -Path "D:\Qt\Tools" -Filter "cmake.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($hits) { return $hits.FullName }
+    throw "cmake not found. Add CMake to PATH_ADD in .local.env (see .local.env.example)."
 }
+
+if (-not $env:CMAKE_PREFIX_PATH) {
+    $env:CMAKE_PREFIX_PATH = "D:/Qt/6.5.3/mingw_64"
+}
+
+$env:PH_METER_BUILD_TYPE = "Release"
+$CmakeExe = Find-CmakeExe
+$CpackExe = Join-Path (Split-Path $CmakeExe -Parent) "cpack.exe"
+if (-not (Test-Path $CpackExe)) {
+    $CpackExe = "cpack"
+}
+
+Write-Host "[installer] repo=$RepoRoot build_dir=$BuildDir generator=$Generator cmake=$CmakeExe"
+
+& python (Join-Path $RepoRoot "scripts\build.py")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$BuildPath = Join-Path $RepoRoot $BuildDir
+& $CmakeExe --build $BuildPath --target deploy_platform_db_seed
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $CmakeExe --build $BuildPath --target stage-windows-installer
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$SeedDb = Join-Path $BuildPath "bin\config\seed\platform.db"
+if (-not (Test-Path $SeedDb)) {
+    Write-Error "Missing L1 seed database: $SeedDb (required for installed app UI bootstrap)"
+}
+
+if (-not (Test-Path (Join-Path $RepoRoot "logo.jpg"))) {
+    Write-Error "Missing application icon source: logo.jpg (required for installer icon)"
+}
+& $CmakeExe --build $BuildPath --target ec_host_app_icon
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# Sync IFW config version from brand-config.json
+$BrandPath = Join-Path $RepoRoot "config\brand-config.json"
+$ConfigXml = Join-Path $RepoRoot "installer\config\config.xml"
+if ((Test-Path $BrandPath) -and (Test-Path $ConfigXml)) {
+    $brand = Get-Content $BrandPath -Raw | ConvertFrom-Json
+    $ver = ($brand.app.version -replace '^V', '').Trim()
+    $name = $brand.app.name
+    $company = $brand.app.company
+    $xml = Get-Content $ConfigXml -Raw -Encoding UTF8
+    $xml = $xml -replace '(?<=<Version>)[^<]+(?=</Version>)', $ver
+    $xml = $xml -replace '(?<=<Name>)[^<]+(?=</Name>)', $name
+    $xml = $xml -replace '(?<=<Publisher>)[^<]+(?=</Publisher>)', $company
+    [System.IO.File]::WriteAllText($ConfigXml, $xml, [System.Text.UTF8Encoding]::new($false))
+}
+
+$DistDir = Join-Path $RepoRoot "dist"
+New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 function Find-BinaryCreator {
-    $candidates = @()
-    if ($Env:QTIFW_DIR) {
-        $candidates += Join-Path $Env:QTIFW_DIR "bin\binarycreator.exe"
+    if ($env:QTIFW_DIR) {
+        $p = Join-Path $env:QTIFW_DIR "bin\binarycreator.exe"
+        if (Test-Path $p) { return $p }
     }
-    $qtTools = @("D:\Qt\Tools", "C:\Qt\Tools")
-    foreach ($root in $qtTools) {
-        if (-not (Test-Path $root)) { continue }
-        $candidates += Get-ChildItem -Path $root -Directory -Filter "QtInstallerFramework*" -ErrorAction SilentlyContinue |
-            ForEach-Object { Join-Path $_.FullName "bin\binarycreator.exe" }
-    }
-    foreach ($path in $candidates) {
-        if ($path -and (Test-Path $path)) { return $path }
-    }
+    $cmd = Get-Command binarycreator -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $hits = Get-ChildItem -Path "D:\Qt\Tools" -Filter "binarycreator.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($hits) { return $hits.FullName }
     return $null
 }
-
-function Find-Makensis {
-    if (Get-Command makensis -ErrorAction SilentlyContinue) {
-        return (Get-Command makensis).Source
-    }
-    $candidates = @(
-        "C:\Program Files (x86)\NSIS\makensis.exe",
-        "C:\Program Files\NSIS\makensis.exe"
-    )
-    foreach ($path in $candidates) {
-        if (Test-Path $path) { return $path }
-    }
-    return $null
-}
-
-function Require-File {
-    param([string]$Path, [string]$Label)
-    if (-not (Test-Path $Path)) {
-        throw "Missing $Label : $Path"
-    }
-}
-
-Read-LocalEnv -Root $RepoRoot
-
-if (-not $BuildDir) {
-    $BuildDir = Join-Path $RepoRoot "build-mingw65-Release"
-}
-if (-not $Env:CMAKE_PREFIX_PATH) {
-    $Env:CMAKE_PREFIX_PATH = "D:/Qt/6.5.3/mingw_64"
-}
-if ($Jobs -le 0) {
-    $Jobs = [Math]::Max(1, [Environment]::ProcessorCount)
-}
-
-$brandPath = Join-Path $RepoRoot "config\brand-config.json"
-Require-File $brandPath "brand-config.json"
-$brand = Read-BrandConfig -Path $brandPath
-
-$installerRoot = Join-Path $RepoRoot "installer"
-$pkgDataDir = Join-Path $installerRoot "packages\com.mshost.core\data"
-$distDir = Join-Path $RepoRoot "dist"
-New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-
-Update-IfwMetadata -InstallerRoot $installerRoot -Brand $brand
-
-Write-Host "=== ec-host Windows installer ==="
-Write-Host "App: $($brand.Name) $($brand.Version)"
-Write-Host "BuildDir: $BuildDir"
-Write-Host "Generator: $Generator"
-
-if (-not $SkipConfigure) {
-    Write-Host "Configuring Release..."
-    & cmake -G Ninja -S $RepoRoot -B $BuildDir `
-        -DCMAKE_BUILD_TYPE=Release `
-        -DCMAKE_PREFIX_PATH=$Env:CMAKE_PREFIX_PATH
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
-if (-not $SkipBuild) {
-    Write-Host "Building daemon target..."
-    & cmake --build $BuildDir --parallel $Jobs --target daemon
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    Write-Host "Staging installer payload..."
-    & cmake --build $BuildDir --target stage-windows-installer
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
-$daemonExe = if ($Env:EC_HOST_DAEMON_EXE_NAME) { $Env:EC_HOST_DAEMON_EXE_NAME } else { "ecws-daemon" }
-Require-File (Join-Path $pkgDataDir "$daemonExe.exe") "staged daemon executable"
 
 $useIfw = $false
-$useNsis = $false
-switch ($Generator) {
-    "IFW" { $useIfw = $true }
-    "NSIS" { $useNsis = $true }
-    default {
-        if (Find-BinaryCreator) { $useIfw = $true }
-        elseif (Find-Makensis) { $useNsis = $true }
-        else { $useIfw = $true }
-    }
-}
-
-$artifact = ""
-
-if ($useIfw) {
-    $binaryCreator = Find-BinaryCreator
-    if (-not $binaryCreator) {
-        if ($Generator -eq "IFW") {
-            throw "binarycreator.exe not found. Install Qt Installer Framework or set QTIFW_DIR."
+if ($Generator -eq "IFW" -or $Generator -eq "Auto") {
+    $bc = Find-BinaryCreator
+    if ($bc) {
+        $useIfw = $true
+        $ver = "3.2.1"
+        if (Test-Path $BrandPath) {
+            $ver = ((Get-Content $BrandPath -Raw | ConvertFrom-Json).app.version -replace '^V', '').Trim()
         }
-        Write-Warning "Qt IFW not found; falling back to CPack NSIS."
-        $useNsis = $true
-    } else {
-        $offlineName = "ec-host-$($brand.Version)-win64-offline.exe"
-        $offlinePath = Join-Path $distDir $offlineName
-        Write-Host "Creating Qt IFW offline installer via $binaryCreator ..."
-        & $binaryCreator `
-            --offline-only `
-            -c (Join-Path $installerRoot "config\config.xml") `
-            -p (Join-Path $installerRoot "packages") `
-            $offlinePath
+        $OutExe = Join-Path $DistDir "ec-host-$ver-win64-offline.exe"
+        Write-Host "[installer] Qt IFW: $bc -> $OutExe"
+        & $bc --offline-only `
+            -c (Join-Path $RepoRoot "installer\config\config.xml") `
+            -p (Join-Path $RepoRoot "installer\packages") `
+            $OutExe
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        $artifact = $offlinePath
+        Write-Host "[installer] OK: $OutExe"
+        exit 0
     }
+    if ($Generator -eq "IFW") {
+        Write-Error "Qt Installer Framework (binarycreator) not found. Set QTIFW_DIR or install IFW."
+    }
+    Write-Host "[installer] IFW not found, falling back to CPack NSIS"
 }
 
-if ($useNsis -and -not $artifact) {
-    $makensis = Find-Makensis
-    if (-not $makensis -and $Generator -eq "NSIS") {
-        throw "makensis.exe not found. Install NSIS or use -Generator IFW."
+$ver = "3.2.1"
+if (Test-Path $BrandPath) {
+    $ver = ((Get-Content $BrandPath -Raw | ConvertFrom-Json).app.version -replace '^V', '').Trim()
+}
+$OutExe = Join-Path $DistDir "ec-host-$ver-win64.exe"
+$StagedExe = Join-Path $BuildPath "_CPack_Packages\win64\NSIS\ec-host-$ver-win64.exe"
+
+if (Test-Path $OutExe) {
+    Write-Host "[installer] removing previous package: $OutExe"
+    Remove-Item $OutExe -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
+}
+New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+$DistPrefix = ($DistDir -replace '\\', '/') + '/'
+
+Push-Location $BuildPath
+try {
+    Write-Host "[installer] CPack NSIS -> $OutExe"
+    & $CpackExe -G NSIS -C Release `
+        -D "CPACK_PACKAGE_FILE_NAME=ec-host-$ver-win64" `
+        -D "CPACK_OUTPUT_FILE_PREFIX=$DistPrefix"
+    if ($LASTEXITCODE -ne 0 -and (Test-Path $StagedExe)) {
+        Write-Host "[installer] WARN: CPack copy failed; fallback copy from $StagedExe"
+        Copy-Item -Path $StagedExe -Destination $OutExe -Force
+        if (Test-Path $OutExe) { $LASTEXITCODE = 0 }
     }
-    Write-Host "Creating CPack NSIS installer..."
-    $stagePrefix = Join-Path $BuildDir "package-stage"
-    if (Test-Path $stagePrefix) {
-        Remove-Item -Recurse -Force $stagePrefix
-    }
-    & cmake --install $BuildDir --prefix $stagePrefix --component runtime
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    Push-Location $BuildDir
-    try {
-        & cpack -G NSIS -C Release
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    } finally {
-        Pop-Location
-    }
-
-    $cpackArtifacts = Get-ChildItem -Path $BuildDir -Filter "ec-host-*.exe" |
-        Sort-Object LastWriteTime -Descending
-    if (-not $cpackArtifacts) {
-        $cpackArtifacts = Get-ChildItem -Path $BuildDir -Filter "*.exe" |
-            Where-Object { $_.Name -match "电化学|ec-host" } |
-            Sort-Object LastWriteTime -Descending
-    }
-    if (-not $cpackArtifacts) {
-        throw "CPack did not produce an NSIS installer exe in $BuildDir"
-    }
-    $artifact = $cpackArtifacts[0].FullName
-    $dest = Join-Path $distDir $cpackArtifacts[0].Name
-    Copy-Item -Force $artifact $dest
-    $artifact = $dest
+}
+finally {
+    Pop-Location
 }
 
-Write-Host ""
-Write-Host "=== Installer ready ==="
-Write-Host $artifact
-Get-Item $artifact | Format-List Name, Length, LastWriteTime
+if (-not (Test-Path $OutExe)) {
+    Write-Error "Installer not found: $OutExe (staged: $StagedExe)"
+}
+
+Write-Host "[installer] OK: $OutExe"

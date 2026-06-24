@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
 #ifdef MS_EC_USE_BENTCHTOP_PACKAGES
     const QString dbPath = ec_host::bentchtop::resolveOverlayDbPath(appDir);
     const auto boot = ec_host::bentchtop::bootstrapPrimaryRuntime(
-        bentchtopServices, databaseManager, configRoot, dbPath);
+        bentchtopServices, databaseManager, appDir, dbPath);
     if (!boot.ok) {
         Logger_ErrorM("system", "qt-base", "Primary runtime bootstrap failed: %s", qPrintable(boot.errorMessage));
         Logger_Flush();

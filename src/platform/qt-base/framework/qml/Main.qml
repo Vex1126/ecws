@@ -47,6 +47,14 @@ ApplicationWindow {
         y = Math.round((Screen.height - height) / 2)
     }
 
+  /// Windows：从 Hidden 直接设 Maximized 有时窗口仍不可见，须先 Windowed 再切目标状态。
+    function revealWindow(targetVisibility) {
+        if (visibility === Window.Hidden && targetVisibility !== Window.Hidden)
+            visibility = Window.Windowed
+        if (visibility !== targetVisibility)
+            visibility = targetVisibility
+    }
+
     function applyWindowMode() {
         if (appFlow === 2) {
             flags = mainShellFramelessFlags
@@ -55,8 +63,7 @@ ApplicationWindow {
             maximumWidth = 16777215
             minimumHeight = authWindowHeight
             maximumHeight = 16777215
-            if (visibility !== Window.Maximized)
-                visibility = Window.Maximized
+            revealWindow(Window.Maximized)
             return
         }
         if (appFlow === 1) {
@@ -66,14 +73,12 @@ ApplicationWindow {
             maximumWidth = 16777215
             minimumHeight = authWindowHeight
             maximumHeight = 16777215
-            if (visibility !== Window.Maximized)
-                visibility = Window.Maximized
+            revealWindow(Window.Maximized)
             return
         }
         // 欢迎页：固定 800×500 居中
         flags = authWindowFlags
-        if (visibility !== Window.Windowed)
-            visibility = Window.Windowed
+        revealWindow(Window.Windowed)
         width = authWindowWidth
         height = authWindowHeight
         minimumWidth = authWindowWidth
@@ -100,6 +105,9 @@ ApplicationWindow {
 
     onAppFlowChanged: {
         applyWindowMode()
+        Qt.callLater(function() {
+            rootWindow.requestActivate()
+        })
         if (appFlow === 2) {
             Qt.callLater(refreshNavAccess)
             if (typeof hostSession !== "undefined" && hostSession)

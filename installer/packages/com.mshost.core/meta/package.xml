@@ -3,11 +3,11 @@
   <DisplayName>电化学工作站</DisplayName>
   <Description>电化学工作站主机软件（ecws-daemon 及全部运行时模块）</Description>
   <Version>3.2.1</Version>
-  <ReleaseDate>2026-06-10</ReleaseDate>
+  <ReleaseDate>2026-06-22</ReleaseDate>
   <Default>true</Default>
   <ForcedInstallation>true</ForcedInstallation>
   <Script>installscript.qs</Script>
   <Licenses>
-    <License name="Copyright" file="LICENSE.txt" />
+    <License name="软件许可协议（中文版）" file="LICENSE.txt" />
   </Licenses>
 </Package>

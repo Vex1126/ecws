@@ -32,6 +32,10 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # 静态库与导入库放到 lib/，避免与运行时 DLL 混放
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
+if(WIN32)
+    include("${CMAKE_SOURCE_DIR}/cmake/WindowsAppIcon.cmake")
+endif()
+
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg)
 find_package(Qt6 6.5 QUIET COMPONENTS LinguistTools)
 

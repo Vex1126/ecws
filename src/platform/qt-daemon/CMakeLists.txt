@@ -265,6 +265,10 @@ set_target_properties(daemon PROPERTIES
     OUTPUT_NAME "${EC_HOST_DAEMON_EXE_NAME}"
 )
 
+if(WIN32)
+    ec_host_apply_windows_app_icon(daemon)
+endif()
+
 # QML 调试器 / Inspector（WelcomeView 等在 --child=primary-host 子进程内加载）
 target_compile_definitions(daemon PRIVATE
     $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>

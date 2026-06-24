@@ -1,9 +1,9 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <Installer>
-  <Name>电化学工作站</Name>
+  <Name>鐢靛寲瀛﹀伐浣滅珯</Name>
   <Version>3.2.1</Version>
   <Title>电化学工作站 瀹夎绋嬪簭</Title>
-  <Publisher>上海仪电科学仪器股份有限公司</Publisher>
+  <Publisher>涓婃捣浠數绉戝浠櫒鑲′唤鏈夐檺鍏徃</Publisher>
   <ProductUrl>https://www.inesa.com</ProductUrl>
   <StartMenuDir>INESA</StartMenuDir>
   <TargetDir>@ApplicationsDir@/INESA/ecws</TargetDir>
@@ -12,6 +12,7 @@
   <WizardDefaultHeight>480</WizardDefaultHeight>
   <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
   <AllowSpaceInPath>true</AllowSpaceInPath>
+  <InstallerApplicationIcon>app</InstallerApplicationIcon>
   <MaintenanceToolName>maintenancetool</MaintenanceToolName>
   <SupportsModify>true</SupportsModify>
   <ControlScript>controller.js</ControlScript>

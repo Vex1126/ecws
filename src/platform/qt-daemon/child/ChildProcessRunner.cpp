@@ -604,11 +604,9 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         const QString configRoot = appDir + QStringLiteral("/config");
         m_bentchtopServices = std::make_unique<BentchtopShellServices>();
 #ifdef MS_EC_USE_BENTCHTOP_PACKAGES
-        QString dbDir = resolveWritableDbDirectory();
-        QDir().mkpath(dbDir);
-        const QString dbPath = QDir(dbDir).filePath(QStringLiteral("qtbase.db"));
+        const QString dbPath = ec_host::bentchtop::resolveOverlayDbPath(appDir);
         const auto boot = ec_host::bentchtop::bootstrapPrimaryRuntime(
-            *m_bentchtopServices, *m_qtBaseDb, configRoot, dbPath);
+            *m_bentchtopServices, *m_qtBaseDb, appDir, dbPath);
         if (!boot.ok) {
             Logger_ErrorM("system", "ChildProcessRunner", "Primary runtime bootstrap failed: %s",
                           qPrintable(boot.errorMessage));
@@ -758,10 +756,24 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     }
 
     QObject* root = roots.first();
-    if (auto* w = qobject_cast<QQuickWindow*>(root))
-        w->setVisible(m_config.windowVisible);
-    else if (root)
+    if (auto* w = qobject_cast<QQuickWindow*>(root)) {
+        if (m_config.windowVisible) {
+            w->showMaximized();
+            w->raise();
+            w->requestActivate();
+#ifdef Q_OS_WIN
+            if (WId wid = w->winId()) {
+                HWND h = reinterpret_cast<HWND>(wid);
+                if (h)
+                    SetForegroundWindow(h);
+            }
+#endif
+        } else {
+            w->setVisible(false);
+        }
+    } else if (root) {
         root->setProperty("visible", m_config.windowVisible);
+    }
 
     Logger_InfoM("system", "ChildProcessRunner", "QML shell loaded OK: %s %s rootMetaObject: %s",
         qPrintable(uri), qPrintable(mainName), root ? root->metaObject()->className() : "null");

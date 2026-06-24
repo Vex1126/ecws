@@ -11,15 +11,19 @@ Component.prototype.createOperations = function()
     var targetDir = installer.value("TargetDir");
     var startMenuDir = installer.value("StartMenuDir");
     var appName = "电化学工作站";
-    var exePath = targetDir + "/host-daemon.exe";
+    var exePath = targetDir + "/ecws-daemon.exe";
 
     component.addOperation("CreateShortcut", exePath,
         startMenuDir + "/" + appName + ".lnk",
         "workingDirectory=" + targetDir,
+        "iconPath=" + exePath,
+        "iconId=0",
         "description=" + appName);
 
     component.addOperation("CreateShortcut", exePath,
         "@DesktopDir@/" + appName + ".lnk",
         "workingDirectory=" + targetDir,
+        "iconPath=" + exePath,
+        "iconId=0",
         "description=" + appName);
 }

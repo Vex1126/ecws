@@ -296,6 +296,8 @@ int main(int argc, char *argv[])
         QQuickStyle::setStyle(QStringLiteral("Basic"));
         QGuiApplication app(argc, argv);
         app.setApplicationName(DaemonIdentityLoader::loadFromAppDir().executableBasename);
+        app.setOrganizationName(QStringLiteral("INESA"));
+        app.setOrganizationDomain(QStringLiteral("inesa.com"));
 
         bootstrapProcessLogger(childName);
         AppI18n::installTranslators(&app, AppI18n::resolvedLocale());
@@ -370,6 +372,8 @@ int main(int argc, char *argv[])
     writeStartupLog("creating QGuiApplication");
     QGuiApplication app(argc, argv);
     app.setApplicationName(DaemonIdentityLoader::loadFromAppDir().executableBasename);
+    app.setOrganizationName(QStringLiteral("INESA"));
+    app.setOrganizationDomain(QStringLiteral("inesa.com"));
     /* 须在 QGuiApplication 之后取 pid；带 pid 便于与 slave 交错输出时判断 moveToThread 来源 */
     fprintf(stderr, "[DAEMON] Starting master/slave daemon (pid=%lld)...\n",
             static_cast<long long>(app.applicationPid()));
