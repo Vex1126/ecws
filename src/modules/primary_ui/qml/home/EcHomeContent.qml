@@ -293,12 +293,6 @@ Item {
                     width: parent.width
                     onFeatureAction: function(actionId) { root.handleHomeAction(actionId) }
                 }
-
-                EcHomeDevicePanel {
-                    width: parent.width
-                    devices: root.deviceRows
-                    onActionTriggered: function(actionId) { root.handleHomeAction(actionId) }
-                }
             }
         }
     }
