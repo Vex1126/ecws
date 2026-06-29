@@ -48,6 +48,29 @@ if(COMMAND qt_policy)
     endif()
 endif()
 
+# PDFium (embedded help PDF): local-first logic in third_party/cmake/FetchPdfium.cmake
+set(PDFIUM_ROOT "" CACHE PATH "Optional: PDFium tree root containing PDFiumConfig.cmake")
+set(EC_HOST_PDFIUM_LOCAL_DIR "" CACHE PATH "Optional: local PDFium tree containing PDFiumConfig.cmake")
+option(EC_HOST_USE_PDFIUM "Try to find/download and link PDFium for help PDF" ON)
+option(EC_HOST_REQUIRE_PDFIUM "Fail configure when EC_HOST_USE_PDFIUM=ON but PDFium is not found" OFF)
+set(INESA_APP_USE_PDFIUM ${EC_HOST_USE_PDFIUM})
+set(INESA_APP_PDFIUM_LOCAL_DIR "${EC_HOST_PDFIUM_LOCAL_DIR}")
+set(INESA_APP_REQUIRE_PDFIUM ${EC_HOST_REQUIRE_PDFIUM})
+
+add_subdirectory(third_party)
+
+if(EC_HOST_REQUIRE_PDFIUM AND EC_HOST_USE_PDFIUM AND NOT EC_HOST_HAVE_PDFIUM)
+    message(FATAL_ERROR
+        "EC_HOST_REQUIRE_PDFIUM=ON but PDFium was not found. "
+        "Set PDFIUM_ROOT, EC_HOST_PDFIUM_LOCAL_DIR, or disable EC_HOST_USE_PDFIUM.")
+endif()
+
+if(EC_HOST_HAVE_PDFIUM)
+    message(STATUS "PDFium: EC_HOST_HAVE_PDFIUM=ON (help PDF viewer enabled)")
+else()
+    message(STATUS "PDFium: EC_HOST_HAVE_PDFIUM=OFF (help PDF placeholder only)")
+endif()
+
 # ============================================
 # Platform layer (shell/daemon/QML compat; formerly qt_commons)
 # Consumes BentchtopCore + BentchtopPlatform when MS_EC_USE_BENTCHTOP_PACKAGES=ON

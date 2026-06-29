@@ -1,6 +1,6 @@
 # bblanchon/pdfium-binaries prebuilt layout (PDFiumConfig.cmake).
 # Priority: PDFIUM_ROOT -> INESA_APP_PDFIUM_LOCAL_DIR ->
-#   third_party/pdfium-prebuilt/<tag> if already present -> else download to third_party/_fetch and extract.
+#   third_party/pdfium-prebuilt/<tag> if already present and complete -> else download to third_party/_fetch and extract.
 
 set(PDFIUM_FOUND FALSE)
 
@@ -54,6 +54,24 @@ else()
     set(_pdfium_default_root "${CMAKE_SOURCE_DIR}/third_party/pdfium-prebuilt/${_pdfium_tag_slug}/${_pdfium_dir_key}")
 endif()
 
+function(_pdfium_prebuilt_has_library config_dir out_var)
+    set(_has_lib FALSE)
+    if(WIN32)
+        if(EXISTS "${config_dir}/bin/pdfium.dll" AND EXISTS "${config_dir}/lib/pdfium.dll.lib")
+            set(_has_lib TRUE)
+        endif()
+    elseif(APPLE)
+        if(EXISTS "${config_dir}/lib/libpdfium.dylib")
+            set(_has_lib TRUE)
+        endif()
+    else()
+        if(EXISTS "${config_dir}/lib/libpdfium.so")
+            set(_has_lib TRUE)
+        endif()
+    endif()
+    set(${out_var} ${_has_lib} PARENT_SCOPE)
+endfunction()
+
 set(_pdfium_extract_dir "")
 set(_pdfium_need_download FALSE)
 
@@ -64,8 +82,15 @@ elseif(INESA_APP_PDFIUM_LOCAL_DIR AND EXISTS "${INESA_APP_PDFIUM_LOCAL_DIR}/PDFi
     set(_pdfium_extract_dir "${INESA_APP_PDFIUM_LOCAL_DIR}")
     message(STATUS "PDFium: using INESA_APP_PDFIUM_LOCAL_DIR (local): ${_pdfium_extract_dir}")
 elseif(EXISTS "${_pdfium_default_root}/PDFiumConfig.cmake")
-    set(_pdfium_extract_dir "${_pdfium_default_root}")
-    message(STATUS "PDFium: using existing tree under third_party/pdfium-prebuilt (local, skip download)")
+    _pdfium_prebuilt_has_library("${_pdfium_default_root}" _pdfium_lib_ok)
+    if(_pdfium_lib_ok)
+        set(_pdfium_extract_dir "${_pdfium_default_root}")
+        message(STATUS "PDFium: using existing tree under third_party/pdfium-prebuilt (local, skip download)")
+    else()
+        set(_pdfium_extract_dir "${_pdfium_default_root}")
+        set(_pdfium_need_download TRUE)
+        message(STATUS "PDFium: PDFiumConfig.cmake present but library binary missing; will download and extract under ${_pdfium_extract_dir}")
+    endif()
 else()
     set(_pdfium_extract_dir "${_pdfium_default_root}")
     set(_pdfium_need_download TRUE)
@@ -217,8 +242,14 @@ if(NOT EXISTS "${_pdfium_extract_dir}/PDFiumConfig.cmake")
     return()
 endif()
 
-# Do not call find_package(PDFium) here: it runs under third_party/ scope and the imported target "pdfium"
-# is not visible to add_subdirectory(src). Root CMakeLists.txt calls find_package after third_party/.
+_pdfium_prebuilt_has_library("${_pdfium_extract_dir}" _pdfium_lib_final)
+if(NOT _pdfium_lib_final)
+    message(WARNING "PDFium: PDFiumConfig.cmake found at ${_pdfium_extract_dir} but library binary is still missing. "
+        "Delete third_party/_fetch/*.tgz and reconfigure with network, or set PDFIUM_ROOT.")
+    return()
+endif()
 
+# Do not call find_package(PDFium) here: imported target "pdfium" must be created in qt-base scope.
+set(INESA_APP_PDFIUM_ROOT "${_pdfium_extract_dir}" PARENT_SCOPE)
 set(INESA_APP_PDFIUM_ROOT "${_pdfium_extract_dir}" CACHE INTERNAL "PDFium prebuilt root")
 set(PDFIUM_FOUND TRUE)

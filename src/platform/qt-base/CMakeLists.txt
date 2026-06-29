@@ -5,30 +5,12 @@ set(CMAKE_CXX_STANDARD 17)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Quick QuickControls2 Network Sql Svg)
 
-set(PDFIUM_ROOT "" CACHE PATH "Optional: PDFium tree root containing PDFiumConfig.cmake")
-set(EC_HOST_PDFIUM_LOCAL_DIR "" CACHE PATH "Optional: local PDFium tree containing PDFiumConfig.cmake")
-option(EC_HOST_USE_PDFIUM "Try to find/download and link PDFium for help PDF" ON)
-option(EC_HOST_REQUIRE_PDFIUM "Fail configure when EC_HOST_USE_PDFIUM=ON but PDFium is not found" OFF)
-
-set(EC_HOST_HAVE_PDFIUM OFF)
-if(EC_HOST_USE_PDFIUM)
-    set(INESA_APP_USE_PDFIUM ON)
-    set(INESA_APP_PDFIUM_LOCAL_DIR "${EC_HOST_PDFIUM_LOCAL_DIR}")
-    include("${CMAKE_CURRENT_LIST_DIR}/cmake/FetchPdfium.cmake")
-    if(PDFIUM_FOUND AND INESA_APP_PDFIUM_ROOT)
-        find_package(PDFium CONFIG REQUIRED PATHS "${INESA_APP_PDFIUM_ROOT}" NO_DEFAULT_PATH)
-        set(EC_HOST_HAVE_PDFIUM ON)
+# PDFium options and fetch live in root third_party/; imported target created here for qt-base-core.
+if(EC_HOST_USE_PDFIUM AND EC_HOST_HAVE_PDFIUM)
+    if(NOT DEFINED INESA_APP_PDFIUM_ROOT OR INESA_APP_PDFIUM_ROOT STREQUAL "")
+        message(FATAL_ERROR "EC_HOST_HAVE_PDFIUM=ON but INESA_APP_PDFIUM_ROOT is empty.")
     endif()
-endif()
-if(EC_HOST_REQUIRE_PDFIUM AND EC_HOST_USE_PDFIUM AND NOT EC_HOST_HAVE_PDFIUM)
-    message(FATAL_ERROR
-        "EC_HOST_REQUIRE_PDFIUM=ON but PDFium was not found. "
-        "Set PDFIUM_ROOT, EC_HOST_PDFIUM_LOCAL_DIR, or disable EC_HOST_USE_PDFIUM.")
-endif()
-if(EC_HOST_HAVE_PDFIUM)
-    message(STATUS "PDFium: EC_HOST_HAVE_PDFIUM=ON (help PDF viewer enabled)")
-else()
-    message(STATUS "PDFium: EC_HOST_HAVE_PDFIUM=OFF (help PDF placeholder only)")
+    find_package(PDFium CONFIG REQUIRED PATHS "${INESA_APP_PDFIUM_ROOT}" NO_DEFAULT_PATH)
 endif()
 
 set(_QT_BASE_PDF_SOURCES
