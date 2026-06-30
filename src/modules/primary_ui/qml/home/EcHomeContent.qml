@@ -8,6 +8,7 @@ import Ms.MethodLibrary 1.0 as MethodLibrary
 import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
 import Ms.RealtimeMonitor 1.0 as RealtimeMonitor
 import Ms.DataProcessing 1.0 as DataProcessing
+import Ms.ECControl 1.0 as ECControl
 import QmlBenchtop 1.0
 
 Item {
@@ -17,6 +18,7 @@ Item {
     property var deviceRows: []
     property bool sidebarCollapsed: false
     property string currentCenterPage: "home"
+    property string methodLibraryViewMode: "all"
     readonly property int onlineDeviceCount: {
         var count = 0
         for (var i = 0; i < deviceRows.length; ++i) {
@@ -53,14 +55,34 @@ Item {
         case "proc_explorer": return "data_processing"
         case "proc_quantitative": return "data_processing"
         case "global_settings": return "global_settings"
-        case "acq_ms_method": return "method_library"
+        case "acq_ms_method":
+            methodLibraryViewMode = "all"
+            return "method_library"
         case "acq_sequence": return "experiments_seq"
         case "quick_realtime_monitor": return "realtime_monitor"
+        case "acq_ms_tune":
+            return "ec_control"
         default: return ""
         }
     }
 
+    function showNotImplementedHint(featureLabel) {
+        notImplementedDialog.title = qsTr("提示")
+        notImplementedDialog.type = "info"
+        notImplementedDialog.message = qsTr("「%1」功能暂未实现，敬请期待。").arg(featureLabel)
+        notImplementedDialog.detailText = ""
+        notImplementedDialog.open()
+    }
+
     function handleHomeAction(actionId) {
+        if (actionId === "ec_control") {
+            showNotImplementedHint(qsTr("控制动作"))
+            return
+        }
+        if (actionId === "exp_macro") {
+            showNotImplementedHint(qsTr("宏命令"))
+            return
+        }
         var page = centerPageForAction(actionId)
         if (page.length > 0) {
             currentCenterPage = page
@@ -152,6 +174,7 @@ Item {
                         case "eis_workspace": return eisWorkspaceComponent
                         case "global_settings": return globalSettingsComponent
                         case "method_library": return methodLibraryComponent
+                        case "ec_control": return ecControlComponent
                         case "experiments_seq": return experimentsSeqComponent
                         case "realtime_monitor": return realtimeMonitorComponent
                         case "data_processing": return dataProcessingComponent
@@ -221,7 +244,16 @@ Item {
 
         MethodLibrary.MainView {
             anchors.fill: parent
+            viewMode: root.methodLibraryViewMode
             onBackRequested: root.currentCenterPage = "home"
+        }
+    }
+
+    Component {
+        id: ecControlComponent
+
+        ECControl.MainView {
+            anchors.fill: parent
         }
     }
 
@@ -295,6 +327,14 @@ Item {
                 }
             }
         }
+    }
+
+    TipsDialog {
+        id: notImplementedDialog
+        parent: Overlay.overlay || root
+        showCancel: false
+        confirmText: qsTr("知道了")
+        dialogWidth: 440
     }
 }
 

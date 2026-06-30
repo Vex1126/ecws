@@ -117,6 +117,35 @@ Item {
         equipmentTelemetryFlushTimer.start()
     }
 
+    function _ecHomeContentItem() {
+        var pageHost = workPageLoader.item
+        if (!pageHost)
+            return null
+        if (pageHost.ecHomeContent !== undefined)
+            return pageHost.ecHomeContent
+        if (typeof pageHost.handleHomeAction === "function")
+            return pageHost
+        return null
+    }
+
+    function _navigateEcHomeContent(aid) {
+        if (String(_activePageRole) !== "home" && tabModel) {
+            for (var i = 0; i < tabModel.count; ++i) {
+                var row = tabModel.get(i)
+                if (row && String(row.page) === "home") {
+                    if (chromeStrip)
+                        chromeStrip.currentIndex = i
+                    break
+                }
+            }
+        }
+        var home = _ecHomeContentItem()
+        if (!home || typeof home.handleHomeAction !== "function")
+            return false
+        home.handleHomeAction(aid)
+        return true
+    }
+
     function handleHomeFeature(aid) {
         var w = wsRoot.host
         if (aid === "quick_new_experiment") {
@@ -131,6 +160,10 @@ Item {
         if (aid === "home_device_ms_detail" || aid === "home_device_lc_detail") {
             wsRoot._queueEquipmentTelemetryFromHomeAid(aid)
             return
+        }
+        if (aid === "acq_ms_tune" || aid === "ec_control" || aid === "exp_macro") {
+            if (_navigateEcHomeContent(aid))
+                return
         }
         if (aid === "acq_ms_tune") {
             openWorkTab("tune", qsTr("调谐校准"))
@@ -190,6 +223,8 @@ Item {
             return
         }
         if (aid === "exp_setup" || aid === "exp_macro") {
+            if (aid === "exp_macro" && _navigateEcHomeContent(aid))
+                return
             openWorkTab("settings", qsTr("系统设置"))
             return
         }
@@ -204,6 +239,7 @@ Item {
         id: compHomeView
         Item {
             anchors.fill: parent
+            property alias ecHomeContent: primaryHomeLoader.item
 
             Loader {
                 id: primaryHomeLoader
@@ -285,6 +321,12 @@ Item {
                     sink( { "o": "openWorkTab", "p": "ops_debug", "t": qsTr("设备调试 / 连接") } )
                     return
                 }
+                if (aid === "acq_ms_tune" || aid === "ec_control" || aid === "exp_macro") {
+                    if (tearoutHomeLoader.item && typeof tearoutHomeLoader.item.handleHomeAction === "function") {
+                        tearoutHomeLoader.item.handleHomeAction(aid)
+                        return
+                    }
+                }
                 if (aid === "acq_ms_tune") {
                     sink( { "o": "openWorkTab", "p": "tune", "t": qsTr("调谐校准") } )
                     return
@@ -309,6 +351,11 @@ Item {
                     return
                 }
                 if (aid === "exp_setup" || aid === "exp_macro") {
+                    if (aid === "exp_macro" && tearoutHomeLoader.item
+                            && typeof tearoutHomeLoader.item.handleHomeAction === "function") {
+                        tearoutHomeLoader.item.handleHomeAction(aid)
+                        return
+                    }
                     sink( { "o": "openWorkTab", "p": "settings", "t": qsTr("系统设置") } )
                     return
                 }
