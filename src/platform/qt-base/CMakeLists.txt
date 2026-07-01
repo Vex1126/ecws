@@ -65,6 +65,10 @@ add_library(qt-base-core SHARED
     framework/src/bentchtop/EcHostL1Bridge.h
     framework/src/bentchtop/EcHostBentchtopStrict.cpp
     framework/src/bentchtop/EcHostBentchtopStrict.h
+    framework/src/bentchtop/EcHostShellBackends.cpp
+    framework/src/bentchtop/EcHostShellBackends.h
+    framework/src/EcHostPlatformResources.cpp
+    framework/src/EcHostPlatformResources.h
     framework/src/menu/MenuCatalogModel.cpp
     framework/src/menu/MenuCatalogModel.h
     framework/src/menu/MenuJson.cpp
@@ -142,6 +146,7 @@ endif()
 set_target_properties(qt-base-core PROPERTIES
     OUTPUT_NAME "qt-base"
     AUTOMOC ON
+    AUTORCC ON
 )
 
 # MinGW 默认会加 lib 前缀，与配置中的 qt-base.dll 及子进程加载约定一致
@@ -150,6 +155,10 @@ if(MINGW)
 endif()
 
 set_target_properties(qt-base-core PROPERTIES AUTOMOC ON)
+
+target_sources(qt-base-core PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons.qrc
+)
 
 set_source_files_properties(
     framework/qml/Theme.qml
@@ -211,31 +220,16 @@ qt_add_qml_module(qt-base-core
         framework/qml/home/InesaSequenceWorkTab.qml
         framework/qml/home/InesaQuickNewProjectDialog.qml
         framework/qml/shared/HomeSharedState.js
-        user/qml/views/UserManagementView.qml
         user/qml/views/RoleManagementView.qml
-        settings/qml/SystemSettingsView.qml
-        settings/qml/InstrumentCommConfig.qml
-        settings/qml/DataStorageConfig.qml
-        settings/qml/LogConfig.qml
-        settings/qml/LoginConfig.qml
-        settings/qml/InterfaceConfig.qml
-        settings/qml/UnitsFormatConfig.qml
-        settings/qml/AdvancedConfig.qml
-        settings/qml/CloudPlatformConfig.qml
         user/qml/views/usermanagement/DetailPanel.qml
         user/qml/views/usermanagement/UserManagementTabContent.qml
         user/qml/views/usermanagement/RoleManagementTabContent.qml
         user/qml/models/UserManagementData.qml
         user/qml/models/RoleManagementData.qml
         user/qml/views/FunctionManagementView.qml
-        audit/qml/SecurityAuditView.qml
-        log/qml/SystemLogsView.qml
     RESOURCES
         framework/qml/assets/welcome_icon.png
         framework/qml/assets/login_icon.png
-    SOURCES
-        log/LogViewerModel.cpp
-        log/LogViewerModel.h
 )
 
 add_custom_command(TARGET qt-base-core POST_BUILD

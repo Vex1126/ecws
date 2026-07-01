@@ -373,24 +373,6 @@ Rectangle {
             ToolButton {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                onClicked: root.settingsClicked()
-                contentItem: SVG {
-                    anchors.centerIn: parent
-                    width: 20
-                    height: 20
-                    iconName: "settings"
-                    iconColor: "#FFFFFF"
-                    strokeWidth: 1.5
-                }
-                background: Rectangle {
-                    radius: 6
-                    color: parent.hovered ? "#1AFFFFFF" : "transparent"
-                }
-            }
-
-            ToolButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
                 onClicked: root.themeToggleRequested()
                 contentItem: SVG {
                     anchors.centerIn: parent

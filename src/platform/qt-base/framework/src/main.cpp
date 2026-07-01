@@ -14,10 +14,14 @@
 #include "settings/DataStoragePathChecker.h"
 #include "plugins/WorkbenchModuleHost.h"
 #include "menu/MenuCatalogModel.h"
+#include "bentchtop/EcHostShellBackends.h"
+#include "EcHostPlatformResources.h"
 
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+
+    ec_host::registerPlatformResources();
 
     Logger_BootstrapFromAppDir();
 
@@ -106,12 +110,20 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("menuCatalog", &menuCatalog);
     // 必须在 reloadFromManifest / 插件 on_engine_init 之前配置，否则 import Ms.* 无法解析
     engine.addImportPath(QCoreApplication::applicationDirPath());
+    engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/qml"));
     engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/Ms"));
     workbenchPlugins.setQmlEngine(&engine);
     workbenchPlugins.reloadFromManifest();
     menuCatalog.rebuild();
     QObject::connect(&workbenchPlugins, &WorkbenchModuleHost::pluginsChanged, &menuCatalog, &MenuCatalogModel::rebuild);
     QObject::connect(&databaseManager, &DatabaseManager::sessionChanged, &menuCatalog, &MenuCatalogModel::reloadPermissions);
+
+    ec_host::shell::EcHostShellBackends shellBackends(&app);
+    const QString shellConfigRoot = bentchtopServices.configRoot().isEmpty()
+        ? configRoot
+        : bentchtopServices.configRoot();
+    shellBackends.initialize(&bentchtopServices, &databaseManager, shellConfigRoot);
+    shellBackends.registerContextProperties(engine.rootContext());
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [](QObject *obj, const QUrl &objUrl) {

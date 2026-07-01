@@ -2,6 +2,8 @@
 #include "ipc/DaemonIpcClient.h"
 #include "ipc/MessageDef.h"
 #include "utils/ChildProcessPidFile.h"
+#include "bentchtop/EcHostShellBackends.h"
+#include "EcHostPlatformResources.h"
 #include <QCoreApplication>
 #include <QPluginLoader>
 #include <QJsonObject>
@@ -466,23 +468,26 @@ static void inspectQmlModuleDeployment(const QString& appDir, const QString& mod
                 qPrintable(pluginName), matched ? 1 : 0);
     }
 
-    // Probe each plugin DLL with QPluginLoader before loadFromModule, so diagnostics survive early crash.
-    for (const QString& dllFileName : dlls) {
-        const QString dllAbsPath = moduleDir.absoluteFilePath(dllFileName);
-        QPluginLoader loader(dllAbsPath);
-        const QJsonObject md = loader.metaData();
-        const QByteArray mdJson = QJsonDocument(md).toJson(QJsonDocument::Compact);
-        fprintf(stderr, "[ChildProcessRunner][deploy-check] probe plugin dll=%s\n",
-                qPrintable(dllAbsPath));
-        fprintf(stderr, "  metaData=%s\n", mdJson.isEmpty() ? "{}" : mdJson.constData());
+    // Loading QQmlEngineExtensionPlugin here mutates plugin lifecycle before QQmlApplicationEngine.
+    // Keep this as an opt-in crash diagnostic only.
+    if (qEnvironmentVariableIntValue("MSHOST_QML_PLUGIN_PROBE") == 1) {
+        for (const QString& dllFileName : dlls) {
+            const QString dllAbsPath = moduleDir.absoluteFilePath(dllFileName);
+            QPluginLoader loader(dllAbsPath);
+            const QJsonObject md = loader.metaData();
+            const QByteArray mdJson = QJsonDocument(md).toJson(QJsonDocument::Compact);
+            fprintf(stderr, "[ChildProcessRunner][deploy-check] probe plugin dll=%s\n",
+                    qPrintable(dllAbsPath));
+            fprintf(stderr, "  metaData=%s\n", mdJson.isEmpty() ? "{}" : mdJson.constData());
 
-        const bool loaded = loader.load();
-        fprintf(stderr, "  load()=%d errorString=%s\n", loaded ? 1 : 0, qPrintable(loader.errorString()));
-        if (loaded) {
-            QObject* inst = loader.instance();
-            fprintf(stderr, "  instance=%p instanceError=%s\n",
-                    static_cast<void*>(inst), qPrintable(loader.errorString()));
-            loader.unload();
+            const bool loaded = loader.load();
+            fprintf(stderr, "  load()=%d errorString=%s\n", loaded ? 1 : 0, qPrintable(loader.errorString()));
+            if (loaded) {
+                QObject* inst = loader.instance();
+                fprintf(stderr, "  instance=%p instanceError=%s\n",
+                        static_cast<void*>(inst), qPrintable(loader.errorString()));
+                loader.unload();
+            }
         }
     }
     fflush(stderr);
@@ -538,6 +543,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     fflush(stderr);
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    ec_host::registerPlatformResources();
 
     /* 引擎勿挂 ChildProcessRunner 为父：减少 Qt Quick 内部对带父对象做线程调整的警告风险 */
     m_qmlEngine = new QQmlApplicationEngine(nullptr);
@@ -558,6 +564,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     if (needsPrimaryRuntimeContext)
         inspectQmlModuleDeployment(appDir, QStringLiteral("Ms.EIS"));
     m_qmlEngine->addImportPath(appDir);
+    m_qmlEngine->addImportPath(appDir + QStringLiteral("/qml"));
     m_qmlEngine->addImportPath(appDir + QStringLiteral("/Ms"));
     // 已安装 Qt 的 QML（Controls 等）
     m_qmlEngine->addImportPath(QLibraryInfo::path(QLibraryInfo::QmlImportsPath));
@@ -578,7 +585,8 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     // Preflight probe for Ms.EquipmentConnection entry QML before loadFromModule.
     // This helps capture import/type errors even if loadFromModule later hangs/crashes.
     if (uri == QLatin1String("Ms.EquipmentConnection")) {
-        const QUrl probeUrl(QStringLiteral("qrc:/qt/qml/Ms/EquipmentConnection/qml/ChildWindow.qml"));
+        const QUrl probeUrl = QUrl::fromLocalFile(
+            appDir + QStringLiteral("/Ms/EquipmentConnection/qml/ChildWindow.qml"));
         QQmlComponent probe(m_qmlEngine, probeUrl, QQmlComponent::PreferSynchronous);
         const QQmlComponent::Status st = probe.status();
         const char* stName = "Unknown";
@@ -686,6 +694,17 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         m_menuCatalog->rebuild();
         QObject::connect(m_workbenchPlugins.get(), &WorkbenchModuleHost::pluginsChanged, m_menuCatalog.get(), &MenuCatalogModel::rebuild);
         QObject::connect(m_qtBaseDb.get(), &DatabaseManager::sessionChanged, m_menuCatalog.get(), &MenuCatalogModel::reloadPermissions);
+
+        m_shellBackends = std::make_unique<ec_host::shell::EcHostShellBackends>(nullptr);
+        const QString shellConfigRoot = m_bentchtopServices->configRoot().isEmpty()
+            ? (appDir + QStringLiteral("/config"))
+            : m_bentchtopServices->configRoot();
+        fprintf(stderr, "[ChildProcessRunner] shellBackends configRoot=%s bentchtopServices.configRoot=%s\n",
+                qPrintable(shellConfigRoot), qPrintable(m_bentchtopServices->configRoot()));
+        fflush(stderr);
+        m_shellBackends->initialize(m_bentchtopServices.get(), m_qtBaseDb.get(), shellConfigRoot);
+        m_shellBackends->registerContextProperties(m_qmlEngine->rootContext());
+
         fprintf(stderr, "[qt-base] ChildProcessRunner: WorkbenchModuleHost + idleSession wired (same as qt-base main.cpp)\n");
         fflush(stderr);
         logQmlContextObjectAffinity(procC, "databaseManager", m_qtBaseDb.get());
@@ -758,16 +777,27 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     QObject* root = roots.first();
     if (auto* w = qobject_cast<QQuickWindow*>(root)) {
         if (m_config.windowVisible) {
-            w->showMaximized();
-            w->raise();
-            w->requestActivate();
+            if (uri == QLatin1String("Ms.PrimaryUI")) {
+                fprintf(stderr, "[ChildProcessRunner] PrimaryUI visibility scheduled as windowed\n");
+                fflush(stderr);
+                QTimer::singleShot(100, w, [w]() {
+                    w->show();
+                    w->requestActivate();
+                });
+            } else {
+                QTimer::singleShot(0, w, [w]() {
+                    w->showMaximized();
+                    w->raise();
+                    w->requestActivate();
 #ifdef Q_OS_WIN
-            if (WId wid = w->winId()) {
-                HWND h = reinterpret_cast<HWND>(wid);
-                if (h)
-                    SetForegroundWindow(h);
-            }
+                    if (WId wid = w->winId()) {
+                        HWND h = reinterpret_cast<HWND>(wid);
+                        if (h)
+                            SetForegroundWindow(h);
+                    }
 #endif
+                });
+            }
         } else {
             w->setVisible(false);
         }

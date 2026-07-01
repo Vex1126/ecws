@@ -9,7 +9,7 @@ ApplicationWindow {
     id: rootWindow
 
     /// 0 欢迎页 → 1 登录 → 2 主界面
-    property int appFlow: brandConfig.showWelcomePage ? 0 : 1
+    property int appFlow: 1
 
     readonly property int authWindowWidth: 800
     readonly property int authWindowHeight: 500
@@ -67,13 +67,14 @@ ApplicationWindow {
             return
         }
         if (appFlow === 1) {
-            // 登录：整屏（最大化铺满工作区），与产品期望一致
+            // 登录阶段先以普通窗口显示，避免启动期切换 flags + Maximized 触发平台窗口访问冲突。
             flags = mainWindowFlags
             minimumWidth = authWindowWidth
             maximumWidth = 16777215
             minimumHeight = authWindowHeight
             maximumHeight = 16777215
-            revealWindow(Window.Maximized)
+            revealWindow(Window.Windowed)
+            centerOnScreen()
             return
         }
         // 欢迎页：固定 800×500 居中
@@ -93,14 +94,44 @@ ApplicationWindow {
         id: inesaHomeTabModel
     }
 
-    Component.onCompleted: {
-        applyWindowMode()
-        if (appFlow === 0)
-            Qt.callLater(centerOnScreen)
+    function _mainShell() {
+        return mainShellLoader.item
+    }
+
+    function _viewStack() {
+        var shell = rootWindow._mainShell()
+        return shell ? shell.viewStackItem : null
+    }
+
+    function _homeWorkspace() {
+        var shell = rootWindow._mainShell()
+        return shell ? shell.homeWorkspace : null
+    }
+
+    function _titleBar() {
+        var shell = rootWindow._mainShell()
+        return shell ? shell.titleBar : null
+    }
+
+    function initializeAfterCompleted() {
         if (inesaHomeTabModel.count === 0)
             inesaHomeTabModel.append( { "title": qsTr("INESA 主页"), "page": "home" } )
-        Qt.callLater(refreshNavAccess)
+        if (appFlow !== 0)
+            applyWindowMode()
+        if (appFlow === 2)
+            refreshNavAccess()
         loadExitConfirmPreference()
+    }
+
+    Component.onCompleted: {
+        startupInitTimer.start()
+    }
+
+    Timer {
+        id: startupInitTimer
+        interval: 100
+        repeat: false
+        onTriggered: rootWindow.initializeAfterCompleted()
     }
 
     onAppFlowChanged: {
@@ -242,8 +273,6 @@ ApplicationWindow {
     function navigateToRoute(route) {
         if (!route)
             return
-        if (route.indexOf("tune_calib") >= 0 || route.indexOf("plugin:tune") >= 0)
-            console.warn("[qt-base Main] navigateToRoute ->", route)
         if (route === AppRoutes.builtinProcess) {
             if (daemonShellAvailable && typeof daemonShell.showProcessManagerWindow === "function") {
                 if (daemonShell.showProcessManagerWindow())
@@ -274,7 +303,9 @@ ApplicationWindow {
             var vi = routeToViewIndex(route)
             if (vi >= 0) {
                 currentViewIndex = vi
-                viewStack.currentIndex = vi
+                var stack = rootWindow._viewStack()
+                if (stack)
+                    stack.currentIndex = vi
             }
         }
         syncTopTabFromRoute()
@@ -294,8 +325,12 @@ ApplicationWindow {
         }
         currentRoute = AppRoutes.builtinHome
         currentViewIndex = 0
-        viewStack.currentIndex = 0
-        inesaHomeWorkspace.openWorkTab(pageKey, title)
+        var stack = rootWindow._viewStack()
+        if (stack)
+            stack.currentIndex = 0
+        var home = rootWindow._homeWorkspace()
+        if (home)
+            home.openWorkTab(pageKey, title)
     }
 
     /// 主页内嵌插件页（项目管理、批处理等）：回到 builtin 主页栈并在标签栏打开
@@ -306,8 +341,12 @@ ApplicationWindow {
         }
         currentRoute = AppRoutes.builtinHome
         currentViewIndex = 0
-        viewStack.currentIndex = 0
-        inesaHomeWorkspace.openWorkTab(pageKey, title)
+        var stack = rootWindow._viewStack()
+        if (stack)
+            stack.currentIndex = 0
+        var home = rootWindow._homeWorkspace()
+        if (home)
+            home.openWorkTab(pageKey, title)
     }
 
     /// 嵌入主页标签内的页面（如仪器调谐 ×）请求关闭时：移除对应 page 的标签（与 ChromeTabStrip 关闭逻辑一致）
@@ -322,7 +361,10 @@ ApplicationWindow {
             if (!row || String(row.page) !== key)
                 continue
             inesaHomeTabModel.remove(i, 1)
-            var strip = inesaTitleBar.inesaStrip
+            var titleBar = rootWindow._titleBar()
+            var strip = titleBar ? titleBar.inesaStrip : null
+            if (!strip)
+                return
             if (strip.currentIndex >= inesaHomeTabModel.count)
                 strip.currentIndex = Math.max(0, inesaHomeTabModel.count - 1)
             return
@@ -348,8 +390,9 @@ ApplicationWindow {
             inesaHomeTabModel.append({ "title": qsTr("INESA 主页"), "page": "home" })
         currentViewIndex = 0
         currentRoute = AppRoutes.builtinHome
-        if (viewStack)
-            viewStack.currentIndex = 0
+        var stack = rootWindow._viewStack()
+        if (stack)
+            stack.currentIndex = 0
         appFlow = 1
     }
 
@@ -420,9 +463,16 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
+        Loader {
+            id: mainShellLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
+            active: rootWindow.appFlow === 2
+
+            sourceComponent: ColumnLayout {
+            property alias titleBar: inesaTitleBar
+            property alias viewStackItem: viewStack
+            property alias homeWorkspace: inesaHomeWorkspace
             spacing: 0
 
             InesaWindowTitleBar {
@@ -486,8 +536,8 @@ ApplicationWindow {
                                 else if (id === "mgmt_backup")
                                     rootWindow.openBuiltinAsHomeTab("settings", AppRoutes.builtinSettings,
                                         rootWindow.titleForViewIndex(4))
-                                else
-                                    console.log("[InesaHome]", id)
+                                else {
+                                }
                             }
                         }
 
@@ -574,8 +624,9 @@ ApplicationWindow {
 
                     Component {
                         id: userManagementViewComponent
-                        UserManagementView {
-                            dragRoot: rootWindow.contentItem
+                        Loader {
+                            anchors.fill: parent
+                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/UserManagementPage.qml"
                         }
                     }
 
@@ -591,17 +642,26 @@ ApplicationWindow {
 
                     Component {
                         id: systemSettingsViewComponent
-                        SystemSettingsView {}
+                        Loader {
+                            anchors.fill: parent
+                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemSettingsPage.qml"
+                        }
                     }
 
                     Component {
                         id: securityAuditViewComponent
-                        SecurityAuditView {}
+                        Loader {
+                            anchors.fill: parent
+                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/AuditLogPage.qml"
+                        }
                     }
 
                     Component {
                         id: systemLogsViewComponent
-                        SystemLogsView {}
+                        Loader {
+                            anchors.fill: parent
+                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemLogPage.qml"
+                        }
                     }
 
                     Component {
@@ -639,38 +699,36 @@ ApplicationWindow {
                         active: rootWindow.pluginSurfaceActive
                         visible: active
                         source: rootWindow.pluginSurfaceActive ? workbenchPlugins.mainQmlForRoute(rootWindow.currentRoute) : ""
-                        onActiveChanged: console.warn("[qt-base Main] pluginPageLoader active=", active, "route=", rootWindow.currentRoute)
-                        onSourceChanged: console.warn("[qt-base Main] pluginPageLoader source=", source)
-                        onStatusChanged: {
-                            var st = ["Null", "Ready", "Loading", "Error"]
-                            console.warn("[qt-base Main] pluginPageLoader status=", st[status] !== undefined ? st[status] : status, "source=", source)
-                            if (status === Loader.Error)
-                                console.warn("[qt-base Main] pluginPageLoader ERROR item=", item)
-                        }
-                        onLoaded: console.warn("[qt-base Main] pluginPageLoader loaded item=", item, "source=", source)
                     }
             }
 
-            StatusBar {
-                id: statusBar
+            Loader {
+                id: statusBarLoader
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.statusBarHeight
-                deviceDetailDialog: deviceDetailDialog
-                hostSession: rootWindow.injectedHostSession
-                instrumentOnlineKnown: rootWindow.shellInstrumentConnKnown
-                instrumentOnline: rootWindow.shellInstrumentOnline
+                active: true
+                sourceComponent: StatusBar {
+                    deviceDetailDialog: deviceDetailDialogLoader.item
+                    hostSession: rootWindow.injectedHostSession
+                    instrumentOnlineKnown: rootWindow.shellInstrumentConnKnown
+                    instrumentOnline: rootWindow.shellInstrumentOnline
+                }
+            }
             }
         }
     }
 
-    DeviceDetailDialog {
-        id: deviceDetailDialog
-        parent: Overlay.overlay || rootWindow.contentItem
+    Loader {
+        id: deviceDetailDialogLoader
+        active: rootWindow.appFlow === 2
+        sourceComponent: DeviceDetailDialog {
+            parent: Overlay.overlay || rootWindow.contentItem
+        }
     }
 
     Loader {
         id: closeConfirmDialogLoader
-        active: true
+        active: rootWindow.appFlow === 2
         source: "qrc:/qt/qml/Ms/PrimaryUI/qml/dialogs/EcExitConfirmDialog.qml"
         onLoaded: {
             if (!item)

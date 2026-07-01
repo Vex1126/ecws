@@ -282,6 +282,20 @@ int main(int argc, char *argv[])
         fprintf(stderr, "[DAEMON] Child Qt message handler installed before QGuiApplication process=%s\n",
                 qPrintable(childName));
         fflush(stderr);
+#ifdef Q_OS_WIN
+        {
+            const QByteArray platform = qgetenv("QT_QPA_PLATFORM").toLower();
+            if (platform == "offscreen" || platform == "minimal") {
+                qputenv("QT_QPA_PLATFORM", "windows");
+                fprintf(stderr,
+                        "[DAEMON] Child process corrected QT_QPA_PLATFORM=%s to windows for visible Qt Quick UI\n",
+                        platform.constData());
+                fflush(stderr);
+            }
+            if (qgetenv("QT_QPA_FONTDIR").isEmpty())
+                qputenv("QT_QPA_FONTDIR", "C:/Windows/Fonts");
+        }
+#endif
         // 可选诊断（定位 QObject::moveToThread / QML 加载）：在运行配置「环境」里设置
         // MSHOST_QML_IMPORT_TRACE=1 → QML_IMPORT_TRACE
         if (qEnvironmentVariableIntValue("MSHOST_QML_IMPORT_TRACE") == 1)

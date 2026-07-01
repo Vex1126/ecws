@@ -201,7 +201,8 @@ Item {
             return
         }
         if (aid === "proc_eis_fitting") {
-            _onFeat(aid)
+            if (_navigateEcHomeContent(aid))
+                return
             return
         }
         if (aid === "proc_qualitative") {
@@ -272,23 +273,47 @@ Item {
     }
     Component {
         id: compSettings
-        SystemSettingsView { anchors.fill: parent }
+        Loader {
+            anchors.fill: parent
+            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemSettingsPage.qml"
+            onLoaded: {
+                if (item && typeof item.showTitleBar !== "undefined")
+                    item.showTitleBar = false
+            }
+        }
     }
     Component {
         id: compUserMgmt
-        UserManagementView {
+        Loader {
             anchors.fill: parent
-            dragRoot: (ApplicationWindow.window && ApplicationWindow.window.contentItem)
-                ? ApplicationWindow.window.contentItem : null
+            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/UserManagementPage.qml"
+            onLoaded: {
+                if (item && typeof item.showTitleBar !== "undefined")
+                    item.showTitleBar = false
+            }
         }
     }
     Component {
         id: compAudit
-        SecurityAuditView { anchors.fill: parent }
+        Loader {
+            anchors.fill: parent
+            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/AuditLogPage.qml"
+            onLoaded: {
+                if (item && typeof item.showTitleBar !== "undefined")
+                    item.showTitleBar = false
+            }
+        }
     }
     Component {
         id: compLog
-        SystemLogsView { anchors.fill: parent }
+        Loader {
+            anchors.fill: parent
+            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemLogPage.qml"
+            onLoaded: {
+                if (item && typeof item.showTitleBar !== "undefined")
+                    item.showTitleBar = false
+            }
+        }
     }
 
     // 子窗口（拖出）：与主区一致，按 page 用 Loader 显示对应工作页
@@ -336,8 +361,10 @@ Item {
                     return
                 }
                 if (aid === "proc_eis_fitting") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "qualitative", "t": qsTr("定性分析"),
-                           "route": AppRoutes.processQualitativeAnalysis } )
+                    if (tearoutHomeLoader.item && typeof tearoutHomeLoader.item.handleHomeAction === "function") {
+                        tearoutHomeLoader.item.handleHomeAction(aid)
+                        return
+                    }
                     return
                 }
                 if (aid === "proc_quantitative" || aid === "proc_graph") {

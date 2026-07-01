@@ -33,6 +33,7 @@ function(ec_host_link_bentchtop_shell _target)
 
     # Shell-facing L1 modules (expand as C++ migrates off qt-base local DB helpers).
     foreach(_lib_name IN ITEMS
+        bentchtop_backend_common
         bentchtop_platform_ui
         bentchtop_mod_user_permission
         bentchtop_mod_audit_log

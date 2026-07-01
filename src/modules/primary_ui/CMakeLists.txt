@@ -63,8 +63,31 @@ qt_add_qml_module(primary_ui
         qml/dialogs/confirm/EcExitConfirmDialog.qml
         qml/dialogs/confirm/EcDeleteDeviceConfirmDialog.qml
         qml/dialogs/device/EcAddDeviceDialog.qml
+        qml/pages/UserManagementPage.qml
+        qml/pages/SystemSettingsPage.qml
+        qml/pages/AuditLogPage.qml
+        qml/pages/SystemLogPage.qml
 )
 
 if(TARGET primary_uiplugin)
     set_property(TARGET primary_uiplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+    add_custom_command(TARGET primary_uiplugin POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+            -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/Ms/PrimaryUI"
+            -P "${CMAKE_SOURCE_DIR}/cmake/fix_ms_qml_module_prefer.cmake"
+        COMMENT "Patch PrimaryUI qmldir to prefer deployed QML files"
+    )
+endif()
+
+if(MS_EC_USE_BENTCHTOP_PACKAGES)
+    target_compile_definitions(primary_ui PRIVATE MS_EC_USE_BENTCHTOP_PACKAGES=1)
+    include("${CMAKE_SOURCE_DIR}/cmake/EcHostLinkBentchtop.cmake")
+    ec_host_link_bentchtop_shell_includes(primary_ui)
+    foreach(_platform_qml_target IN ITEMS
+        bentchtop_platform_theme
+        bentchtop_platform_pages)
+        if(TARGET ${_platform_qml_target})
+            target_link_libraries(primary_ui PRIVATE ${_platform_qml_target})
+        endif()
+    endforeach()
 endif()

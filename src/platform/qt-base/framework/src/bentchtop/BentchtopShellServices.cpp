@@ -25,8 +25,79 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QMetaObject>
 #include <QSharedPointer>
+#include <QThread>
 
+#endif
+
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+namespace {
+
+class LogServiceMainThreadProxy : public bentchtop::modules::system_log::ISystemLogService
+{
+public:
+    LogServiceMainThreadProxy(bentchtop::modules::system_log::ISystemLogService* inner,
+                              QCoreApplication* app)
+        : m_inner(inner)
+        , m_app(app)
+    {
+    }
+
+    QList<bentchtop::core::logging::LogRecord> entries() const override
+    {
+        return m_inner ? m_inner->entries() : QList<bentchtop::core::logging::LogRecord>{};
+    }
+
+    void appendEntry(const bentchtop::core::logging::LogRecord& record) override
+    {
+        if (!m_inner || !m_app)
+            return;
+
+        if (QThread::currentThread() == m_app->thread()) {
+            m_inner->appendEntry(record);
+            return;
+        }
+
+        QMetaObject::invokeMethod(
+            m_app,
+            [this, record]() {
+                if (m_inner)
+                    m_inner->appendEntry(record);
+            },
+            Qt::QueuedConnection);
+    }
+
+    void clear() override
+    {
+        if (m_inner)
+            m_inner->clear();
+    }
+
+    void reload() override
+    {
+        if (m_inner)
+            m_inner->reload();
+    }
+
+    void setConfigRoot(const QString& configRoot) override
+    {
+        if (m_inner)
+            m_inner->setConfigRoot(configRoot);
+    }
+
+    void applyPolicy(const bentchtop::core::logging::LoggingPolicy& policy) override
+    {
+        if (m_inner)
+            m_inner->applyPolicy(policy);
+    }
+
+private:
+    bentchtop::modules::system_log::ISystemLogService* m_inner = nullptr;
+    QCoreApplication* m_app = nullptr;
+};
+
+} // namespace
 #endif
 
 BentchtopShellServices::BentchtopShellServices(QObject* parent)
@@ -55,8 +126,11 @@ bool BentchtopShellServices::initialize(const QString& configRoot)
     bentchtop::modules::audit_log::registerAuditLogServiceIfNeeded(m_registry.get());
 
     m_systemLog = bentchtop::modules::system_log::createSystemLogService(root);
-    if (m_systemLog)
-        bentchtop::core::logging::setSharedLogService(m_systemLog.get());
+    if (m_systemLog) {
+        m_systemLogProxy = std::make_unique<LogServiceMainThreadProxy>(
+            m_systemLog.get(), QCoreApplication::instance());
+        bentchtop::core::logging::setSharedLogService(m_systemLogProxy.get());
+    }
 
     m_systemSettings = bentchtop::modules::system_settings::createSystemSettingsService();
     if (m_systemSettings)
@@ -106,6 +180,7 @@ bool BentchtopShellServices::initialize(const QString& configRoot)
         return false;
     }
 
+    m_configRoot = root;
     m_active = true;
     Logger_InfoM("system", "BentchtopShellServices", "L1 services ready (configRoot=%s)", qPrintable(root));
     return true;
@@ -149,6 +224,15 @@ bentchtop::modules::instrument_control::IInstrumentControlService* BentchtopShel
 }
 
 bentchtop::core::logging::ILogService* BentchtopShellServices::logService() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_systemLogProxy ? m_systemLogProxy.get() : m_systemLog.get();
+#else
+    return nullptr;
+#endif
+}
+
+bentchtop::modules::system_log::ISystemLogService* BentchtopShellServices::systemLog() const
 {
 #ifdef MS_EC_USE_BENTCHTOP_PACKAGES
     return m_systemLog.get();

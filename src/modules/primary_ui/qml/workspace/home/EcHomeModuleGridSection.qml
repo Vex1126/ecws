@@ -47,8 +47,7 @@ Item {
                 { title: qsTr("运行队列"), subtitle: "Queue", icon: "list", actionId: "acq_sequence", color: _experimentColor },
                 { title: qsTr("全局设置"), subtitle: "Global Settings", icon: "settings", actionId: "global_settings", color: _experimentColor },
                 { title: qsTr("控制动作"), subtitle: "Control", icon: "play", actionId: "ec_control", color: _experimentColor },
-                { title: qsTr("实验记录"), subtitle: "Record", icon: "fileText", actionId: "exp_records", color: _experimentColor },
-                { title: qsTr("宏命令"), subtitle: "Macro", icon: "code", actionId: "exp_macro", color: _experimentColor }
+                { title: qsTr("实验记录"), subtitle: "Record", icon: "fileText", actionId: "exp_records", color: _experimentColor }
             ]
             columns: 2
             onCardTriggered: function(actionId) { root.featureAction(actionId) }

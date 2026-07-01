@@ -351,9 +351,11 @@ Item {
     Component.onCompleted: Qt.callLater(function() {
         if (EisService.dataSetSummaries.length === 0)
             EisService.initDemoDataSet()
-        root.refreshDatasetPageCaches()
-        root._cachedDefaultFitSettings = EisService.defaultFitSettings()
-        root.refreshFitPageCaches(true)
+        Qt.callLater(function() {
+            root.refreshDatasetPageCaches()
+            root._cachedDefaultFitSettings = EisService.defaultFitSettings()
+            root.refreshFitPageCaches(true)
+        })
     })
 
     Component {

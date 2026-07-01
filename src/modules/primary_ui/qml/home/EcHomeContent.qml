@@ -76,7 +76,11 @@ Item {
 
     function handleHomeAction(actionId) {
         if (actionId === "ec_control") {
-            showNotImplementedHint(qsTr("控制动作"))
+            showNotImplementedHint(qsTr("控制命令"))
+            return
+        }
+        if (actionId === "exp_records") {
+            showNotImplementedHint(qsTr("实验记录"))
             return
         }
         if (actionId === "exp_macro") {
@@ -198,26 +202,34 @@ Item {
     Component {
         id: userMgmtComponent
 
-        UserManagementView {
+        UserManagementPage {
             anchors.fill: parent
-            dragRoot: (ApplicationWindow.window && ApplicationWindow.window.contentItem)
-                ? ApplicationWindow.window.contentItem : null
+            showTitleBar: false
         }
     }
 
     Component {
         id: settingsComponent
-        SystemSettingsView { anchors.fill: parent }
+        SystemSettingsPage {
+            anchors.fill: parent
+            showTitleBar: false
+        }
     }
 
     Component {
         id: logComponent
-        SystemLogsView { anchors.fill: parent }
+        SystemLogPage {
+            anchors.fill: parent
+            showTitleBar: false
+        }
     }
 
     Component {
         id: auditComponent
-        SecurityAuditView { anchors.fill: parent }
+        AuditLogPage {
+            anchors.fill: parent
+            showTitleBar: false
+        }
     }
 
     Component {
@@ -331,7 +343,6 @@ Item {
 
     TipsDialog {
         id: notImplementedDialog
-        parent: Overlay.overlay || root
         showCancel: false
         confirmText: qsTr("知道了")
         dialogWidth: 440

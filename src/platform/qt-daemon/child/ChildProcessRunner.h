@@ -27,6 +27,10 @@ class HostSession;
 class HelpPdfContext;
 class BentchtopShellServices;
 
+namespace ec_host::shell {
+class EcHostShellBackends;
+}
+
 /**
  * @brief 子进程运行器
  * 由 daemon.exe --child=name 启动，连接 daemon 发送心跳，并按 parameter 加载子界面
@@ -70,6 +74,7 @@ private:
     std::unique_ptr<HostSession> m_hostSession;
     std::unique_ptr<HelpPdfContext> m_helpPdfContext;
     std::unique_ptr<BentchtopShellServices> m_bentchtopServices;
+    std::unique_ptr<ec_host::shell::EcHostShellBackends> m_shellBackends;
     AppI18nController* m_appI18n = nullptr;
     DaemonShutdownIpc* m_daemonShutdown = nullptr;
 };

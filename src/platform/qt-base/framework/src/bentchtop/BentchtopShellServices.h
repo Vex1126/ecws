@@ -53,18 +53,22 @@ public:
     bentchtop::modules::system_settings::ISystemSettingsService* systemSettings() const;
     bentchtop::modules::instrument_control::IInstrumentControlService* instrumentControl() const;
     bentchtop::core::logging::ILogService* logService() const;
+    bentchtop::modules::system_log::ISystemLogService* systemLog() const;
 
     bool isActive() const { return m_active; }
+    QString configRoot() const { return m_configRoot; }
 
 private:
     std::unique_ptr<bentchtop::core::module::ServiceRegistry> m_registry;
     std::unique_ptr<bentchtop::modules::system_log::ISystemLogService> m_systemLog;
+    std::unique_ptr<bentchtop::modules::system_log::ISystemLogService> m_systemLogProxy;
     std::unique_ptr<bentchtop::modules::system_settings::ISystemSettingsService> m_systemSettings;
     QSharedPointer<QObject> m_instrumentControlHolder;
     bentchtop::modules::instrument_control::IInstrumentControlService* m_instrumentControl = nullptr;
     bentchtop::modules::user_permission::IUserPermissionService* m_userPermission = nullptr;
     bentchtop::modules::audit_log::IAuditLogService* m_auditLog = nullptr;
     bool m_active = false;
+    QString m_configRoot;
 };
 
 #endif

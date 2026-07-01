@@ -205,6 +205,15 @@ endif()
 
 qt_add_executable(daemon ${DAEMON_SOURCES})
 
+# primary-host 加载 Ms.PrimaryUI + EIS 工作区时，默认 1MB 栈会在 QML/Canvas/拟合路径上溢出 (STATUS_STACK_OVERFLOW)。
+if(WIN32)
+    if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_link_options(daemon PRIVATE "-Wl,--stack,8388608")
+    else()
+        target_link_options(daemon PRIVATE "LINKER:/STACK:8388608")
+    endif()
+endif()
+
 # 将 UI、日志配置及守护进程默认 JSON 配置复制到可执行文件目录（对外可编辑）
 add_custom_command(TARGET daemon POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:daemon>/ui"

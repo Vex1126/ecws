@@ -104,4 +104,12 @@ function(ec_host_deploy_bentchtop_for_target _target)
             COMMENT "Deploy Bentchtop QML modules from prefix for ${_target}"
         )
     endif()
+
+    # ThemeColors/ThemeMetrics import Bentchtop.Theme inside the same module → QML type cycle crash.
+    add_custom_command(TARGET ${_target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+            -DBENTCHTOP_QML_ROOT=${_deploy_dir}/qml/Bentchtop
+            -P "${CMAKE_SOURCE_DIR}/cmake/fix_bentchtop_theme_cycle.cmake"
+        COMMENT "Patch Bentchtop QML deploy (Theme cycle + qmldir prefer) for ${_target}"
+    )
 endfunction()

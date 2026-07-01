@@ -375,5 +375,8 @@ add_custom_command(TARGET equipment_connectionplugin POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_BINARY_DIR}/Ms"
         "${CMAKE_BINARY_DIR}/bin/Ms"
+    COMMAND ${CMAKE_COMMAND}
+        -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/Ms/EquipmentConnection"
+        -P "${CMAKE_SOURCE_DIR}/cmake/fix_ms_qml_module_prefer.cmake"
     COMMENT "Copy equipment config and Ms QML tree to bin"
 )
