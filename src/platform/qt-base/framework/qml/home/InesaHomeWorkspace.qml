@@ -2,11 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 /**
  * INESA 工作区多标签：与 Main.inesaHomeTabModel 同步；行含 title、page。
- * page：home | tune | qualitative | project_mgmt | method_mgmt | acq_batch | acq_sequence | ops_debug | settings | …
+ * page：home | settings | user_mgmt | audit | log | …
  */
 Item {
     id: wsRoot
@@ -47,12 +46,6 @@ Item {
     /// 内置管理页等在标签内承载（page → Loader）；未知 page 回退首页
     function pageComponentForRole(role) {
         var r = String(role)
-        if (r === "tune")
-            return compTuneView
-        if (r === "qualitative")
-            return compQualView
-        if (r === "ops_debug")
-            return compOpsDebug
         if (r === "settings")
             return compSettings
         if (r === "user_mgmt")
@@ -61,60 +54,7 @@ Item {
             return compAudit
         if (r === "log")
             return compLog
-        if (r === "project_mgmt")
-            return compProjectMgmtView
-        if (r === "method_mgmt")
-            return compMethodMgmtView
-        if (r === "acq_batch")
-            return compAcquireBatchView
-        if (r === "acq_sequence")
-            return compSequenceView
         return null
-    }
-
-    property var pendingEquipmentTelemetryDetail: null
-    property int _equipmentTelemetryFlushAttempts: 0
-
-    Timer {
-        id: equipmentTelemetryFlushTimer
-        interval: 50
-        repeat: true
-        running: false
-        onTriggered: {
-            if (!wsRoot.pendingEquipmentTelemetryDetail) {
-                stop()
-                wsRoot._equipmentTelemetryFlushAttempts = 0
-                return
-            }
-            var item = workPageLoader.item
-            if (item && typeof item.applyPendingTelemetryDetail === "function") {
-                if (item.applyPendingTelemetryDetail(wsRoot.pendingEquipmentTelemetryDetail)) {
-                    wsRoot.pendingEquipmentTelemetryDetail = null
-                    wsRoot._equipmentTelemetryFlushAttempts = 0
-                    stop()
-                    return
-                }
-            }
-            wsRoot._equipmentTelemetryFlushAttempts++
-            if (wsRoot._equipmentTelemetryFlushAttempts > 80) {
-                wsRoot.pendingEquipmentTelemetryDetail = null
-                wsRoot._equipmentTelemetryFlushAttempts = 0
-                stop()
-            }
-        }
-    }
-
-    function _queueEquipmentTelemetryFromHomeAid(aid) {
-        var pluginId = aid === "home_device_ms_detail" ? "mass_spectrometer" : "liquid_chromatograph"
-        var displayName = aid === "home_device_ms_detail" ? "INESA MS System" : qsTr("LC System")
-        wsRoot.pendingEquipmentTelemetryDetail = {
-            "pluginId": pluginId,
-            "displayName": displayName,
-            "keywords": []
-        }
-        openWorkTab("ops_debug", qsTr("设备调试 / 连接"))
-        wsRoot._equipmentTelemetryFlushAttempts = 0
-        equipmentTelemetryFlushTimer.start()
     }
 
     function _ecHomeContentItem() {
@@ -148,79 +88,13 @@ Item {
 
     function handleHomeFeature(aid) {
         var w = wsRoot.host
-        if (aid === "quick_new_experiment") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("acq_batch", qsTr("批处理面板"), AppRoutes.msAcquireAcquisitionManagement)
-            return
-        }
-        if (aid === "quick_realtime_monitor") {
-            openWorkTab("ops_debug", qsTr("设备调试 / 连接"))
-            return
-        }
-        if (aid === "home_device_ms_detail" || aid === "home_device_lc_detail") {
-            wsRoot._queueEquipmentTelemetryFromHomeAid(aid)
-            return
-        }
         if (aid === "acq_ms_tune" || aid === "ec_control" || aid === "exp_macro") {
             if (_navigateEcHomeContent(aid))
                 return
         }
-        if (aid === "acq_ms_tune") {
-            openWorkTab("tune", qsTr("调谐校准"))
-            return
-        }
-        if (aid === "proc_qualitative") {
-            openWorkTab("qualitative", qsTr("定性分析"))
-            return
-        }
-        if (aid === "acq_batch") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("acq_batch", qsTr("批处理面板"), "plugin:ms_acquire_core/acquisition_management")
-            return
-        }
-        if (aid === "acq_sequence") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("acq_sequence", qsTr("序列"), "plugin:ms_acquire_core/sequence_management")
-            return
-        }
-        if (aid === "nav_project_mgmt") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("project_mgmt", qsTr("项目管理"), "plugin:ms_core/project_management")
-            return
-        }
-        if (aid === "acq_ms_method") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("method_mgmt", qsTr("方法管理(Method)"),
-                                       AppRoutes.msCoreMethodManagement)
-            return
-        }
-        if (aid === "proc_library") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("method_mgmt", qsTr("方法管理(Method)"),
-                                       AppRoutes.msCoreMethodManagement)
-            return
-        }
         if (aid === "proc_eis_fitting") {
             if (_navigateEcHomeContent(aid))
                 return
-            return
-        }
-        if (aid === "proc_qualitative") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("qualitative", qsTr("定性分析"),
-                                       AppRoutes.processQualitativeAnalysis)
-            return
-        }
-        if (aid === "proc_quantitative" || aid === "proc_graph") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("qualitative", qsTr("定量分析"),
-                                       AppRoutes.processQuantitativeAnalysis)
-            return
-        }
-        if (aid === "proc_explorer") {
-            if (w && typeof w.openInesaHomeWorkTab === "function")
-                w.openInesaHomeWorkTab("project_mgmt", qsTr("数据文件"),
-                                       AppRoutes.msCoreProjectManagement)
             return
         }
         if (aid === "exp_setup" || aid === "exp_macro") {
@@ -260,17 +134,6 @@ Item {
         }
     }
 
-    Component { id: compTuneView; InesaTuneCalibWorkTab { anchors.fill: parent } }
-    Component { id: compQualView; InesaQuantitativeWorkTab { anchors.fill: parent } }
-    Component { id: compProjectMgmtView; InesaProjectMgmtWorkTab { anchors.fill: parent } }
-    Component { id: compMethodMgmtView; InesaMethodMgmtWorkTab { anchors.fill: parent } }
-    Component { id: compAcquireBatchView; InesaAcquireBatchWorkTab { anchors.fill: parent } }
-    Component { id: compSequenceView; InesaSequenceWorkTab { anchors.fill: parent } }
-
-    Component {
-        id: compOpsDebug
-        OpsDebugView { anchors.fill: parent }
-    }
     Component {
         id: compSettings
         Loader {
@@ -337,44 +200,17 @@ Item {
 
             /// 拖出子窗体与 Component 子树分域时，勿把 InesaHome 放在「未实例化的 Component 内」用外层 id
             function _forwardTearHomeFeature(aid) {
-                if (aid === "quick_new_experiment") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "acq_batch", "t": qsTr("批处理面板"),
-                           "route": AppRoutes.msAcquireAcquisitionManagement } )
-                    return
-                }
-                if (aid === "quick_realtime_monitor") {
-                    sink( { "o": "openWorkTab", "p": "ops_debug", "t": qsTr("设备调试 / 连接") } )
-                    return
-                }
                 if (aid === "acq_ms_tune" || aid === "ec_control" || aid === "exp_macro") {
                     if (tearoutHomeLoader.item && typeof tearoutHomeLoader.item.handleHomeAction === "function") {
                         tearoutHomeLoader.item.handleHomeAction(aid)
                         return
                     }
                 }
-                if (aid === "acq_ms_tune") {
-                    sink( { "o": "openWorkTab", "p": "tune", "t": qsTr("调谐校准") } )
-                    return
-                }
-                if (aid === "proc_qualitative") {
-                    sink( { "o": "openWorkTab", "p": "qualitative", "t": qsTr("定性分析") } )
-                    return
-                }
                 if (aid === "proc_eis_fitting") {
                     if (tearoutHomeLoader.item && typeof tearoutHomeLoader.item.handleHomeAction === "function") {
                         tearoutHomeLoader.item.handleHomeAction(aid)
                         return
                     }
-                    return
-                }
-                if (aid === "proc_quantitative" || aid === "proc_graph") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "qualitative", "t": qsTr("定量分析"),
-                           "route": AppRoutes.processQuantitativeAnalysis } )
-                    return
-                }
-                if (aid === "proc_explorer") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "project_mgmt", "t": qsTr("数据文件"),
-                           "route": AppRoutes.msCoreProjectManagement } )
                     return
                 }
                 if (aid === "exp_setup" || aid === "exp_macro") {
@@ -388,30 +224,6 @@ Item {
                 }
                 if (aid === "exp_records") {
                     sink( { "o": "openWorkTab", "p": "log", "t": qsTr("系统日志") } )
-                    return
-                }
-                if (aid === "acq_batch") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "acq_batch", "t": qsTr("批处理面板"),
-                           "route": "plugin:ms_acquire_core/acquisition_management" } )
-                    return
-                }
-                if (aid === "acq_sequence") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "acq_sequence", "t": qsTr("序列"),
-                           "route": "plugin:ms_acquire_core/sequence_management" } )
-                    return
-                }
-                if (aid === "nav_project_mgmt") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "project_mgmt", "t": qsTr("项目管理"),
-                           "route": "plugin:ms_core/project_management" } )
-                    return
-                }
-                if (aid === "acq_ms_method") {
-                    sink( { "o": "openInesaHomeWorkTab", "p": "method_mgmt", "t": qsTr("方法管理(Method)"),
-                           "route": AppRoutes.msCoreMethodManagement } )
-                    return
-                }
-                if (aid === "home_device_ms_detail" || aid === "home_device_lc_detail") {
-                    sink( { "o": "openEquipmentTelemetryDetail", "aid": aid } )
                     return
                 }
                 if (typeof sink === "function")
@@ -454,7 +266,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        FigmaButton {
+                        UiActionButton {
                             text: qsTr("合回主窗口")
                             font.pixelSize: Theme.fontSizeHint
                             onClicked: wnd._mergeBack()
@@ -539,10 +351,6 @@ Item {
             var hw = wsRoot.host
             if (hw && typeof hw.openInesaHomeWorkTab === "function" && a.p && a.t && a.route !== undefined)
                 hw.openInesaHomeWorkTab(a.p, a.t, a.route)
-            return
-        }
-        if (a && typeof a === "object" && a.o === "openEquipmentTelemetryDetail" && a.aid) {
-            wsRoot._queueEquipmentTelemetryFromHomeAid(a.aid)
             return
         }
         if (typeof a === "string")

@@ -2,10 +2,13 @@ cmake_minimum_required(VERSION 3.21)
 project(ec-host LANGUAGES CXX)
 
 option(MS_EC_FORCE_CONDA_DEPS "Force /opt/anaconda3 dependency roots" OFF)
-option(MS_EC_ENABLE_LICENSE_CLIENT "Build qt-license-client module" ON)
-option(MS_EC_USE_BENTCHTOP_PACKAGES
-    "Link platform layer against installed BentchtopCore/BentchtopPlatform (see .local.env.example)"
-    ON)
+if(DEFINED MS_EC_USE_BENTCHTOP_PACKAGES AND NOT MS_EC_USE_BENTCHTOP_PACKAGES)
+    message(FATAL_ERROR
+        "MS_EC_USE_BENTCHTOP_PACKAGES=OFF is no longer supported. "
+        "ec-host now requires prebuilt BentchtopCore/BentchtopPlatform packages.")
+endif()
+set(MS_EC_USE_BENTCHTOP_PACKAGES ON CACHE BOOL
+    "Always consume installed BentchtopCore/BentchtopPlatform packages" FORCE)
 
 # 在 Apple arm64 上构建时，优先使用 Homebrew 的 arm64 依赖；屏蔽 conda 的 x86_64 libs
 # 避免 protobuf/absl 的 INTERFACE 依赖污染，最终出现 Undefined symbols for architecture arm64。
@@ -73,7 +76,7 @@ endif()
 
 # ============================================
 # Platform layer (shell/daemon/QML compat; formerly qt_commons)
-# Consumes BentchtopCore + BentchtopPlatform when MS_EC_USE_BENTCHTOP_PACKAGES=ON
+# Consumes required BentchtopCore + BentchtopPlatform packages.
 # ============================================
 add_subdirectory(src/platform)
 
@@ -178,11 +181,6 @@ endif()
 if(TARGET daemon AND TARGET eisplugin)
     add_dependencies(daemon eisplugin)
 endif()
-# primary 子进程会 import QmlBenchtop；仅构建 daemon 时也要先构建并部署该 QML 模块
-if(TARGET daemon AND TARGET qmlbenchtopplugin)
-    add_dependencies(daemon qmlbenchtopplugin)
-endif()
-
 # ec-host 品牌配置：覆盖 qt-base 默认 config/brand-config.json（运行时 primary-host 从 bin/config 读取）
 if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
     add_custom_target(deploy_ec_brand_config ALL

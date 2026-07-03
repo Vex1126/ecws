@@ -2,10 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 /**
- * 产品 License 管理（占位）：后续可对接 qt-license-client 或授权服务。
+ * 产品 License 管理（占位）：后续可对接授权服务。
  */
 Item {
     id: root

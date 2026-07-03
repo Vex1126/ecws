@@ -292,21 +292,13 @@ def _maybe_lint(cfg: BuildConfig) -> int:
 
 
 def _bentchtop_prefixes(cfg: BuildConfig) -> tuple[str, str]:
-    """Ensure L0/L1 install prefixes; return (core_prefix, platform_prefix) as strings."""
-    from bentchtop_packages import ensure_bentchtop_packages, use_bentchtop_packages
+    """Resolve prebuilt L0/L1 install prefixes; return (core_prefix, platform_prefix) as strings."""
+    from bentchtop_packages import ensure_bentchtop_packages
 
-    if not use_bentchtop_packages():
-        return "", os.environ.get("BENTCHTOP_PREFIX", "").strip()
-    force = os.environ.get("EC_HOST_REINSTALL_BENTCHTOP", "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
     core_prefix, platform_prefix = ensure_bentchtop_packages(
         build_type=cfg.build_type,
         jobs=cfg.jobs,
-        force=force,
+        force=False,
     )
     return str(core_prefix), str(platform_prefix)
 
@@ -524,9 +516,7 @@ def _cli(argv: list[str]) -> int:
             "Optional env overrides:\n"
             "  PH_METER_TARGET   CMake target name (default: daemon)\n"
             "  PH_METER_RUN_EXE  Runtime executable basename (default: ecws-daemon)\n"
-            "  MS_EC_USE_BENTCHTOP_PACKAGES  OFF to skip L0/L1 find_package\n"
-            "  BENTCHTOP_PREFIX / BENTCHTOP_CORE_PREFIX  L1/L0 install prefixes\n"
-            "  EC_HOST_REINSTALL_BENTCHTOP  1 to force rebuild L0/L1 packages\n"
+            "  BENTCHTOP_PREFIX  Prebuilt Core+Platform root (default: ./bentchtop-prefix)\n"
         )
         return 0
     if sub == "configure":

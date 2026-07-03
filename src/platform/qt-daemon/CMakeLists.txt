@@ -231,16 +231,15 @@ add_custom_command(TARGET daemon POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/config/daemon/processes.json"
         "$<TARGET_FILE_DIR:daemon>/config/daemon/processes.json"
-    COMMENT "Copy QML, logger.conf, daemon JSON defaults to output dir"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_LIST_DIR}/../qt-base/config/menu.json"
+        "$<TARGET_FILE_DIR:daemon>/config/menu.json"
+    COMMENT "Copy QML, logger.conf, daemon/menu JSON defaults to output dir"
 )
 
 target_include_directories(daemon PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
-
-if(TARGET qmlbenchtop)
-    target_link_libraries(daemon PRIVATE qmlbenchtop)
-endif()
 
 target_link_libraries(daemon
     PRIVATE

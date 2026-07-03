@@ -1,4 +1,5 @@
 #include "MenuCatalogModel.h"
+#include "bentchtop/EcHostShellBackends.h"
 #include "menu/MenuJson.h"
 #include "plugins/WorkbenchModuleHost.h"
 #include "db/DatabaseManager.h"
@@ -19,6 +20,11 @@ void MenuCatalogModel::setWorkbenchHost(WorkbenchModuleHost* host)
 void MenuCatalogModel::setDatabaseManager(DatabaseManager* db)
 {
     m_db = db;
+}
+
+void MenuCatalogModel::setShellBackends(ec_host::shell::EcHostShellBackends* shellBackends)
+{
+    m_shellBackends = shellBackends;
 }
 
 void MenuCatalogModel::rebuild()
@@ -80,13 +86,14 @@ void MenuCatalogModel::recomputeOutputsFromCache()
 
 bool MenuCatalogModel::itemVisible(const QVariantMap& item, bool parentVisibleForInherit, bool rootMenuDirectEmptyKey) const
 {
-    if (!m_db)
+    if (!m_shellBackends)
         return true;
     const QString fk = item.value(QStringLiteral("functionKey")).toString().trimmed();
-    if (!fk.isEmpty())
-        return m_db->currentUserHasFunction(fk);
+    if (!fk.isEmpty()) {
+        return m_shellBackends->hasPermissionForFunctionKey(fk);
+    }
     if (rootMenuDirectEmptyKey)
-        return m_db->currentUserHasRole(QStringLiteral("管理员"));
+        return m_shellBackends->hasFullAccess();
     return parentVisibleForInherit;
 }
 
@@ -124,15 +131,12 @@ int MenuCatalogModel::viewIndexForBuiltinRoute(const QString& route)
     static const QHash<QString, int> kMap = {
         { QStringLiteral("builtin:home"), 0 },
         { QStringLiteral("builtin:user"), 1 },
-        { QStringLiteral("builtin:role"), 2 },
-        { QStringLiteral("builtin:function"), 3 },
-        { QStringLiteral("builtin:settings"), 4 },
-        { QStringLiteral("builtin:audit"), 5 },
-        { QStringLiteral("builtin:log"), 6 },
-        { QStringLiteral("builtin:about"), 7 },
-        { QStringLiteral("builtin:license"), 8 },
-        { QStringLiteral("builtin:process"), 9 },
-        { QStringLiteral("builtin:ops_debug"), 10 },
+        { QStringLiteral("builtin:settings"), 2 },
+        { QStringLiteral("builtin:audit"), 3 },
+        { QStringLiteral("builtin:log"), 4 },
+        { QStringLiteral("builtin:about"), 5 },
+        { QStringLiteral("builtin:license"), 6 },
+        { QStringLiteral("builtin:process"), 7 },
     };
     return kMap.value(route, -1);
 }

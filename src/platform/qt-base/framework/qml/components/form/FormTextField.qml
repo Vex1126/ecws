@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 ColumnLayout {
     id: root
@@ -40,7 +39,7 @@ ColumnLayout {
         }
     }
 
-    FigmaTextField {
+    TextField {
         Layout.fillWidth: true
         Layout.preferredHeight: 36
         verticalAlignment: Text.AlignVCenter

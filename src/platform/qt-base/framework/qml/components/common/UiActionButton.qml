@@ -1,9 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import qtbase
-import QmlBenchtop 1.0
 
-FigmaButton {
+Button {
     id: root
 
     property string tone: "normal" // normal | secondary | danger

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 Popup {
     id: root
@@ -115,27 +114,24 @@ Popup {
                     spacing: 16
                     layoutDirection: Qt.RightToLeft
 
-                    FigmaButton {
+                    UiActionButton {
                         visible: root.showConfirmButton
                         text: root.confirmButtonText
                         Layout.preferredHeight: 32
                         Layout.preferredWidth: 90
                         font.pixelSize: Theme.fontSizeSmall
-                        palette.button: "#1565C0"
-                        palette.buttonText: "white"
                         onClicked: {
                             root.confirmed()
                             if (root.closeOnConfirm) root.close()
                         }
                     }
-                    FigmaButton {
+                    UiActionButton {
                         visible: root.showCancelButton
                         text: root.cancelButtonText
+                        tone: "secondary"
                         Layout.preferredHeight: 32
                         Layout.preferredWidth: 90
                         font.pixelSize: Theme.fontSizeSmall
-                        palette.button: "#E0E0E0"
-                        palette.buttonText: Theme.textPrimary
                         onClicked: {
                             root.close()
                             root.cancelled()

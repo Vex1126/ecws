@@ -1,6 +1,7 @@
 #include "EcHostShellBackends.h"
 
 #include "BentchtopShellServices.h"
+#include "EcHostFuncKeyMap.h"
 #include "db/DatabaseManager.h"
 #include "LoggerDll.h"
 
@@ -182,12 +183,6 @@ bool EcHostShellBackends::initialize(BentchtopShellServices* services,
                          SLOT(refreshLogs()));
     }
 
-    QObject::connect(databaseManager, &DatabaseManager::sessionChanged, this, [this]() {
-        publishUserBackendSessionSignals(m_userBackend.get());
-        if (m_auditBackend)
-            m_auditBackend->refreshPermissions();
-    });
-
     applyLoggingPolicy();
     m_active = true;
     Logger_InfoM("system", "EcHostShellBackends", "Bentchtop QML backends registered (configRoot=%s)",
@@ -213,6 +208,40 @@ void EcHostShellBackends::registerContextProperties(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("systemSettingsBackend"), m_systemSettingsBackend.get());
 #else
     Q_UNUSED(context);
+#endif
+}
+
+bool EcHostShellBackends::hasFullAccess() const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    return m_active && m_userBackend && m_userBackend->hasFullAccess();
+#else
+    return false;
+#endif
+}
+
+bool EcHostShellBackends::hasPermissionForFunctionKey(const QString& functionKey) const
+{
+#ifdef MS_EC_USE_BENTCHTOP_PACKAGES
+    const QString fk = functionKey.trimmed();
+    if (fk.isEmpty())
+        return false;
+    if (!m_active || !m_userBackend)
+        return false;
+    if (m_userBackend->hasFullAccess())
+        return true;
+
+    QString category;
+    QString permKey;
+    if (ec_host::funcKeyToL1Permission(fk, &category, &permKey))
+        return m_userBackend->hasPermission(category, permKey);
+
+    return fk.startsWith(QStringLiteral("nav.shell."))
+        || fk.startsWith(QStringLiteral("nav.about"))
+        || fk == QStringLiteral("nav.shell.home");
+#else
+    Q_UNUSED(functionKey);
+    return false;
 #endif
 }
 

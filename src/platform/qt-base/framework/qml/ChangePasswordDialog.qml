@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 DialogWindow {
     id: root
@@ -42,12 +41,14 @@ DialogWindow {
             errorText = qsTr("两次输入的新密码不一致")
             return
         }
-        if (typeof databaseManager === "undefined" || !databaseManager) {
-            errorText = qsTr("数据库未连接")
+        if (typeof userBackend === "undefined" || !userBackend) {
+            errorText = qsTr("用户权限服务未就绪")
             return
         }
-        if (!databaseManager.changeOwnPassword(oldPassword, newPassword)) {
-            errorText = qsTr("修改失败，请确认原密码正确")
+        if (!userBackend.changeOwnPassword(oldPassword, newPassword)) {
+            errorText = userBackend.lastError && userBackend.lastError.length
+                ? userBackend.lastError
+                : qsTr("修改失败，请确认原密码正确")
             return
         }
         root.passwordChangeSucceeded()

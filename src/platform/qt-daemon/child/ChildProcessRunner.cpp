@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QVariantMap>
 #include <QThread>
+#include <QTimer>
 #include <QtGlobal>
 #include <memory>
 
@@ -63,7 +64,10 @@ static void childRunnerQtMessageHandler(QtMsgType type, const QMessageLogContext
             moveThreadWarn
             || msg.contains(QLatin1String("ReferenceError"))
             || msg.contains(QLatin1String("TypeError"))
-            || msg.contains(QLatin1String("Binding loop"));
+            || msg.contains(QLatin1String("Binding loop"))
+            || msg.contains(QLatin1String("[qt-base][Main]"))
+            || msg.contains(QLatin1String("[qt-base][auth]"))
+            || msg.contains(QLatin1String("[Ms.PrimaryUI]"));
         if (highlight) {
             fprintf(stderr, "[ChildProcessRunner][Qt-highlight][%s] %s @%s:%u",
                     g_childQtMsgProcUtf8.constData(),
@@ -625,8 +629,6 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         m_qtBaseDb->applyLogDirectoryFromDatabase(true);
 #else
         if (m_bentchtopServices->initialize(configRoot)) {
-            m_qtBaseDb->setUserPermissionService(m_bentchtopServices->userPermission());
-            m_qtBaseDb->setAuditLogService(m_bentchtopServices->auditLog());
             m_qtBaseDb->setSystemSettingsService(m_bentchtopServices->systemSettings());
             m_qtBaseDb->setInstrumentControlService(m_bentchtopServices->instrumentControl());
         }
@@ -653,13 +655,6 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         m_qmlEngine->rootContext()->setContextProperty(QStringLiteral("daemonShell"), m_daemonShutdown);
 
         m_idleSession = std::make_unique<IdleSessionController>();
-        {
-            const QString idleMin = m_qtBaseDb->getLoginSetting(QStringLiteral("idle_timeout_minutes"));
-            bool ok = false;
-            const int m = idleMin.toInt(&ok);
-            if (ok && m >= 1)
-                m_idleSession->setIdleTimeoutMinutes(m);
-        }
         m_qmlEngine->rootContext()->setContextProperty(QStringLiteral("idleSession"), m_idleSession.get());
         QQmlEngine::setObjectOwnership(m_idleSession.get(), QQmlEngine::CppOwnership);
 
@@ -676,7 +671,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         fprintf(stderr, "[qt-base] ChildProcessRunner: hostSession on rootContext\n");
         fflush(stderr);
 
-        // 与 qt-base main.cpp 一致：InesaTuneCalibWorkTab / EquipmentView 等用 file: URL 加载 bin/tune_calib_plugin/*.qml
+        // 与 qt-base main.cpp 一致：供 QML 拼接运行目录下的资源路径（如帮助文档）。
         m_qmlEngine->rootContext()->setContextProperty(
             QStringLiteral("msApplicationDirUrl"),
             QUrl::fromLocalFile(appDir + QLatin1Char('/')).toString());
@@ -691,9 +686,6 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         QQmlEngine::setObjectOwnership(m_menuCatalog.get(), QQmlEngine::CppOwnership);
         m_workbenchPlugins->setQmlEngine(m_qmlEngine);
         m_workbenchPlugins->reloadFromManifest();
-        m_menuCatalog->rebuild();
-        QObject::connect(m_workbenchPlugins.get(), &WorkbenchModuleHost::pluginsChanged, m_menuCatalog.get(), &MenuCatalogModel::rebuild);
-        QObject::connect(m_qtBaseDb.get(), &DatabaseManager::sessionChanged, m_menuCatalog.get(), &MenuCatalogModel::reloadPermissions);
 
         m_shellBackends = std::make_unique<ec_host::shell::EcHostShellBackends>(nullptr);
         const QString shellConfigRoot = m_bentchtopServices->configRoot().isEmpty()
@@ -704,6 +696,9 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         fflush(stderr);
         m_shellBackends->initialize(m_bentchtopServices.get(), m_qtBaseDb.get(), shellConfigRoot);
         m_shellBackends->registerContextProperties(m_qmlEngine->rootContext());
+        m_menuCatalog->setShellBackends(m_shellBackends.get());
+        m_menuCatalog->rebuild();
+        QObject::connect(m_workbenchPlugins.get(), &WorkbenchModuleHost::pluginsChanged, m_menuCatalog.get(), &MenuCatalogModel::rebuild);
 
         fprintf(stderr, "[qt-base] ChildProcessRunner: WorkbenchModuleHost + idleSession wired (same as qt-base main.cpp)\n");
         fflush(stderr);
@@ -778,12 +773,8 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     if (auto* w = qobject_cast<QQuickWindow*>(root)) {
         if (m_config.windowVisible) {
             if (uri == QLatin1String("Ms.PrimaryUI")) {
-                fprintf(stderr, "[ChildProcessRunner] PrimaryUI visibility scheduled as windowed\n");
+                fprintf(stderr, "[ChildProcessRunner] PrimaryUI visibility controlled by QML Main.applyWindowMode\n");
                 fflush(stderr);
-                QTimer::singleShot(100, w, [w]() {
-                    w->show();
-                    w->requestActivate();
-                });
             } else {
                 QTimer::singleShot(0, w, [w]() {
                     w->showMaximized();
@@ -807,5 +798,19 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
 
     Logger_InfoM("system", "ChildProcessRunner", "QML shell loaded OK: %s %s rootMetaObject: %s",
         qPrintable(uri), qPrintable(mainName), root ? root->metaObject()->className() : "null");
+
+    if (uri == QLatin1String("Ms.PrimaryUI")
+        && qEnvironmentVariableIntValue("MSHOST_DIAG_FORCE_MAIN") == 1) {
+        fprintf(stderr,
+                "[ChildProcessRunner][diag] MSHOST_DIAG_FORCE_MAIN=1: will set appFlow=2 in 3s (skip login UI)\n");
+        fflush(stderr);
+        QTimer::singleShot(3000, root, [root]() {
+            fprintf(stderr, "[ChildProcessRunner][diag] forcing appFlow=2 on root %p\n",
+                    static_cast<void*>(root));
+            fflush(stderr);
+            root->setProperty("appFlow", 2);
+        });
+    }
+
     return true;
 }

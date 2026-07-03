@@ -1,10 +1,5 @@
 # Resolve and consume installed BentchtopCore + BentchtopPlatform (L0/L1).
-# MS_EC_USE_BENTCHTOP_PACKAGES is defined in the root CMakeLists.txt.
-
-if(NOT MS_EC_USE_BENTCHTOP_PACKAGES)
-    message(STATUS "ec-host: MS_EC_USE_BENTCHTOP_PACKAGES=OFF — skipping find_package(BentchtopPlatform)")
-    return()
-endif()
+# ec-host requires these packages; local qt-base fallback mode is not supported.
 
 function(_ec_host_prepend_prefix_path _prefix)
     if(NOT _prefix OR NOT EXISTS "${_prefix}")
@@ -41,71 +36,84 @@ function(_ec_host_has_bentchtop_platform_config _prefix _out_var)
     endif()
 endfunction()
 
-set(_ec_bentchtop_core_prefix "")
-set(_ec_bentchtop_platform_prefix "")
+function(_ec_host_default_bentchtop_platform _out_var)
+    if(WIN32)
+        set(${_out_var} "windows" PARENT_SCOPE)
+    elseif(APPLE)
+        set(${_out_var} "mac" PARENT_SCOPE)
+    else()
+        set(_platform "ubuntu")
+        if(EXISTS "/etc/os-release")
+            file(READ "/etc/os-release" _os_release)
+            if(_os_release MATCHES "[Kk]ylin")
+                set(_platform "kylin")
+            endif()
+        endif()
+        set(${_out_var} "${_platform}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(_ec_host_resolve_bentchtop_prefix _input _out_var)
+    set(_candidates "")
+    if(_input)
+        list(APPEND _candidates "${_input}")
+    endif()
+    _ec_host_default_bentchtop_platform(_default_platform)
+    if(_input)
+        list(APPEND _candidates "${_input}/${_default_platform}")
+        foreach(_platform IN ITEMS windows ubuntu kylin mac)
+            list(APPEND _candidates "${_input}/${_platform}")
+        endforeach()
+    endif()
+    list(REMOVE_DUPLICATES _candidates)
+    foreach(_candidate IN LISTS _candidates)
+        _ec_host_has_bentchtop_platform_config("${_candidate}" _has_platform)
+        if(_has_platform)
+            set(${_out_var} "${_candidate}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    if(_input)
+        set(${_out_var} "${_input}" PARENT_SCOPE)
+    else()
+        set(${_out_var} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
+set(_ec_bentchtop_prefix "${CMAKE_SOURCE_DIR}/bentchtop-prefix")
 
 if(DEFINED BENTCHTOP_PREFIX AND NOT BENTCHTOP_PREFIX STREQUAL "")
-    set(_ec_bentchtop_platform_prefix "${BENTCHTOP_PREFIX}")
+    set(_ec_bentchtop_prefix "${BENTCHTOP_PREFIX}")
 elseif(DEFINED ENV{BENTCHTOP_PREFIX} AND NOT "$ENV{BENTCHTOP_PREFIX}" STREQUAL "")
-    set(_ec_bentchtop_platform_prefix "$ENV{BENTCHTOP_PREFIX}")
+    file(TO_CMAKE_PATH "$ENV{BENTCHTOP_PREFIX}" _ec_bentchtop_prefix)
 endif()
 
-if(DEFINED BENTCHTOP_CORE_PREFIX AND NOT BENTCHTOP_CORE_PREFIX STREQUAL "")
-    set(_ec_bentchtop_core_prefix "${BENTCHTOP_CORE_PREFIX}")
-elseif(DEFINED ENV{BENTCHTOP_CORE_PREFIX} AND NOT "$ENV{BENTCHTOP_CORE_PREFIX}" STREQUAL "")
-    set(_ec_bentchtop_core_prefix "$ENV{BENTCHTOP_CORE_PREFIX}")
+_ec_host_resolve_bentchtop_prefix("${_ec_bentchtop_prefix}" _ec_bentchtop_platform_prefix)
+if(_ec_bentchtop_platform_prefix AND NOT _ec_bentchtop_platform_prefix STREQUAL _ec_bentchtop_prefix)
+    message(STATUS "ec-host: BENTCHTOP_PREFIX resolved to platform tree: ${_ec_bentchtop_platform_prefix}")
 endif()
 
-# MSCommonSuite run.py install layout: build/core-prefix + build/platform-prefix (siblings).
-if(_ec_bentchtop_platform_prefix AND NOT _ec_bentchtop_core_prefix)
-    get_filename_component(_platform_parent "${_ec_bentchtop_platform_prefix}" DIRECTORY)
-    set(_sibling_core "${_platform_parent}/core-prefix")
-    _ec_host_has_bentchtop_core_config("${_sibling_core}" _has_sibling_core)
-    if(_has_sibling_core)
-        set(_ec_bentchtop_core_prefix "${_sibling_core}")
-    endif()
-    unset(_platform_parent _sibling_core _has_sibling_core)
+_ec_host_has_bentchtop_platform_config("${_ec_bentchtop_platform_prefix}" _ec_has_platform_config)
+_ec_host_has_bentchtop_core_config("${_ec_bentchtop_platform_prefix}" _ec_has_core_config)
+
+if(NOT _ec_has_platform_config OR NOT _ec_has_core_config)
+    message(FATAL_ERROR
+        "ec-host requires a prebuilt Bentchtop Core+Platform package at BENTCHTOP_PREFIX. "
+        "Expected both lib/cmake/BentchtopPlatform/BentchtopPlatformConfig.cmake and "
+        "lib/cmake/BentchtopCore/BentchtopCoreConfig.cmake under '${_ec_bentchtop_platform_prefix}'. "
+        "Build BentchtopCore and BentchtopPlatform from their upstream repositories and install them "
+        "into bentchtop-prefix/<platform> (for example bentchtop-prefix/windows) before configuring ec-host.")
 endif()
 
-if(NOT _ec_bentchtop_platform_prefix OR NOT _ec_bentchtop_core_prefix)
-    set(_ec_bentchtop_platform_candidates
-        "${CMAKE_SOURCE_DIR}/build/bentchtop-prefix"
-        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/build/platform-prefix"
-    )
-    set(_ec_bentchtop_core_candidates
-        "${CMAKE_SOURCE_DIR}/build/bentchtop-core-prefix"
-        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSCommonSuite/build/core-prefix"
-        "${CMAKE_SOURCE_DIR}/../MSPlatform/MSPlatformCore/build-sdk"
-    )
-    foreach(_candidate IN LISTS _ec_bentchtop_platform_candidates)
-        _ec_host_has_bentchtop_platform_config("${_candidate}" _has_platform)
-        if(_has_platform AND NOT _ec_bentchtop_platform_prefix)
-            set(_ec_bentchtop_platform_prefix "${_candidate}")
-        endif()
-    endforeach()
-    foreach(_candidate IN LISTS _ec_bentchtop_core_candidates)
-        _ec_host_has_bentchtop_core_config("${_candidate}" _has_core)
-        if(_has_core AND NOT _ec_bentchtop_core_prefix)
-            set(_ec_bentchtop_core_prefix "${_candidate}")
-        endif()
-    endforeach()
-    unset(_ec_bentchtop_platform_candidates _ec_bentchtop_core_candidates _candidate _has_platform _has_core)
-endif()
+_ec_host_prepend_prefix_path("${_ec_bentchtop_platform_prefix}")
+set(BENTCHTOP_PREFIX "${_ec_bentchtop_platform_prefix}" CACHE PATH "Bentchtop Core+Platform package prefix (platform tree)" FORCE)
+set(BENTCHTOP_CORE_PREFIX "${_ec_bentchtop_platform_prefix}" CACHE PATH "BentchtopCore install prefix (same package tree)" FORCE)
+message(STATUS "ec-host: Bentchtop Core+Platform prefix = ${BENTCHTOP_PREFIX}")
 
-if(_ec_bentchtop_core_prefix)
-    _ec_host_prepend_prefix_path("${_ec_bentchtop_core_prefix}")
-    set(BENTCHTOP_CORE_PREFIX "${_ec_bentchtop_core_prefix}" CACHE PATH "BentchtopCore install prefix")
-    message(STATUS "ec-host: BentchtopCore prefix = ${BENTCHTOP_CORE_PREFIX}")
-endif()
-
-if(_ec_bentchtop_platform_prefix)
-    _ec_host_prepend_prefix_path("${_ec_bentchtop_platform_prefix}")
-    set(BENTCHTOP_PREFIX "${_ec_bentchtop_platform_prefix}" CACHE PATH "BentchtopPlatform install prefix")
-    message(STATUS "ec-host: BentchtopPlatform prefix = ${BENTCHTOP_PREFIX}")
-endif()
-
-unset(_ec_bentchtop_core_prefix)
+unset(_ec_bentchtop_prefix)
 unset(_ec_bentchtop_platform_prefix)
+unset(_ec_has_platform_config)
+unset(_ec_has_core_config)
 
 find_package(BentchtopPlatform REQUIRED)
 
