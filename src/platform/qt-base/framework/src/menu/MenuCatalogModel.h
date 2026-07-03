@@ -12,11 +12,14 @@
 
 class WorkbenchModuleHost;
 class DatabaseManager;
+namespace ec_host::shell {
+class EcHostShellBackends;
+}
 
 /**
  * 从 config/menu.json 与 WorkbenchModuleHost 合并子菜单。
- * P1（§4）：非空 functionKey → currentUserHasFunction；空 → 继承父可见性；
- * 根级 menus 直接子且无父可继承、空 key → currentUserHasRole("管理员")。
+ * 非空 functionKey 只走 L1 UserBackend 权限；空 key 继承父可见性；
+ * 根级 menus 直接子且无父可继承、空 key → UserBackend full-access。
  */
 class QT_BASE_EXPORT MenuCatalogModel : public QObject {
     Q_OBJECT
@@ -29,6 +32,7 @@ public:
 
     void setWorkbenchHost(WorkbenchModuleHost* host);
     void setDatabaseManager(DatabaseManager* db);
+    void setShellBackends(ec_host::shell::EcHostShellBackends* shellBackends);
 
     QStringList topTabLabels() const { return m_topTabLabels; }
     QVariantList menuGroups() const { return m_menuGroups; }
@@ -79,6 +83,7 @@ private:
 
     WorkbenchModuleHost* m_host = nullptr;
     DatabaseManager* m_db = nullptr;
+    ec_host::shell::EcHostShellBackends* m_shellBackends = nullptr;
     QJsonObject m_menuRoot;
 
     QStringList m_topTabLabels;

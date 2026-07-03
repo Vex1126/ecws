@@ -239,8 +239,6 @@ PrimaryRuntimeBootstrapResult bootstrapWithConfigRoot(BentchtopShellServices& se
         return result;
     }
 
-    databaseManager.setUserPermissionService(services.userPermission());
-    databaseManager.setAuditLogService(services.auditLog());
     databaseManager.setSystemSettingsService(services.systemSettings());
     databaseManager.setInstrumentControlService(services.instrumentControl());
 

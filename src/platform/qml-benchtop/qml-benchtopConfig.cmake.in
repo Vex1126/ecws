@@ -1,8 +1,0 @@
-@PACKAGE_INIT@
-
-include(CMakeFindDependencyMacro)
-find_dependency(Qt6 REQUIRED COMPONENTS Quick Core QuickControls2)
-
-include("${CMAKE_CURRENT_LIST_DIR}/qml-benchtopTargets.cmake")
-
-check_required_components(qml-benchtop)

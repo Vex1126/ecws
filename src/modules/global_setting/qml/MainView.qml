@@ -112,8 +112,11 @@ Item {
     }
 
     Connections {
-        target: typeof databaseManager !== "undefined" ? databaseManager : null
-        function onSessionChanged() { root.refreshActiveDevice() }
+        target: typeof userBackend !== "undefined" ? userBackend : null
+        function onIsLoggedInChanged() {
+            if (userBackend.isLoggedIn)
+                root.refreshActiveDevice()
+        }
     }
 
     Timer {

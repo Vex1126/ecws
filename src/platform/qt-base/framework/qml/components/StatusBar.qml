@@ -2,12 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 Rectangle {
     id: statusBar
     property var deviceDetailDialog: null
-    /// 与 Main 注入的 hostSession 一致（原 SessionStatusBar 门控）
+    /// 与 Main 注入的 hostSession 一致，用于调谐/校准门控状态。
     property var hostSession: null
     property bool instrumentOnlineKnown: false
     property bool instrumentOnline: false

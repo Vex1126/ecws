@@ -54,7 +54,7 @@ cmake --build .
 - 插件模块示例：`ms_core`、`tune_calib`、`ms_acquire_core`、`process_core`
 - 内置路由示例：`builtin:home`、`builtin:settings`、`builtin:user`、`builtin:audit`、`builtin:log`、`builtin:about`、`builtin:license`
 
-插件加载相关实现见：`framework/src/plugins/WorkbenchModuleHost.cpp`
+插件加载相关实现见：`framework/src/plugins/WorkbenchModuleHost.cpp` 和 `framework/src/plugins/workbench_module_api.h`
 
 ## 目录结构
 
@@ -68,7 +68,6 @@ cmake --build .
 
 ## 相关文件
 
-- `framework/src/plugins/workbench_module_api.h`：现有插件 C ABI
-- `framework/src/plugins/IMenuModule.h`：可选 C++ 插件接口
+- `framework/src/plugins/workbench_module_api.h`：插件 C ABI
 - `framework/src/menu/MenuJson.h`：菜单 JSON 解析
 - `framework/src/menu/MenuCatalogModel.h`：菜单模型

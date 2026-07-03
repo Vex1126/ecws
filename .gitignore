@@ -15,6 +15,9 @@ build-*/
 /MSPlatformCore/
 /ms-workstation/
 
+/bentchtop-prefix/*
+!/bentchtop-prefix/README.md
+
 # Nested build artifacts under vendored platform layer
 /src/platform/*/build/
 /src/platform/*/.qtcreator/
@@ -75,5 +78,6 @@ logs/
 
 __pycache__/
 *.pyc
+.deps/
 
 .local.env

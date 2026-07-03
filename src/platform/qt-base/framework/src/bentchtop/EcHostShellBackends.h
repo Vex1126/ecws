@@ -43,6 +43,8 @@ public:
     SystemSettingsBackend* systemSettingsBackend() const { return m_systemSettingsBackend.get(); }
 
     bool isActive() const { return m_active; }
+    bool hasFullAccess() const;
+    bool hasPermissionForFunctionKey(const QString& functionKey) const;
 
 private slots:
     void onShellUserPermissionsChanged();

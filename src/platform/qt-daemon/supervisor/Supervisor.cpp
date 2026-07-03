@@ -2533,7 +2533,7 @@ void Supervisor::showConnectionStatusWindow()
         
         try {
             m_qmlEngine = new QQmlApplicationEngine();
-            // ConnectionStatus.qml imports QmlBenchtop：与可执行文件同目录下的 QmlBenchtop/
+            // ConnectionStatus.qml imports application QML modules from the executable directory.
             m_qmlEngine->addImportPath(QCoreApplication::applicationDirPath());
         } catch (const std::exception& e) {
             fprintf(stderr, "[DAEMON] showConnectionStatusWindow: exception creating QML engine: %s\n", e.what());

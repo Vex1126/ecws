@@ -105,6 +105,16 @@ function(ec_host_deploy_bentchtop_for_target _target)
         )
     endif()
 
+    if(BENTCHTOP_PREFIX AND EXISTS "${BENTCHTOP_PREFIX}/plugins/bentchtop")
+        add_custom_command(TARGET ${_target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_deploy_dir}/plugins/bentchtop"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${BENTCHTOP_PREFIX}/plugins/bentchtop"
+                "${_deploy_dir}/plugins/bentchtop"
+            COMMENT "Deploy Bentchtop module plugins from prefix for ${_target}"
+        )
+    endif()
+
     # ThemeColors/ThemeMetrics import Bentchtop.Theme inside the same module → QML type cycle crash.
     add_custom_command(TARGET ${_target} POST_BUILD
         COMMAND ${CMAKE_COMMAND}

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 import Ms.PrimaryUI 1.0
 
 Rectangle {

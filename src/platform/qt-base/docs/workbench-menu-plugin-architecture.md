@@ -91,28 +91,21 @@ flowchart TB
 
 ---
 
-## 4. DLL 插件规范：`IMenuModule` + `createMenuModule()`
+## 4. DLL 插件规范：`WorkbenchModuleExports`
 
 ### 4.1 与现有 `wb_get_exports` 的关系
 
-- **保留** `WorkbenchModuleExports`：负责 **QML 主入口**、**二级 JSON**、`on_engine_init` 注册类型 — 适合「一个业务模块 = 一个 DLL」。
-- **新增** `IMenuModule`（C++ 抽象接口）：用于需要 **命令执行、页面生命周期、多实例** 的工业模块；**仅当插件与 qt-base 使用同一工具链** 时可直接虚调用。
+`WorkbenchModuleExports` 负责 **QML 主入口**、**二级 JSON**、`on_engine_init` 注册类型，适合「一个业务模块 = 一个 DLL」。
 
-头文件：`framework/src/plugins/IMenuModule.h`。
+头文件：`framework/src/plugins/workbench_module_api.h`。
 
-### 4.2 C 导出工厂（推荐符号名）
+### 4.2 C 导出函数
 
 ```cpp
-extern "C" Q_DECL_EXPORT IMenuModule* createMenuModule();
+extern "C" Q_DECL_EXPORT const WorkbenchModuleExports* wb_get_exports();
 ```
 
-宿主通过 `QLibrary::resolve("createMenuModule")` 获取工厂；返回的 `IMenuModule*` 由 `destroyMenuModule(IMenuModule*)` 释放（对称导出，避免跨 DLL delete）。
-
-**跨编译器注意**：MSVC 与 MinGW 混用会导致 **ABI 不兼容**。工业现场应 **统一** 与 qt-base 相同的 Qt kit 编译插件。
-
-### 4.3 可选：纯 C ABI（与 `WorkbenchModuleExports` 同级）
-
-若需 **极致稳定 ABI**，可定义 `MenuModuleExports` 结构体（函数指针表），类似 `WorkbenchModuleExports`，避免 C++ 虚表。
+宿主通过 `QLibrary::resolve("wb_get_exports")` 获取 C ABI 导出表，避免 C++ 虚表和跨编译器 ABI 风险。
 
 ---
 
@@ -167,7 +160,7 @@ extern "C" Q_DECL_EXPORT IMenuModule* createMenuModule();
 |------|------|
 | **P0** | 落地 `menu.json`；实现 `MenuCatalogModel` 读 JSON 生成与现有兼容的 `topTabLabels` / `menuGroups` 结构 |
 | **P1** | `sys_menu` / `functionKey` 过滤；登录后 `reload()` |
-| **P2** | 三级 route 与 `StackLayout` 统一；插件 DLL 可选实现 `IMenuModule` |
+| **P2** | 三级 route 与 `StackLayout` 统一；插件 DLL 通过 `WorkbenchModuleExports` 暴露入口 |
 | **P3** | 工具链：菜单编辑器（可选）、`menu.json`（含插件节点）校验 CI |
 
 ---
@@ -201,5 +194,4 @@ CREATE INDEX IF NOT EXISTS idx_sys_menu_func ON sys_menu(func_id);
 
 - `framework/src/plugins/workbench_module_api.h` — 现有 C ABI
 - `framework/src/plugins/WorkbenchModuleHost.cpp` — 插件加载
-- `framework/src/plugins/IMenuModule.h` — 可选 C++ 插件接口
 - `config/menu.json` — 菜单配置

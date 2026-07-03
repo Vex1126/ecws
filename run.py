@@ -98,10 +98,7 @@ Key environment variables:
   PH_METER_SKIP_LINT     Set to 1 to skip lint before build
   PH_METER_TARGET        CMake target name (default: daemon)
   PH_METER_RUN_EXE       Runtime executable basename (default: host-daemon)
-  MS_EC_USE_BENTCHTOP_PACKAGES  OFF to skip L0/L1 find_package (shell-only build)
-  BENTCHTOP_PREFIX / BENTCHTOP_CORE_PREFIX  L1/L0 install prefixes (.local.env)
-  BENTCHTOP_CORE_DIR / BENTCHTOP_PLATFORM_DIR  L0/L1 source (auto build+install if missing)
-  EC_HOST_REINSTALL_BENTCHTOP  1 to force rebuild L0/L1 packages
+  BENTCHTOP_PREFIX       Prebuilt Core+Platform root (default: ./bentchtop-prefix)
   PH_METER_FULLSCREEN    Read by the app at runtime: 1/true/yes/on => fullscreen +
                          frameless. Otherwise the app default is 1280x800 windowed,
                          unless lscpu reports an ARM Cortex CPU.

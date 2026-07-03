@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import QmlBenchtop 1.0
 
 QtObject {
     id: theme

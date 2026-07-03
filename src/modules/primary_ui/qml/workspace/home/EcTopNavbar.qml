@@ -3,8 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import qtbase
-import QmlBenchtop 1.0
-import Ms.ExperimentsSeq 1.0
 import Ms.PrimaryUI 1.0
 
 Rectangle {
@@ -21,7 +19,8 @@ Rectangle {
     property bool darkMode: false
     property bool userMenuOpen: false
 
-    readonly property var runningSequences: ExperimentSequenceStore.runningSequences
+    /// 首页顶栏不 eagerly 绑定 ExperimentSequenceStore，避免进主壳时额外加载 Ms.ExperimentsSeq 插件。
+    property var runningSequences: []
     readonly property bool hasRunningSequences: runningSequences.length > 0
     readonly property bool multipleRunning: runningSequences.length > 1
     readonly property var primaryRunning: hasRunningSequences ? runningSequences[0] : ({})

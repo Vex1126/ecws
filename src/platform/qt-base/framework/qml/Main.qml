@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import qtbase
-import QmlBenchtop 1.0 as Bench
 
 ApplicationWindow {
     id: rootWindow
@@ -55,15 +54,24 @@ ApplicationWindow {
             visibility = targetVisibility
     }
 
+    /// 主壳 Loader 就绪后再切无边框最大化，避免 Windows 上「内容未创建 + 已 Maximized」导致空白/不可见。
+    function applyMainShellWindowMode() {
+        if (appFlow !== 2)
+            return
+        flags = mainShellFramelessFlags
+        minimumWidth = authWindowWidth
+        maximumWidth = 16777215
+        minimumHeight = authWindowHeight
+        maximumHeight = 16777215
+        Qt.callLater(function() {
+            revealWindow(Window.Maximized)
+            rootWindow.requestActivate()
+        })
+    }
+
     function applyWindowMode() {
         if (appFlow === 2) {
-            flags = mainShellFramelessFlags
-            // 主界面：进入时先最大化；随后允许手动还原、调整大小、最小化/最大化。
-            minimumWidth = authWindowWidth
-            maximumWidth = 16777215
-            minimumHeight = authWindowHeight
-            maximumHeight = 16777215
-            revealWindow(Window.Maximized)
+            // 由 mainShellLoader.onStatusChanged(Ready) 调用 applyMainShellWindowMode
             return
         }
         if (appFlow === 1) {
@@ -120,7 +128,36 @@ ApplicationWindow {
             applyWindowMode()
         if (appFlow === 2)
             refreshNavAccess()
-        loadExitConfirmPreference()
+    }
+
+    function handleLoginSucceeded() {
+        const mustChange = false
+        console.warn("[qt-base][Main] login succeeded; mustChangePassword=" + mustChange)
+        if (mustChange) {
+            forcedPasswordDialog.open()
+            return
+        }
+        rootWindow.appFlow = 2
+    }
+
+    function userSessionActive() {
+        return typeof userBackend !== "undefined" && userBackend && userBackend.isLoggedIn
+    }
+
+    function sessionTimeoutMinutes() {
+        var m = 10
+        if (typeof systemSettingsBackend !== "undefined" && systemSettingsBackend) {
+            var raw = systemSettingsBackend.settingString("login", "sessionTimeoutMinutes")
+            var parsed = parseInt(raw, 10)
+            if (!isNaN(parsed) && parsed >= 1)
+                m = parsed
+        }
+        return m
+    }
+
+    function logoutUserSession() {
+        if (typeof userBackend !== "undefined" && userBackend && userBackend.isLoggedIn)
+            userBackend.logout()
     }
 
     Component.onCompleted: {
@@ -134,25 +171,32 @@ ApplicationWindow {
         onTriggered: rootWindow.initializeAfterCompleted()
     }
 
+    function runPostLoginShellInit() {
+        if (appFlow !== 2)
+            return
+        refreshNavAccess()
+        loadExitConfirmPreference()
+        if (typeof hostSession !== "undefined" && hostSession)
+            hostSession.refreshDataStorageFromDb()
+        if (typeof dataStoragePathCheck !== "undefined" && dataStoragePathCheck)
+            dataStoragePathCheck.refresh()
+        if (typeof idleSession !== "undefined" && idleSession) {
+            idleSession.idleTimeoutMinutes = sessionTimeoutMinutes()
+            idleSession.restart()
+        }
+    }
+
     onAppFlowChanged: {
-        applyWindowMode()
+        console.warn("[qt-base][Main] appFlow changed to " + appFlow)
+        if (appFlow !== 2)
+            Qt.callLater(applyWindowMode)
+        else if (mainShellLoader.status === Loader.Ready) {
+            Qt.callLater(applyMainShellWindowMode)
+            Qt.callLater(runPostLoginShellInit)
+        }
         Qt.callLater(function() {
             rootWindow.requestActivate()
         })
-        if (appFlow === 2) {
-            Qt.callLater(refreshNavAccess)
-            if (typeof hostSession !== "undefined" && hostSession)
-                hostSession.refreshDataStorageFromDb()
-            if (typeof dataStoragePathCheck !== "undefined" && dataStoragePathCheck)
-                dataStoragePathCheck.refresh()
-            if (typeof idleSession !== "undefined" && idleSession && typeof databaseManager !== "undefined" && databaseManager) {
-                var m = parseInt(databaseManager.getLoginSetting("idle_timeout_minutes"), 10)
-                if (isNaN(m) || m < 1)
-                    m = 10
-                idleSession.idleTimeoutMinutes = m
-                idleSession.restart()
-            }
-        }
     }
     title: appFlow === 2 ? "质谱仪上位机"
         : (appFlow === 0 ? brandConfig.welcomeTitle : qsTr("登录"))
@@ -164,10 +208,14 @@ ApplicationWindow {
     readonly property var injectedHostSession: typeof hostSession !== "undefined" ? hostSession : null
 
     readonly property bool daemonShellAvailable: typeof daemonShell !== "undefined" && daemonShell !== null
-    readonly property bool shellInstrumentConnKnown: typeof msEquipmentConnection !== "undefined"
-                                                     && msEquipmentConnection !== null
-    readonly property bool shellInstrumentOnline: shellInstrumentConnKnown
-                                                    && msEquipmentConnection.ethernetConnected
+    function shellInstrumentConnKnown() {
+        return appFlow === 2
+            && typeof msEquipmentConnection !== "undefined"
+            && msEquipmentConnection !== null
+    }
+    function shellInstrumentOnline() {
+        return shellInstrumentConnKnown() && msEquipmentConnection.ethernetConnected
+    }
     /// 用户确认退出并已按需发 IPC 后，允许窗口真正关闭
     property bool allowWindowClose: false
     /// 用户勾选“关闭提醒”后，后续关闭窗口不再弹确认框
@@ -203,7 +251,7 @@ ApplicationWindow {
         && !pluginSurfaceActive
 
     function viewIndexToRoute(vi) {
-        var order = [AppRoutes.builtinHome, AppRoutes.builtinUser, AppRoutes.builtinRole, AppRoutes.builtinFunction, AppRoutes.builtinSettings, AppRoutes.builtinAudit, AppRoutes.builtinLog, AppRoutes.builtinAbout, AppRoutes.builtinLicense, AppRoutes.builtinProcess, AppRoutes.builtinOpsDebug]
+        var order = [AppRoutes.builtinHome, AppRoutes.builtinUser, AppRoutes.builtinSettings, AppRoutes.builtinAudit, AppRoutes.builtinLog, AppRoutes.builtinAbout, AppRoutes.builtinLicense, AppRoutes.builtinProcess]
         return vi >= 0 && vi < order.length ? order[vi] : AppRoutes.builtinHome
     }
 
@@ -211,45 +259,29 @@ ApplicationWindow {
         var m = {}
         m[AppRoutes.builtinHome] = 0
         m[AppRoutes.builtinUser] = 1
-        m[AppRoutes.builtinRole] = 2
-        m[AppRoutes.builtinFunction] = 3
-        m[AppRoutes.builtinSettings] = 4
-        m[AppRoutes.builtinAudit] = 5
-        m[AppRoutes.builtinLog] = 6
-        m[AppRoutes.builtinAbout] = 7
-        m[AppRoutes.builtinLicense] = 8
-        m[AppRoutes.builtinProcess] = 9
-        m[AppRoutes.builtinOpsDebug] = 10
+        m[AppRoutes.builtinSettings] = 2
+        m[AppRoutes.builtinAudit] = 3
+        m[AppRoutes.builtinLog] = 4
+        m[AppRoutes.builtinAbout] = 5
+        m[AppRoutes.builtinLicense] = 6
+        m[AppRoutes.builtinProcess] = 7
         return m[route] !== undefined ? m[route] : -1
     }
 
     function navAccessAllowed(viewIndex) {
-        if (viewIndex === 0 || viewIndex === 7 || viewIndex === 8 || viewIndex === 9 || viewIndex === 10)
+        if (viewIndex === 0 || viewIndex === 5 || viewIndex === 6 || viewIndex === 7)
             return true
-        if (typeof databaseManager === "undefined" || !databaseManager)
+        if (!userSessionActive())
             return true
-        if (databaseManager.sessionUserUid <= 0)
-            return true
-        var map = {
-            4: "nav.settings",
-            1: "nav.user",
-            2: "nav.role",
-            3: "nav.func",
-            5: "nav.audit",
-            6: "nav.log"
-        }
-        var k = map[viewIndex]
-        if (k === undefined)
-            return true
-        return databaseManager.currentUserHasFunction(k)
+        if (typeof menuCatalog !== "undefined" && menuCatalog)
+            return menuCatalog.routeAllowed(viewIndexToRoute(viewIndex))
+        return true
     }
 
     function navAccessAllowedRoute(route) {
         if (!route || route.length === 0)
             return false
-        if (typeof databaseManager === "undefined" || !databaseManager)
-            return true
-        if (databaseManager.sessionUserUid <= 0)
+        if (!userSessionActive())
             return true
         if (typeof menuCatalog !== "undefined" && menuCatalog && menuCatalog.routeAllowed(route))
             return true
@@ -264,9 +296,8 @@ ApplicationWindow {
     }
 
     function titleForViewIndex(vi) {
-        var m = [ qsTr("INESA 主页"), qsTr("用户管理"), qsTr("角色管理"), qsTr("功能管理"), qsTr("系统设置")
-            , qsTr("安全审计"), qsTr("系统日志"), qsTr("关于"), qsTr("许可证管理")
-            , qsTr("进程管理"), qsTr("设备调试 / 连接") ]
+        var m = [ qsTr("INESA 主页"), qsTr("用户管理"), qsTr("系统设置"), qsTr("安全审计")
+            , qsTr("系统日志"), qsTr("关于"), qsTr("许可证管理"), qsTr("进程管理") ]
         return (vi >= 0 && vi < m.length) ? m[vi] : qsTr("工作台")
     }
 
@@ -279,20 +310,6 @@ ApplicationWindow {
                     return
             }
             // IPC 不可用时回退到内置页面，避免点击无响应
-        }
-        if (route === AppRoutes.builtinOpsDebug) {
-            if (daemonShellAvailable && typeof daemonShell.showDeviceConnectionWindow === "function") {
-                if (daemonShell.showDeviceConnectionWindow())
-                    return
-            }
-            // IPC 不可用时回退到内置页面，避免点击无响应
-        }
-        if (route === AppRoutes.processQualitativeAnalysis) {
-            if (daemonShellAvailable && typeof daemonShell.showDataProcessWindow === "function") {
-                if (daemonShell.showDataProcessWindow())
-                    return
-            }
-            // IPC 不可用时回退到主界面内嵌插件
         }
         if (!navAccessAllowedRoute(route)) {
             accessDeniedDialog.open()
@@ -313,12 +330,6 @@ ApplicationWindow {
 
     /// 管理区等：在 INESA 主页标签栏内打开独立 tab（不切换全屏 viewStack）
     function openBuiltinAsHomeTab(pageKey, routeForPermission, title) {
-        if (routeForPermission === AppRoutes.builtinOpsDebug) {
-            if (daemonShellAvailable && typeof daemonShell.showDeviceConnectionWindow === "function") {
-                if (daemonShell.showDeviceConnectionWindow())
-                    return
-            }
-        }
         if (!navAccessAllowedRoute(routeForPermission)) {
             accessDeniedDialog.open()
             return
@@ -380,8 +391,7 @@ ApplicationWindow {
 
     /// 用户菜单「退出登录」：结束会话并回到登录页（与空闲超时逻辑一致）
     function returnToLoginScreen() {
-        if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0)
-            databaseManager.logoutSession("user")
+        logoutUserSession()
         if (typeof idleSession !== "undefined" && idleSession && typeof idleSession.stop === "function")
             idleSession.stop()
         while (inesaHomeTabModel.count > 1)
@@ -397,14 +407,12 @@ ApplicationWindow {
     }
 
     readonly property int userManagementViewIndex: 1
-    readonly property int roleManagementViewIndex: 2
-    readonly property int functionManagementViewIndex: 3
-    readonly property int securityAuditViewIndex: 5
-    readonly property int systemLogsViewIndex: 6
-    readonly property int aboutViewIndex: 7
-    readonly property int licenseManagementViewIndex: 8
-    readonly property int processManagementViewIndex: 9
-    readonly property int opsDebugViewIndex: 10
+    readonly property int systemSettingsViewIndex: 2
+    readonly property int securityAuditViewIndex: 3
+    readonly property int systemLogsViewIndex: 4
+    readonly property int aboutViewIndex: 5
+    readonly property int licenseManagementViewIndex: 6
+    readonly property int processManagementViewIndex: 7
 
     /// 欢迎页自检结束后短暂停顿再进入登录（由 WelcomeView.selfCheckCompleted 触发）
     Timer {
@@ -455,19 +463,32 @@ ApplicationWindow {
                 target: primaryLoginLoader.item
                 ignoreUnknownSignals: true
                 function onLoginSucceeded() {
-                    if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionMustChangePassword)
-                        forcedPasswordDialog.open()
-                    else
-                        rootWindow.appFlow = 2
+                    rootWindow.handleLoginSucceeded()
                 }
             }
         }
 
-        Loader {
-            id: mainShellLoader
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            active: rootWindow.appFlow === 2
+
+            Loader {
+                id: mainShellLoader
+                anchors.fill: parent
+                active: rootWindow.appFlow === 2
+                onStatusChanged: {
+                    if (!active)
+                        return
+                    if (status === Loader.Ready) {
+                        console.warn("[qt-base][Main] mainShellLoader ready")
+                        Qt.callLater(function() {
+                            rootWindow.applyMainShellWindowMode()
+                            rootWindow.runPostLoginShellInit()
+                        })
+                    } else if (status === Loader.Error) {
+                        console.warn("[qt-base][Main] mainShellLoader failed to load main shell")
+                    }
+                }
 
             sourceComponent: ColumnLayout {
             property alias titleBar: inesaTitleBar
@@ -512,18 +533,13 @@ ApplicationWindow {
                             onFeatureAction: function (id) {
                                 if (id === "content_help")
                                     rootWindow.navigateToRoute(AppRoutes.builtinAbout)
-                                else if (id === "content_logout") {
-                                    if (typeof databaseManager !== "undefined" && databaseManager)
-                                        databaseManager.logoutSession("user")
-                                    rootWindow.appFlow = 1
-                                }                                 else if (id === "content_change_password")
+                                else if (id === "content_logout")
+                                    rootWindow.returnToLoginScreen()
+                                else if (id === "content_change_password")
                                     optionalPasswordDialog.open()
-                                else if (id === "mgmt_config")
-                                    rootWindow.openBuiltinAsHomeTab("ops_debug", AppRoutes.builtinOpsDebug,
-                                        rootWindow.titleForViewIndex(rootWindow.opsDebugViewIndex))
                                 else if (id === "mgmt_system")
                                     rootWindow.openBuiltinAsHomeTab("settings", AppRoutes.builtinSettings,
-                                        rootWindow.titleForViewIndex(4))
+                                        rootWindow.titleForViewIndex(rootWindow.systemSettingsViewIndex))
                                 else if (id === "nav_user")
                                     rootWindow.openBuiltinAsHomeTab("user_mgmt", AppRoutes.builtinUser,
                                         rootWindow.titleForViewIndex(rootWindow.userManagementViewIndex))
@@ -533,9 +549,8 @@ ApplicationWindow {
                                 else if (id === "nav_log")
                                     rootWindow.openBuiltinAsHomeTab("log", AppRoutes.builtinLog,
                                         rootWindow.titleForViewIndex(rootWindow.systemLogsViewIndex))
-                                else if (id === "mgmt_backup")
-                                    rootWindow.openBuiltinAsHomeTab("settings", AppRoutes.builtinSettings,
-                                        rootWindow.titleForViewIndex(4))
+                                else if (id === "mgmt_backup") {
+                                }
                                 else {
                                 }
                             }
@@ -552,23 +567,7 @@ ApplicationWindow {
                         Item {
                             Loader {
                                 anchors.fill: parent
-                                active: viewStack.currentIndex === rootWindow.roleManagementViewIndex
-                                sourceComponent: roleManagementViewComponent
-                            }
-                        }
-
-                        Item {
-                            Loader {
-                                anchors.fill: parent
-                                active: viewStack.currentIndex === rootWindow.functionManagementViewIndex
-                                sourceComponent: functionManagementViewComponent
-                            }
-                        }
-
-                        Item {
-                            Loader {
-                                anchors.fill: parent
-                                active: viewStack.currentIndex === 4
+                                active: viewStack.currentIndex === rootWindow.systemSettingsViewIndex
                                 sourceComponent: systemSettingsViewComponent
                             }
                         }
@@ -613,13 +612,6 @@ ApplicationWindow {
                             }
                         }
 
-                        Item {
-                            Loader {
-                                anchors.fill: parent
-                                active: viewStack.currentIndex === rootWindow.opsDebugViewIndex
-                                sourceComponent: opsDebugViewComponent
-                            }
-                        }
                     }
 
                     Component {
@@ -628,16 +620,6 @@ ApplicationWindow {
                             anchors.fill: parent
                             source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/UserManagementPage.qml"
                         }
-                    }
-
-                    Component {
-                        id: roleManagementViewComponent
-                        RoleManagementView {}
-                    }
-
-                    Component {
-                        id: functionManagementViewComponent
-                        FunctionManagementView {}
                     }
 
                     Component {
@@ -685,13 +667,6 @@ ApplicationWindow {
                         }
                     }
 
-                    Component {
-                        id: opsDebugViewComponent
-                        OpsDebugView {
-                            anchors.fill: parent
-                        }
-                    }
-
                     Loader {
                         id: pluginPageLoader
                         anchors.fill: parent
@@ -705,15 +680,24 @@ ApplicationWindow {
             Loader {
                 id: statusBarLoader
                 Layout.fillWidth: true
-                Layout.preferredHeight: Theme.statusBarHeight
-                active: true
+                Layout.preferredHeight: active ? Theme.statusBarHeight : 0
+                active: rootWindow.appFlow === 2
                 sourceComponent: StatusBar {
                     deviceDetailDialog: deviceDetailDialogLoader.item
                     hostSession: rootWindow.injectedHostSession
-                    instrumentOnlineKnown: rootWindow.shellInstrumentConnKnown
-                    instrumentOnline: rootWindow.shellInstrumentOnline
+                    instrumentOnlineKnown: rootWindow.shellInstrumentConnKnown()
+                    instrumentOnline: rootWindow.shellInstrumentOnline()
                 }
             }
+            }
+            }
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: rootWindow.appFlow === 2
+                    && mainShellLoader.active
+                    && mainShellLoader.status !== Loader.Ready
+                visible: running
             }
         }
     }
@@ -721,8 +705,10 @@ ApplicationWindow {
     Loader {
         id: deviceDetailDialogLoader
         active: rootWindow.appFlow === 2
-        sourceComponent: DeviceDetailDialog {
-            parent: Overlay.overlay || rootWindow.contentItem
+        sourceComponent: DeviceDetailDialog {}
+        onLoaded: {
+            if (item)
+                item.parent = Overlay.overlay || rootWindow.contentItem
         }
     }
 
@@ -745,8 +731,7 @@ ApplicationWindow {
         function onConfirmed() {
             if (closeConfirmDialogLoader.item && closeConfirmDialogLoader.item.suppressReminderChecked)
                 rootWindow.applyExitConfirmSuppress(true)
-            if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0)
-                databaseManager.logoutSession("user")
+            rootWindow.logoutUserSession()
             if (rootWindow.daemonShellAvailable)
                 daemonShell.requestFullShutdown()
             rootWindow.allowWindowClose = true
@@ -764,16 +749,14 @@ ApplicationWindow {
             return
         }
         if (rootWindow.suppressExitConfirm) {
-            if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0)
-                databaseManager.logoutSession("user")
+            rootWindow.logoutUserSession()
             if (rootWindow.daemonShellAvailable)
                 daemonShell.requestFullShutdown()
             close.accepted = true
             return
         }
         if (!rootWindow.daemonShellAvailable) {
-            if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0)
-                databaseManager.logoutSession("user")
+            rootWindow.logoutUserSession()
             close.accepted = true
             return
         }
@@ -784,8 +767,7 @@ ApplicationWindow {
                 : qsTr("确定要退出吗？")
             closeConfirmDialogLoader.item.open()
         } else {
-            if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0)
-                databaseManager.logoutSession("user")
+            rootWindow.logoutUserSession()
             if (rootWindow.daemonShellAvailable)
                 daemonShell.requestFullShutdown()
             rootWindow.allowWindowClose = true
@@ -799,26 +781,27 @@ ApplicationWindow {
         function onTriggered() {
             if (rootWindow.appFlow !== 2)
                 return
-            if (typeof databaseManager !== "undefined" && databaseManager && databaseManager.sessionUserUid > 0) {
-                databaseManager.logoutSession("idle")
+            if (rootWindow.userSessionActive()) {
+                rootWindow.logoutUserSession()
                 rootWindow.appFlow = 1
             }
         }
     }
 
     Connections {
-        target: typeof databaseManager !== "undefined" ? databaseManager : null
-        function onSessionChanged() {
-            if (!databaseManager || rootWindow.appFlow !== 2)
+        target: typeof userBackend !== "undefined" ? userBackend : null
+        function onIsLoggedInChanged() {
+            if (rootWindow.appFlow !== 2)
                 return
             rootWindow.refreshNavAccess()
-            var m = parseInt(databaseManager.getLoginSetting("idle_timeout_minutes"), 10)
-            if (isNaN(m) || m < 1)
-                m = 10
             if (typeof idleSession !== "undefined" && idleSession) {
-                idleSession.idleTimeoutMinutes = m
+                idleSession.idleTimeoutMinutes = rootWindow.sessionTimeoutMinutes()
                 idleSession.restart()
             }
+        }
+        function onPermissionsChanged() {
+            if (rootWindow.appFlow === 2)
+                rootWindow.refreshNavAccess()
         }
     }
 
@@ -838,20 +821,16 @@ ApplicationWindow {
         }
     }
 
-    Bench.AppMessageBox {
+    TipsDialog {
         id: accessDeniedDialog
         parent: Overlay.overlay || rootWindow.contentItem
-        anchors.centerIn: parent
-        width: Math.min(400, rootWindow.width - 80)
-        modal: true
         title: qsTr("无权限")
+        type: ""
         message: qsTr("当前账号无权访问该功能。")
-        standardButtons: 1
-        surfaceColor: Theme.surfaceColor
-        textColor: Theme.textPrimary
-        secondaryTextColor: Theme.textPrimary
-        borderColor: Theme.borderColor
-        primaryColor: Theme.inesaPrimaryBlue
+        detailText: ""
+        showCancel: false
+        confirmText: qsTr("确定")
+        dialogWidth: 400
     }
 
     ChangePasswordDialog {

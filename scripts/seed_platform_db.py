@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import platform
 import re
 import sqlite3
 import sys
@@ -66,15 +68,54 @@ def apply_module(conn: sqlite3.Connection, module_id: str, migrations_dir: Path,
         record_migration(conn, module_id, version, name)
 
 
+def default_platform_name() -> str:
+    system = platform.system()
+    if system == "Windows":
+        return "windows"
+    if system == "Darwin":
+        return "mac"
+    os_release = Path("/etc/os-release")
+    if os_release.is_file():
+        text = os_release.read_text(encoding="utf-8", errors="ignore")
+        if "kylin" in text.lower():
+            return "kylin"
+    return "ubuntu"
+
+
+def bentchtop_plugin_migrations_root(prefix: Path) -> Path | None:
+    candidates = [
+        prefix / "plugins" / "bentchtop",
+        prefix / default_platform_name() / "plugins" / "bentchtop",
+    ]
+    candidates.extend(prefix / name / "plugins" / "bentchtop" for name in ("windows", "ubuntu", "kylin", "mac"))
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
 def default_migrations_root() -> Path:
-    sibling = Path(__file__).resolve().parent.parent.parent / "MSPlatform" / "MSCommonSuite" / "modules"
+    prefix_env = os.environ.get("BENTCHTOP_PREFIX", "").strip()
+    prefix = Path(prefix_env).expanduser() if prefix_env else Path(__file__).resolve().parent.parent / "bentchtop-prefix"
+    plugin_root = bentchtop_plugin_migrations_root(prefix.resolve())
+    if plugin_root is not None:
+        return plugin_root
+
+    # Development-only fallback for running this script before a package prefix is installed.
+    # Product packaging passes --migrations-root from BENTCHTOP_PREFIX/plugins/bentchtop.
+    for key in ("EC_HOST_BENTCHTOP_PLATFORM_SOURCE_DIR", "BENTCHTOP_PLATFORM_SOURCE_DIR"):
+        env = os.environ.get(key, "").strip()
+        if env:
+            p = Path(env) / "modules"
+            if p.is_dir():
+                return p
+    sibling = Path(__file__).resolve().parent.parent.parent / "BentchtopPlatform" / "modules"
     if sibling.is_dir():
         return sibling
-    env = __import__("os").environ.get("BENTCHTOP_PLATFORM_DIR", "").strip()
-    if env:
-        p = Path(env) / "modules"
-        if p.is_dir():
-            return p
     return sibling
 
 

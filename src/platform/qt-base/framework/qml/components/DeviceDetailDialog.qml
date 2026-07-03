@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 Popup {
     id: deviceDetailDialog
@@ -132,7 +131,7 @@ Popup {
                         Layout.fillWidth: true
                     }
 
-                    FigmaButton {
+                    UiActionButton {
                         text: "关闭"
                         Layout.preferredWidth: 80
                         Layout.preferredHeight: 32

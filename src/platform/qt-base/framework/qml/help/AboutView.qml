@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 /**
  * 帮助 · 关于：版本、公司信息与 Qt 开源许可说明

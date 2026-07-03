@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 Rectangle {
     property string title: ""

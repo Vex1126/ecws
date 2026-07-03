@@ -48,9 +48,6 @@ add_library(qt-base-core SHARED
     framework/src/db/DatabaseBackendFactory.cpp
     framework/src/db/backends/SqliteDatabaseBackend.cpp
     framework/src/db/DatabaseManager.cpp
-    framework/src/db/sys/SysDatabase.cpp
-    framework/src/db/AuthSession.cpp
-    framework/src/db/PasswordHasher.cpp
     framework/src/plugins/WorkbenchModuleHost.cpp
     framework/src/plugins/WorkbenchModuleHost.h
     framework/src/bentchtop/BentchtopShellServices.cpp
@@ -84,7 +81,6 @@ add_library(qt-base-core SHARED
 target_compile_definitions(qt-base-core PRIVATE QT_BASE_LIBRARY)
 target_include_directories(qt-base-core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/log
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/src/session
     ${CMAKE_CURRENT_SOURCE_DIR}/settings
     ${CMAKE_CURRENT_LIST_DIR}/../qt-daemon/config
@@ -105,9 +101,6 @@ if(MS_EC_USE_BENTCHTOP_PACKAGES)
 endif()
 include("${CMAKE_SOURCE_DIR}/cmake/EcHostLinkBentchtop.cmake")
 ec_host_link_bentchtop_shell(qt-base-core)
-if(TARGET qmlbenchtop)
-    target_link_libraries(qt-base-core PRIVATE qmlbenchtop)
-endif()
 if(EC_HOST_HAVE_PDFIUM)
     if(WIN32 AND NOT MSVC)
         if(TARGET pdfium)
@@ -176,57 +169,24 @@ qt_add_qml_module(qt-base-core
         framework/qml/Main.qml
         framework/qml/ChangePasswordDialog.qml
         framework/qml/WelcomeView.qml
-        framework/qml/LoginView.qml
         framework/qml/help/AboutView.qml
         framework/qml/help/HelpPdfPanel.qml
         framework/qml/help/LicenseManagementView.qml
         framework/qml/help/ProcessManagementView.qml
-        framework/qml/help/OpsDebugView.qml
         framework/qml/components/img/SVG.qml
-        framework/qml/components/TopNavBar.qml
-        framework/qml/components/SecondaryNavBar.qml
-        framework/qml/components/SideBar.qml
-        framework/qml/components/SideBarToolTip.qml
         framework/qml/components/StatusBar.qml
-        framework/qml/components/SessionStatusBar.qml
         framework/qml/components/DeviceDetailDialog.qml
         framework/qml/components/dialog/DialogWindow.qml
-        framework/qml/components/dialog/DraggableDialogWindow.qml
         framework/qml/components/dialog/TipsDialogPanel.qml
         framework/qml/components/dialog/TipsDialog.qml
         framework/qml/components/form/FormTextField.qml
-        framework/qml/components/form/FormComboBox.qml
-        framework/qml/components/form/CustomComboBox.qml
-        framework/qml/components/form/IconButton.qml
         framework/qml/components/DeviceDetailParamRow.qml
         framework/qml/components/DeviceDetailSectionHeader.qml
         framework/qml/components/common/UiActionButton.qml
-        framework/qml/components/common/UiStatusCard.qml
         framework/qml/components/chrome/ChromeTabStrip.qml
         framework/qml/components/chrome/InesaWindowChromeControl.qml
         framework/qml/components/chrome/InesaWindowTitleBar.qml
-        framework/qml/home/InesaFeatureCardPrimary.qml
-        framework/qml/home/InesaFeatureCardManagement.qml
-        framework/qml/home/InesaDeviceStatusCard.qml
-        framework/qml/home/InesaNotificationCenter.qml
-        framework/qml/home/InesaHomeContent.qml
         framework/qml/home/InesaHomeWorkspace.qml
-        framework/qml/home/InesaWorkTabContent.qml
-        framework/qml/home/InesaQuantitativeWorkTab.qml
-        framework/qml/home/InesaTuneCalibWorkTab.qml
-        framework/qml/home/InesaProjectMgmtWorkTab.qml
-        framework/qml/home/InesaMethodMgmtWorkTab.qml
-        framework/qml/home/InesaAcquireBatchWorkTab.qml
-        framework/qml/home/InesaSequenceWorkTab.qml
-        framework/qml/home/InesaQuickNewProjectDialog.qml
-        framework/qml/shared/HomeSharedState.js
-        user/qml/views/RoleManagementView.qml
-        user/qml/views/usermanagement/DetailPanel.qml
-        user/qml/views/usermanagement/UserManagementTabContent.qml
-        user/qml/views/usermanagement/RoleManagementTabContent.qml
-        user/qml/models/UserManagementData.qml
-        user/qml/models/RoleManagementData.qml
-        user/qml/views/FunctionManagementView.qml
     RESOURCES
         framework/qml/assets/welcome_icon.png
         framework/qml/assets/login_icon.png
@@ -277,20 +237,6 @@ if(EC_HOST_HAVE_PDFIUM)
             COMMENT "Copy PDFium shared library next to runtime bin"
         )
     endif()
-endif()
-
-# LoginView/WelcomeView 等 import QmlBenchtop：插件 DLL 必须与 bin/QmlBenchtop/qmldir 同目录（仅 copy QML 目录不够）。
-if(TARGET qmlbenchtopplugin AND TARGET qmlbenchtop)
-    add_custom_command(TARGET qt-base-core POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/QmlBenchtop"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:qmlbenchtopplugin>"
-            "${CMAKE_BINARY_DIR}/bin/QmlBenchtop/$<TARGET_FILE_NAME:qmlbenchtopplugin>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:qmlbenchtop>"
-            "${CMAKE_BINARY_DIR}/bin/QmlBenchtop/$<TARGET_FILE_NAME:qmlbenchtop>"
-        COMMENT "Deploy QmlBenchtop plugin DLLs next to qmldir (recovery if qmlbenchtop target not rebuilt)"
-    )
 endif()
 
 include("${CMAKE_SOURCE_DIR}/cmake/EcHostDeployBentchtop.cmake")

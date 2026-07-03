@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import QmlBenchtop 1.0
+import qtbase
 
 Window {
     id: root
@@ -219,7 +219,7 @@ Window {
         logProcessName = ""
     }
 
-    component OpActionButton: FigmaButton {
+    component OpActionButton: UiActionButton {
         id: opBtn
         property string glyph: ""
         property color tint: "#666666"
@@ -262,7 +262,7 @@ Window {
         }
     }
 
-    component ToolbarOutlineButton: FigmaButton {
+    component ToolbarOutlineButton: UiActionButton {
         id: tbb
         property color accent: root.cBrandBlue
         property string glyph: ""
@@ -302,7 +302,7 @@ Window {
         }
     }
 
-    component ToolbarPrimaryButton: FigmaButton {
+    component ToolbarPrimaryButton: UiActionButton {
         id: tbp
         property string glyph: ""
 

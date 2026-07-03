@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0
 
 Item {
     id: root
@@ -43,20 +42,18 @@ Item {
             return
         }
 
-        if (typeof databaseManager !== "undefined" && databaseManager) {
-            if (!databaseManager.authenticate(u, p)) {
-                errorMessage = qsTr("用户名或密码错误")
+        if (typeof userBackend !== "undefined" && userBackend) {
+            if (!userBackend.login(u, p, false)) {
+                errorMessage = userBackend.lastError && userBackend.lastError.length
+                    ? userBackend.lastError
+                    : qsTr("用户名或密码错误")
                 return
             }
             root.loginSucceeded()
             return
         }
 
-        if (u === "admin" && p === "admin") {
-            root.loginSucceeded()
-        } else {
-            errorMessage = qsTr("用户名或密码错误")
-        }
+        errorMessage = qsTr("用户权限服务未就绪")
     }
 
     RowLayout {

@@ -3,16 +3,18 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
 import Ms.PrimaryUI 1.0
-import Ms.GlobalSetting 1.0 as GlobalSetting
-import Ms.MethodLibrary 1.0 as MethodLibrary
-import Ms.ExperimentsSeq 1.0 as ExperimentsSeq
-import Ms.RealtimeMonitor 1.0 as RealtimeMonitor
-import Ms.DataProcessing 1.0 as DataProcessing
-import Ms.ECControl 1.0 as ECControl
-import QmlBenchtop 1.0
 
 Item {
     id: root
+
+    /// 子模块 MainView 按需 Loader 加载，避免登录进主壳时一次性 link 全部 Ms.* 插件导致崩溃。
+    readonly property string _moduleBaseUrl: typeof msApplicationDirUrl !== "undefined" ? msApplicationDirUrl + "Ms/" : ""
+    readonly property string _globalSettingsUrl: _moduleBaseUrl + "GlobalSetting/qml/MainView.qml"
+    readonly property string _methodLibraryUrl: _moduleBaseUrl + "MethodLibrary/qml/MainView.qml"
+    readonly property string _ecControlUrl: _moduleBaseUrl + "ECControl/qml/MainView.qml"
+    readonly property string _experimentsSeqUrl: _moduleBaseUrl + "ExperimentsSeq/qml/MainView.qml"
+    readonly property string _realtimeMonitorUrl: _moduleBaseUrl + "RealtimeMonitor/qml/MainView.qml"
+    readonly property string _dataProcessingUrl: _moduleBaseUrl + "DataProcessing/qml/MainView.qml"
 
     signal featureAction(string actionId)
     property var deviceRows: []
@@ -47,9 +49,7 @@ Item {
         case "nav_user": return "user_mgmt"
         case "mgmt_system": return "settings"
         case "nav_log": return "log"
-        case "mgmt_backup": return "settings"
         case "nav_audit": return "audit"
-        case "nav_ops_debug": return "ops_debug"
         case "content_help": return "about"
         case "proc_eis_fitting": return "eis_workspace"
         case "proc_explorer": return "data_processing"
@@ -75,6 +75,10 @@ Item {
     }
 
     function handleHomeAction(actionId) {
+        if (actionId === "mgmt_backup") {
+            showNotImplementedHint(qsTr("备份恢复"))
+            return
+        }
         if (actionId === "ec_control") {
             showNotImplementedHint(qsTr("控制命令"))
             return
@@ -83,8 +87,9 @@ Item {
             showNotImplementedHint(qsTr("实验记录"))
             return
         }
-        if (actionId === "exp_macro") {
-            showNotImplementedHint(qsTr("宏命令"))
+
+        if (actionId === "nav_ops_debug") {
+            showNotImplementedHint(qsTr("硬件测试"))
             return
         }
         var page = centerPageForAction(actionId)
@@ -101,10 +106,19 @@ Item {
             w.returnToLoginScreen()
     }
 
+    function _wireBackToHome(item) {
+        if (!item || item.backRequested === undefined)
+            return
+        item.backRequested.connect(function() {
+            root.currentCenterPage = "home"
+        })
+    }
+
     Connections {
-        target: typeof databaseManager !== "undefined" ? databaseManager : null
-        function onSessionChanged() {
-            root.reloadDashboardData()
+        target: typeof userBackend !== "undefined" ? userBackend : null
+        function onIsLoggedInChanged() {
+            if (userBackend.isLoggedIn)
+                root.reloadDashboardData()
         }
     }
 
@@ -115,7 +129,10 @@ Item {
         onTriggered: root.reloadDashboardData()
     }
 
-    Component.onCompleted: root.reloadDashboardData()
+    Component.onCompleted: {
+        console.warn("[Ms.PrimaryUI] EcHomeContent ready")
+        root.reloadDashboardData()
+    }
 
     /** 全应用 Ms.EIS 缺失时仅告警一次（不影响首页与其它模块） */
     property bool _eisModuleWarnEmitted: false
@@ -173,7 +190,6 @@ Item {
                         case "settings": return settingsComponent
                         case "log": return logComponent
                         case "audit": return auditComponent
-                        case "ops_debug": return opsDebugComponent
                         case "about": return aboutComponent
                         case "eis_workspace": return eisWorkspaceComponent
                         case "global_settings": return globalSettingsComponent
@@ -233,60 +249,85 @@ Item {
     }
 
     Component {
-        id: opsDebugComponent
-        OpsDebugView { anchors.fill: parent }
-    }
-
-    Component {
         id: aboutComponent
         AboutView { anchors.fill: parent }
     }
 
     Component {
         id: globalSettingsComponent
-
-        GlobalSetting.MainView {
+        Loader {
             anchors.fill: parent
-            onBackRequested: root.currentCenterPage = "home"
+            source: root._globalSettingsUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] GlobalSetting MainView load failed:", source)
+            }
+            onLoaded: root._wireBackToHome(item)
         }
     }
 
     Component {
         id: methodLibraryComponent
-
-        MethodLibrary.MainView {
+        Loader {
             anchors.fill: parent
-            viewMode: root.methodLibraryViewMode
-            onBackRequested: root.currentCenterPage = "home"
+            source: root._methodLibraryUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] MethodLibrary MainView load failed:", source)
+            }
+            onLoaded: {
+                if (!item)
+                    return
+                if (item.viewMode !== undefined)
+                    item.viewMode = Qt.binding(function() { return root.methodLibraryViewMode })
+                root._wireBackToHome(item)
+            }
         }
     }
 
     Component {
         id: ecControlComponent
-
-        ECControl.MainView {
+        Loader {
             anchors.fill: parent
+            source: root._ecControlUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] ECControl MainView load failed:", source)
+            }
         }
     }
 
     Component {
         id: experimentsSeqComponent
-
-        ExperimentsSeq.MainView {
+        Loader {
             anchors.fill: parent
-            onBackRequested: root.currentCenterPage = "home"
+            source: root._experimentsSeqUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] ExperimentsSeq MainView load failed:", source)
+            }
+            onLoaded: root._wireBackToHome(item)
         }
     }
 
     Component {
         id: realtimeMonitorComponent
-
-        RealtimeMonitor.MainView {
+        Loader {
             anchors.fill: parent
-            onBackRequested: root.currentCenterPage = "home"
-            onGoToSequenceRequested: function(channelId) {
-                ExperimentsSeq.ExperimentSequenceStore.activeChannel = channelId
-                root.currentCenterPage = "experiments_seq"
+            source: root._realtimeMonitorUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] RealtimeMonitor MainView load failed:", source)
+            }
+            onLoaded: {
+                if (!item)
+                    return
+                root._wireBackToHome(item)
+                if (item.goToSequenceRequested !== undefined) {
+                    item.goToSequenceRequested.connect(function(/* channelId */) {
+                        root.currentCenterPage = "experiments_seq"
+                    })
+                }
             }
         }
     }
@@ -301,10 +342,14 @@ Item {
 
     Component {
         id: dataProcessingComponent
-
-        DataProcessing.MainView {
+        Loader {
             anchors.fill: parent
-            onBackRequested: root.currentCenterPage = "home"
+            source: root._dataProcessingUrl
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    console.warn("[Ms.PrimaryUI] DataProcessing MainView load failed:", source)
+            }
+            onLoaded: root._wireBackToHome(item)
         }
     }
 

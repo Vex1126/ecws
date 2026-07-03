@@ -1,7 +1,7 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import QmlBenchtop 1.0 as Bench
 
 Item {
     id: root
@@ -76,12 +76,12 @@ Item {
                 detail = qsTr("品牌配置不可用（使用内置默认）")
             }
         } else if (kind === "database") {
-            if (typeof databaseManager !== "undefined" && databaseManager) {
-                databaseManager.getLoginSetting("idle_timeout_minutes")
-                detail = qsTr("连接正常")
+            if (typeof systemSettingsBackend !== "undefined" && systemSettingsBackend) {
+                systemSettingsBackend.settingString("login", "sessionTimeoutMinutes")
+                detail = qsTr("L1 平台设置服务正常")
             } else {
                 status = "error"
-                detail = qsTr("数据库管理器未就绪")
+                detail = qsTr("L1 平台设置服务未就绪")
             }
         } else if (kind === "datapath") {
             if (typeof dataStoragePathCheck !== "undefined" && dataStoragePathCheck) {
@@ -232,16 +232,18 @@ Item {
                 }
             }
 
-            Bench.ScrollViewer {
+            ScrollView {
+                id: welcomeScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                backgroundColor: "transparent"
+                clip: true
+                background: Rectangle { color: "transparent" }
 
-                    Column {
-                        id: innerCol
-                        width: parent.width
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 0
+                Column {
+                    id: innerCol
+                    width: welcomeScroll.availableWidth
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 0
                         Image {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 196
@@ -311,16 +313,44 @@ Item {
                             width: Math.min(480, parent.width - 32)
                             anchors.horizontalCenter: parent.horizontalCenter
                             spacing: 10
-                            Bench.ProgressBar {
+                            Item {
+                                id: progressHost
                                 width: parent.width
                                 height: 52
-                                label: ""
-                                value: root.progressValue
-                                minimum: 0
-                                maximum: 100
-                                progressColor: Theme.inesaPrimaryBlue
-                                backgroundColor: "#D0D4D8"
-                                textColor: Theme.textSecondary
+
+                                readonly property real progressRatio: Math.min(1, Math.max(0, root.progressValue / 100))
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 12
+
+                                    Rectangle {
+                                        id: welcomeProgressTrack
+                                        width: parent.width - 80
+                                        height: 8
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        radius: 4
+                                        color: "#D0D4D8"
+
+                                        Rectangle {
+                                            width: welcomeProgressTrack.width * progressHost.progressRatio
+                                            height: parent.height
+                                            radius: 4
+                                            color: Theme.inesaPrimaryBlue
+                                        }
+                                    }
+
+                                    Text {
+                                        width: 60
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: Math.round(progressHost.progressRatio * 100) + "%"
+                                        font.pixelSize: 14
+                                        color: Theme.textSecondary
+                                    }
+                                }
                             }
                             Column {
                                 width: parent.width
@@ -328,7 +358,7 @@ Item {
                                 Item {
                                     width: parent.width
                                     height: root.selfCheckRunning ? 22 : 0
-                                    Bench.FigmaLoadingSpinner {
+                                    BusyIndicator {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         width: 22
                                         height: 22

@@ -3,10 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import qtbase
-import QmlBenchtop 1.0
 
 /**
- * 与系统最小化/最大化/关闭同排：左为子页返回或 INESA 标签，中后段为可拖拽区，右为窗控（不在此显示用户名；主页内用户菜单见 InesaHomeContent）。
+ * 与系统最小化/最大化/关闭同排：左为子页返回或 INESA 标签，中后段为可拖拽区，右为窗控。
  * 需配合 ApplicationWindow 使用 Qt.FramelessWindowHint。
  */
 Rectangle {
@@ -37,7 +36,7 @@ Rectangle {
         RowLayout {
             visible: showBackToHome; spacing: 8; Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
             Label { text: viewTitle; font.pixelSize: Theme.fontSizeBody; font.bold: true; color: Theme.textPrimary; elide: Text.ElideRight; Layout.maximumWidth: 480 }
-            FigmaButton { text: qsTr("返回 INESA 主页"); font.pixelSize: Theme.fontSizeHint; flat: true; onClicked: backToHomeRequested() }
+            UiActionButton { text: qsTr("返回 INESA 主页"); font.pixelSize: Theme.fontSizeHint; flat: true; tone: "secondary"; onClicked: backToHomeRequested() }
         }
 
         ChromeTabStrip {

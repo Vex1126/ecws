@@ -30,12 +30,29 @@
 CMAKE_PREFIX_PATH=D:/Qt/6.5.3/mingw_64
 PATH_ADD=D:\Qt\Tools\mingw1120_64\bin;D:\Qt\Tools\CMake_64\bin;D:\Qt\Tools\Ninja;D:\Qt\6.5.3\mingw_64\bin
 PROJECT_BUILD=build-mingw65-Debug
-MS_EC_USE_BENTCHTOP_PACKAGES=ON
-BENTCHTOP_PREFIX=F:/work/projects/UVStation/bentchtop-prefix
-BENTCHTOP_CORE_PREFIX=F:/work/projects/UVStation/bentchtop-prefix
+BENTCHTOP_PREFIX=F:/work/projects/ec-host/bentchtop-prefix
 ```
 
-`MS_EC_USE_BENTCHTOP_PACKAGES=ON` 时会链接已安装的 BentchtopCore/BentchtopPlatform；如只验证壳层构建，可临时设为 `OFF`。
+`BENTCHTOP_PREFIX` 与 `MSPlatform/ms-workstation` 保持一致，指向多平台安装根，CMake 会自动解析到 `bentchtop-prefix/windows`、`bentchtop-prefix/ubuntu`、`bentchtop-prefix/kylin` 或 `bentchtop-prefix/mac`。该平台子目录需要同时包含 `BentchtopCore` 与 `BentchtopPlatform` 的 CMake 包：
+
+```text
+bentchtop-prefix/
+└── windows/
+    ├── bin/
+    ├── include/
+    ├── lib/cmake/BentchtopCore/BentchtopCoreConfig.cmake
+    └── lib/cmake/BentchtopPlatform/BentchtopPlatformConfig.cmake
+```
+
+ec-host 只消费预编译的 L0/L1 产物，不在本仓库编译 `bentchtop_core` 或 `bentchtop_platform`。请从 `https://gitcode.com/keyi-zhiyi/BentchtopCore.git` 和 `https://gitcode.com/keyi-zhiyi/BentchtopPlatform.git` 构建并安装到上述 `bentchtop-prefix/<platform>` 后再配置本项目；未安装 L1/L0 包时 CMake 会直接失败。
+
+开发环境可显式运行独立安装脚本生成该 prefix；这一步不会被 `run.py` 或 CMake 自动触发：
+
+```powershell
+python scripts/install_bentchtop_prefix.py --clone --platform windows --build-type Release -j 8
+```
+
+该脚本会把两个上游源码仓克隆到 `.deps/bentchtop/`，再委托 `BentchtopPlatform/scripts/run.py` 产出 `bentchtop-prefix/windows`。已有源码时可改用 `--core-dir` 和 `--platform-dir` 指定本地路径。
 
 ## 构建与运行
 
@@ -69,7 +86,7 @@ $env:MSHOST_CHILD_STANDALONE='1'
 .\ecws-daemon.exe --child=primary-host
 ```
 
-登录测试账号通常为 `admin` / `admin123`。
+登录测试账号来自 L1 运行时 `platform.db`：默认管理员为 `admin` / `admin123`。
 
 ## 主要目录
 
@@ -81,7 +98,6 @@ ec-host/
 ├── cmake/                                 # Bentchtop 链接、部署、打包辅助脚本
 ├── src/platform/
 │   ├── qt-log/                            # LoggerDll 和 Qt 日志桥
-│   ├── qml-benchtop/                      # 工程内通用 QML 组件
 │   ├── qt-base/                           # L1/L0 服务接入、登录/主壳兼容能力
 │   └── qt-daemon/                         # 守护进程、子进程启动和 IPC
 ├── src/modules/

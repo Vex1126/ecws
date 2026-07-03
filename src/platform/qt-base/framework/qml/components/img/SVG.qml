@@ -1,6 +1,5 @@
 import QtQuick
 import qtbase
-import QmlBenchtop 1.0
 
 Item {
     id: root

@@ -8,54 +8,14 @@
       "functionKey": "nav.shell.home",
       "children": [
         {
-          "id": "home.ms_core",
+          "id": "home.builtin",
           "title": "主页",
-          "type": "plugin",
-          "moduleId": "ms_core",
-          "dll": "ms_core_plugin.dll",
-          "loadOrder": -1,
-          "isHome": true,
+          "type": "builtin",
+          "route": "builtin:home",
           "icon": "home",
-          "childrenSource": "dll",
-          "functionKey": "nav.ms_core"
+          "functionKey": "nav.shell.home"
         }
       ]
-    },
-    {
-      "id": "top.tune",
-      "title": "调谐",
-      "type": "plugin",
-      "moduleId": "tune_calib",
-      "dll": "tune_calib_plugin.dll",
-      "loadOrder": 0,
-      "route": "plugin:tune_calib",
-      "icon": "methodEdit",
-      "childrenSource": "dll",
-      "functionKey": "nav.tune_calib"
-    },
-    {
-      "id": "top.acquire",
-      "title": "采集",
-      "type": "plugin",
-      "moduleId": "ms_acquire_core",
-      "dll": "ms_acquire_core.dll",
-      "loadOrder": 1,
-      "route": "plugin:ms_acquire_core",
-      "icon": "lineChart",
-      "childrenSource": "dll",
-      "functionKey": "nav.ms_acquire_core"
-    },
-    {
-      "id": "top.process",
-      "title": "分析",
-      "type": "plugin",
-      "moduleId": "process_core",
-      "dll": "process_core.dll",
-      "loadOrder": 2,
-      "route": "plugin:process_core",
-      "icon": "database",
-      "childrenSource": "dll",
-      "functionKey": "nav.process_core"
     },
     {
       "id": "top.system",
@@ -114,26 +74,11 @@
           "functionKey": "nav.about"
         },
         {
-          "id": "help.license",
-          "title": "许可证",
-          "type": "builtin",
-          "route": "builtin:license",
-          "icon": "key",
-          "functionKey": "nav.license"
-        },
-        {
           "id": "help.process",
           "title": "进程管理",
           "type": "builtin",
           "route": "builtin:process",
           "icon": "file"
-        },
-        {
-          "id": "help.ops_debug",
-          "title": "运维调试",
-          "type": "builtin",
-          "route": "builtin:ops_debug",
-          "icon": "methodEdit"
         }
       ]
     }
