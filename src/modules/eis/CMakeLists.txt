@@ -8,7 +8,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Quick QuickDialogs2 Concurrent
 
 option(MS_EIS_USE_CERES "Use Ceres Solver for CNLS circuit fitting" ON)
 option(MS_EIS_FORCE_CPP_IMPEDANCE "Circuit editor preview uses C++ Z(ω) only (no pyimpspec)" OFF)
-set(_MS_EIS_PACKAGE_PYIMPSPEC_BRIDGE_DEFAULT ON)
+set(_MS_EIS_PACKAGE_PYIMPSPEC_BRIDGE_DEFAULT OFF)
 if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo"
    OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
     set(_MS_EIS_PACKAGE_PYIMPSPEC_BRIDGE_DEFAULT OFF)
@@ -16,6 +16,7 @@ endif()
 option(MS_EIS_PACKAGE_PYIMPSPEC_BRIDGE "Copy eis_pyimpspec_bridge.py into bin/ (dev/CI)"
        ${_MS_EIS_PACKAGE_PYIMPSPEC_BRIDGE_DEFAULT})
 set(_EIS_CPP_INCLUDE_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cpp/domain
     ${CMAKE_CURRENT_SOURCE_DIR}/cpp/service
@@ -38,71 +39,20 @@ if(MS_EIS_USE_CERES)
     endif()
 endif()
 
+# Library sources: auto-collect under cpp/ (exclude QML plugin entry point).
+file(GLOB_RECURSE _EIS_LIB_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/cpp/*.cpp"
+)
+list(FILTER _EIS_LIB_SOURCES EXCLUDE REGEX "/plugin/")
+
+file(GLOB_RECURSE _EIS_LIB_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/cpp/*.h"
+)
+list(FILTER _EIS_LIB_HEADERS EXCLUDE REGEX "/plugin/")
+
 add_library(eis SHARED
-    cpp/domain/EisTypes.cpp
-    cpp/domain/EisTypes.h
-    cpp/domain/EisDataSet.cpp
-    cpp/domain/EisDataSet.h
-    cpp/engine/EisEngine.cpp
-    cpp/engine/EisEngine_ivium.cpp
-    cpp/engine/EisEngine_parse.cpp
-    cpp/engine/EisEngine.h
-    cpp/domain/EisProject.cpp
-    cpp/domain/EisProject.h
-    cpp/service/EisService.cpp
-    cpp/service/EisService_project.cpp
-    cpp/service/EisService_circuit.cpp
-    cpp/service/EisService_data.cpp
-    cpp/service/EisService_fit.cpp
-    cpp/service/EisService_simulation.cpp
-    cpp/service/EisService_state.cpp
-    cpp/service/EisService_helpers.cpp
-    cpp/service/EisService.h
-    cpp/circuit/EisCircuitLayout.cpp
-    cpp/circuit/EisCircuitLayout.h
-    cpp/circuit/EisCdcAst.cpp
-    cpp/circuit/EisCdcAst_parse.cpp
-    cpp/circuit/EisCdcAst.h
-    cpp/circuit/EisElementRegistry.cpp
-    cpp/circuit/EisElementRegistry.h
-    cpp/impedance/EisImpedanceCore.cpp
-    cpp/impedance/EisImpedanceCore_primitives.cpp
-    cpp/impedance/EisImpedanceCore_tlm.cpp
-    cpp/impedance/EisImpedanceCore_parse.cpp
-    cpp/impedance/EisImpedanceCore_defaults.cpp
-    cpp/impedance/EisImpedanceCore_parameters.cpp
-    cpp/impedance/EisImpedanceCore_parameters_rows.cpp
-    cpp/impedance/EisImpedanceCore_eval.cpp
-    cpp/impedance/EisImpedanceCore_eval_impedance.cpp
-    cpp/impedance/EisImpedanceCore.h
-    cpp/circuit/EisCircuitGraphCore.cpp
-    cpp/circuit/EisCircuitGraphCore_helpers.cpp
-    cpp/circuit/EisCircuitGraphCore_nodes.cpp
-    cpp/circuit/EisCircuitGraphCore_layout.cpp
-    cpp/circuit/EisCircuitGraphCore_mutations.cpp
-    cpp/circuit/EisCircuitGraphCore_walk.cpp
-    cpp/circuit/EisCircuitGraphCore_walk_container.cpp
-    cpp/circuit/EisCircuitGraphCore_walk_fanout.cpp
-    cpp/circuit/EisCircuitGraphCore.h
-    cpp/circuit/EisCircuitValidator.cpp
-    cpp/circuit/EisCircuitValidator.h
-    cpp/editor/EisCircuitEditor.cpp
-    cpp/editor/EisCircuitEditor_selection.cpp
-    cpp/editor/EisCircuitEditor_palette.cpp
-    cpp/editor/EisCircuitEditor_load.cpp
-    cpp/editor/EisCircuitEditor_subcircuit.cpp
-    cpp/editor/EisCircuitEditor_graph.cpp
-    cpp/editor/EisCircuitEditor_preview.cpp
-    cpp/editor/EisCircuitEditor_accept.cpp
-    cpp/editor/EisCircuitEditor.h
-    cpp/impedance/EisPyimpspecBridge.cpp
-    cpp/impedance/EisPyimpspecBridge.h
-    cpp/impedance/EisCeresFitter.cpp
-    cpp/impedance/EisCeresFitter.h
-    cpp/io/EisCsvParser.cpp
-    cpp/io/EisCsvParser_table.cpp
-    cpp/io/EisCsvParser_extract.cpp
-    cpp/io/EisCsvParser.h
+    ${_EIS_LIB_SOURCES}
+    ${_EIS_LIB_HEADERS}
 )
 
 target_link_libraries(eis PRIVATE
@@ -201,12 +151,21 @@ if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set_property(TARGET eis PROPERTY JOB_POOL_COMPILE eis_heavy_compile)
 endif()
 
+# ecws-daemon 从 bin/Ms/EIS 加载 eis.dll；仅重建 eis 时也必须同步，不能只依赖 eisplugin POST_BUILD。
+set(_EIS_DEPLOY_DIR "${CMAKE_BINARY_DIR}/bin/Ms/EIS")
+add_custom_command(TARGET eis POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_EIS_DEPLOY_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:eis>"
+        "${_EIS_DEPLOY_DIR}/$<TARGET_FILE_NAME:eis>"
+    COMMENT "Sync eis.dll into Ms/EIS for runtime plugin loading"
+)
+
 if(TARGET eisplugin)
     set_property(TARGET eisplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
     if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(eisplugin PRIVATE -Wa,-mbig-obj)
     endif()
-    set(_EIS_DEPLOY_DIR "${CMAKE_BINARY_DIR}/bin/Ms/EIS")
     # eisplugin.dll 依赖 libeis.dll；与 exe 同目录时通常可解析，复制到模块目录更稳妥
     add_custom_command(TARGET eisplugin POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -247,79 +206,27 @@ if(TARGET eisplugin)
 endif()
 
 # --- Automated perform-fit regression (no primary-host) ---
-set(_EIS_TEST_CORE_SOURCES
-    cpp/domain/EisTypes.cpp
-    cpp/domain/EisDataSet.cpp
-    cpp/engine/EisEngine.cpp
-    cpp/engine/EisEngine_ivium.cpp
-    cpp/engine/EisEngine_parse.cpp
-    cpp/domain/EisProject.cpp
-    cpp/service/EisService.cpp
-    cpp/service/EisService_project.cpp
-    cpp/service/EisService_circuit.cpp
-    cpp/service/EisService_data.cpp
-    cpp/service/EisService_fit.cpp
-    cpp/service/EisService_simulation.cpp
-    cpp/service/EisService_state.cpp
-    cpp/service/EisService_helpers.cpp
-    cpp/circuit/EisCircuitLayout.cpp
-    cpp/circuit/EisCdcAst.cpp
-    cpp/circuit/EisCdcAst_parse.cpp
-    cpp/circuit/EisElementRegistry.cpp
-    cpp/impedance/EisImpedanceCore.cpp
-    cpp/impedance/EisImpedanceCore_primitives.cpp
-    cpp/impedance/EisImpedanceCore_tlm.cpp
-    cpp/impedance/EisImpedanceCore_parse.cpp
-    cpp/impedance/EisImpedanceCore_defaults.cpp
-    cpp/impedance/EisImpedanceCore_parameters.cpp
-    cpp/impedance/EisImpedanceCore_parameters_rows.cpp
-    cpp/impedance/EisImpedanceCore_eval.cpp
-    cpp/impedance/EisImpedanceCore_eval_impedance.cpp
-    cpp/circuit/EisCircuitGraphCore.cpp
-    cpp/circuit/EisCircuitGraphCore_helpers.cpp
-    cpp/circuit/EisCircuitGraphCore_nodes.cpp
-    cpp/circuit/EisCircuitGraphCore_layout.cpp
-    cpp/circuit/EisCircuitGraphCore_mutations.cpp
-    cpp/circuit/EisCircuitGraphCore_walk.cpp
-    cpp/circuit/EisCircuitGraphCore_walk_container.cpp
-    cpp/circuit/EisCircuitGraphCore_walk_fanout.cpp
-    cpp/editor/EisCircuitEditor.cpp
-    cpp/editor/EisCircuitEditor_selection.cpp
-    cpp/editor/EisCircuitEditor_palette.cpp
-    cpp/editor/EisCircuitEditor_load.cpp
-    cpp/editor/EisCircuitEditor_subcircuit.cpp
-    cpp/editor/EisCircuitEditor_graph.cpp
-    cpp/editor/EisCircuitEditor_preview.cpp
-    cpp/editor/EisCircuitEditor_accept.cpp
-    cpp/impedance/EisPyimpspecBridge.cpp
-    cpp/impedance/EisCeresFitter.cpp
-    cpp/io/EisCsvParser.cpp
-    cpp/io/EisCsvParser_table.cpp
-    cpp/io/EisCsvParser_extract.cpp
-)
 add_executable(eis_perform_fit_selftest
     tests/eis_perform_fit_selftest.cpp
-    ${_EIS_TEST_CORE_SOURCES}
 )
 set_target_properties(eis_perform_fit_selftest PROPERTIES
     AUTOMOC ON
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 set_property(TARGET eis_perform_fit_selftest PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
-target_link_libraries(eis_perform_fit_selftest PRIVATE Qt6::Core Qt6::Qml Qt6::Concurrent)
+target_link_libraries(eis_perform_fit_selftest PRIVATE eis Qt6::Qml Qt6::Concurrent)
 target_include_directories(eis_perform_fit_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
 add_test(NAME eis_perform_fit_selftest COMMAND eis_perform_fit_selftest)
 
 add_executable(eis_fitting_circuit_preview_selftest
     tests/eis_fitting_circuit_preview_selftest.cpp
-    ${_EIS_TEST_CORE_SOURCES}
 )
 set_target_properties(eis_fitting_circuit_preview_selftest PROPERTIES
     AUTOMOC ON
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 set_property(TARGET eis_fitting_circuit_preview_selftest PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
-target_link_libraries(eis_fitting_circuit_preview_selftest PRIVATE Qt6::Core Qt6::Qml Qt6::Concurrent)
+target_link_libraries(eis_fitting_circuit_preview_selftest PRIVATE eis Qt6::Qml Qt6::Concurrent)
 target_include_directories(eis_fitting_circuit_preview_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
 add_test(NAME eis_fitting_circuit_preview_selftest COMMAND eis_fitting_circuit_preview_selftest)
 set_tests_properties(eis_fitting_circuit_preview_selftest PROPERTIES
@@ -526,26 +433,38 @@ ms_eis_apply_cpp_impedance_defs(eis_circuit_editor_selftest)
 add_test(NAME eis_circuit_editor_selftest COMMAND eis_circuit_editor_selftest)
 set_tests_properties(eis_circuit_editor_selftest PROPERTIES ENVIRONMENT "${_EIS_GOLDEN_ENV}")
 
+add_executable(eis_fit_regression_selftest
+    tests/eis_fit_regression_selftest.cpp
+)
+set_target_properties(eis_fit_regression_selftest PROPERTIES
+    AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+target_link_libraries(eis_fit_regression_selftest PRIVATE eis)
+target_include_directories(eis_fit_regression_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
+add_test(NAME eis_fit_regression_selftest COMMAND eis_fit_regression_selftest)
+
+add_executable(eis_simulation_selftest
+    tests/eis_simulation_selftest.cpp
+)
+set_target_properties(eis_simulation_selftest PROPERTIES
+    AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+target_link_libraries(eis_simulation_selftest PRIVATE eis)
+target_include_directories(eis_simulation_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
+add_test(NAME eis_simulation_selftest COMMAND eis_simulation_selftest)
+
 if(_EIS_HAS_CERES)
     add_executable(eis_ceres_fit_selftest
         tests/eis_ceres_fit_selftest.cpp
-        cpp/impedance/EisCeresFitter.cpp
-        cpp/impedance/EisPyimpspecBridge.cpp
-        cpp/domain/EisDataSet.cpp
-        cpp/domain/EisTypes.cpp
-        cpp/engine/EisEngine.cpp
-        cpp/engine/EisEngine_ivium.cpp
-        cpp/engine/EisEngine_parse.cpp
-        cpp/io/EisCsvParser.cpp
-        cpp/io/EisCsvParser_table.cpp
-        cpp/io/EisCsvParser_extract.cpp
     )
     set_target_properties(eis_ceres_fit_selftest PROPERTIES
         AUTOMOC OFF
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
     target_compile_definitions(eis_ceres_fit_selftest PRIVATE MS_EIS_HAS_CERES=1)
-    target_link_libraries(eis_ceres_fit_selftest PRIVATE Qt6::Core Ceres::ceres)
+    target_link_libraries(eis_ceres_fit_selftest PRIVATE eis)
     target_include_directories(eis_ceres_fit_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
     add_test(NAME eis_ceres_fit_selftest COMMAND eis_ceres_fit_selftest)
 endif()
@@ -631,6 +550,7 @@ add_custom_target(eis_release_packaging_verify
     DEPENDS
         eis_circuit_editor_selftest
         eis_impedance_core_selftest
+        eis_simulation_selftest
         eis_golden_json_selftest
     COMMENT "EIS Release verify — C++ impedance selftests (tools/verify_eis_release_packaging.ps1 -Fast)"
 )
