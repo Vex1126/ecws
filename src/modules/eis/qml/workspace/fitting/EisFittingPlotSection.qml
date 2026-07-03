@@ -85,6 +85,7 @@ ColumnLayout {
                 theme: host.theme
                 rows: host.plotDataRowsCached
                 overlayRows: host.plotOverlayRows
+                overlayMarkerRows: host.plotOverlayMarkerRows
                 fittingMode: true
                 overlayLegend: qsTr("拟合")
                 includeResidualsTab: host.showResidualsTab

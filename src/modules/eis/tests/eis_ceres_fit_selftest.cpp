@@ -1,7 +1,5 @@
 #include "EisCeresFitter.h"
 #include "EisDataSet.h"
-#include "EisEngine.h"
-#include "EisPyimpspecBridge.h"
 
 #include <QtCore/QDebug>
 #include <cmath>
@@ -9,12 +7,8 @@
 
 int main()
 {
-    if (!EisPyimpspecBridge::instance().isAvailable()) {
-        qWarning() << "SKIP: pyimpspec not available";
-        return EXIT_SUCCESS;
-    }
-    if (!EisCeresFitter::isAvailable()) {
-        qWarning() << "SKIP: Ceres not compiled (MS_EIS_HAS_CERES)";
+    if (!Ms::EisCeresFitter::isAvailable()) {
+        qWarning() << "SKIP: EisCeresFitter unavailable";
         return EXIT_SUCCESS;
     }
 
@@ -45,6 +39,7 @@ int main()
         return EXIT_FAILURE;
     }
     qInfo() << "Ceres fit OK chisqr=" << fit.value(QStringLiteral("chisqr")).toDouble()
+            << "pseudo=" << fit.value(QStringLiteral("pseudo_chisqr")).toDouble()
             << "nfev=" << fit.value(QStringLiteral("nfev")).toInt();
     return EXIT_SUCCESS;
 }

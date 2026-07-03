@@ -62,8 +62,8 @@ EisFitWeight fitWeightFromString(const QString &value)
 
 QStringList cnlsMethodLabels()
 {
-    return {QStringLiteral("Auto"), QStringLiteral("Levenberg-Marquardt"),
-            QStringLiteral("Least squares"), QStringLiteral("BFGS")};
+    return {QStringLiteral("Auto (LM)"), QStringLiteral("Levenberg-Marquardt"),
+            QStringLiteral("Least squares (LM)"), QStringLiteral("BFGS (LM)")};
 }
 
 QStringList fitWeightLabels()

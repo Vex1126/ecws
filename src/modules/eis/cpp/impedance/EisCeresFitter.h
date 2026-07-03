@@ -9,10 +9,7 @@
 
 namespace Ms {
 
-/**
- * CNLS fitting with Google Ceres Solver.
- * Model impedances via pyimpspec (EisPyimpspecBridge) for arbitrary CDC circuits.
- */
+/** Pure C++ bounded CNLS fitting over EisImpedanceCore circuit models. */
 class EisCeresFitter
 {
 public:

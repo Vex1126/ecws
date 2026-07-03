@@ -4,6 +4,7 @@
 #include "EisTypes.h"
 
 #include <QJsonObject>
+#include <QVariantList>
 #include <QString>
 #include <QVariantMap>
 
@@ -21,13 +22,23 @@ struct EisFitSettingsDto {
 struct EisSimulationSettingsDto {
     QString cdc;
     double minFrequencyHz = 0.01;
-    double maxFrequencyHz = 10000.0;
-    int numPerDecade = 10;
+    double maxFrequencyHz = 1.0e5;
+    int numPerDecade = 1;
+};
+
+/** Dense line + sparse markers for Nyquist/Bode/Real&imag plots (DearEIS plot layers). */
+struct EisSimulationPlotRows {
+    QVariantList lineRows;
+    QVariantList markerRows;
+    QString extendedCdc;
+    bool ok = false;
 };
 
 class EisEngine
 {
 public:
+    /** DearEIS `num_per_decade_in_simulated_lines` default. */
+    static constexpr int kSimulatedLinePointsPerDecade = 100;
     /** deareis.api.parse_data */
     static QVector<EisDataSet> parseDataFiles(const QStringList &paths, QString *errorOut = nullptr);
 
@@ -38,6 +49,12 @@ public:
     /** deareis.api.simulate_spectrum */
     static QVariantMap simulateSpectrum(const EisSimulationSettingsDto &settings,
                                       QString *errorOut = nullptr);
+
+    /** Recompute plot layers from a stored simulation result (CDC + settings). */
+    static EisSimulationPlotRows computeSimulationPlotRows(const QVariantMap &stored,
+                                                         QString *errorOut = nullptr);
+
+    static EisSimulationSettingsDto simulationSettingsFromStored(const QVariantMap &stored);
 
     static bool validateCdc(const QString &cdc, QString *errorOut = nullptr);
 

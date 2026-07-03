@@ -477,10 +477,14 @@ Item {
                             id: simPlotPanel
                             anchors.fill: parent
                             theme: host.theme
-                            // Simulation result view displays only calculated curves.
-                            rows: []
+                            // DearEIS: data markers + simulation markers + simulation line.
+                            rows: host.cappedRowsForPlot(host.dataRows)
                             overlayRows: host.simulationRows
-                            showDataSeries: false
+                            overlayMarkerRows: host.simulationMarkerRows
+                            showDataSeries: (host.dataRows || []).length > 0
+                            overlayDrivesYAxis: true
+                            overlayFreqMinHz: host.simulationSettings.min_frequency
+                            overlayFreqMaxHz: host.simulationSettings.max_frequency
                             overlayLegend: qsTr("仿真")
                             plotDataReady: host.plotDataReady
                             showLegend: host.showPlotLegend
@@ -489,6 +493,13 @@ Item {
                             emptyPlotMessage: host.busy
                                               ? qsTr("正在仿真…")
                                               : qsTr("点击「执行」后显示 Nyquist/Bode 图")
+
+                            Connections {
+                                target: host
+                                function onSimulationRowsChanged() {
+                                    simPlotPanel.axisLogic.resetAllPlotViews()
+                                }
+                            }
                         }
 
                         ColumnLayout {

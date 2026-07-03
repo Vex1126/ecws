@@ -28,6 +28,18 @@ Complex elementImpedance(const ElementInstance &inst, double omega)
         const Complex l(0.0, omega * v.value(QStringLiteral("L"), 1.0));
         return parallelCombine({r, l});
     }
+    if (sym == QLatin1String("RW")) {
+        const Complex r(v.value(QStringLiteral("R"), 1000.0), 0.0);
+        return r + warburgSemiInfinite(omega, v.value(QStringLiteral("Y"), 1e-3),
+                                       v.value(QStringLiteral("n"), 0.5));
+    }
+    if (sym == QLatin1String("RC")) {
+        const Complex r(v.value(QStringLiteral("R"), 1000.0), 0.0);
+        const double c = v.value(QStringLiteral("C"), 1e-6);
+        if (omega <= 0 || c <= 0)
+            return r;
+        return r + Complex(0.0, -1.0 / (omega * c));
+    }
     if (sym == QLatin1String("R"))
         return Complex(v.value(QStringLiteral("R"), 1000.0), 0.0);
     if (sym == QLatin1String("C")) {
@@ -175,6 +187,39 @@ QVariantMap spectrumRow(int index, double freq, const Complex &z)
     return row;
 }
 
+// DearEIS CDC shorthand: RQ/RL = parallel (R||Q, R||L); RW = series (R+W).
+static EisCdcAst expandParallelShorthand(const EisCdcAst &node)
+{
+    if (node.kind == EisCdcAstKind::Element && node.extendedSuffix.isEmpty()
+        && (node.element == QLatin1String("RQ") || node.element == QLatin1String("RL"))) {
+        EisCdcAst r{EisCdcAstKind::Element, QStringLiteral("R"), {}, {}};
+        EisCdcAst reactive{EisCdcAstKind::Element,
+                           node.element == QLatin1String("RQ") ? QStringLiteral("Q")
+                                                               : QStringLiteral("L"),
+                           {}, {}};
+        return EisCdcAst{EisCdcAstKind::Parallel, {}, {}, {r, reactive}};
+    }
+    if (node.kind == EisCdcAstKind::Element
+        && node.element == QLatin1String("RW")) {
+        EisCdcAst r{EisCdcAstKind::Element, QStringLiteral("R"), node.extendedSuffix, {}};
+        EisCdcAst w{EisCdcAstKind::Element, QStringLiteral("W"), {}, {}};
+        return EisCdcAst{EisCdcAstKind::Series, {}, {}, {r, w}};
+    }
+    EisCdcAst expanded = node;
+    expanded.children.clear();
+    for (const EisCdcAst &child : node.children) {
+        const EisCdcAst expandedChild = expandParallelShorthand(child);
+        if (expanded.kind == EisCdcAstKind::Series
+            && expandedChild.kind == EisCdcAstKind::Series) {
+            for (const EisCdcAst &grand : expandedChild.children)
+                expanded.children.append(grand);
+        } else {
+            expanded.children.append(expandedChild);
+        }
+    }
+    return expanded;
+}
+
 EisCdcAst normalizedCircuitAst(const QString &cdc, QString *errorOut)
 {
     QString err;
@@ -189,7 +234,7 @@ EisCdcAst normalizedCircuitAst(const QString &cdc, QString *errorOut)
             *errorOut = QStringLiteral("CDC is empty");
         return {};
     }
-    EisCdcAst root = ast;
+    EisCdcAst root = expandParallelShorthand(ast);
     if (root.kind == EisCdcAstKind::Element)
         root = EisCdcAst{EisCdcAstKind::Series, {}, {}, {root}};
     return root;

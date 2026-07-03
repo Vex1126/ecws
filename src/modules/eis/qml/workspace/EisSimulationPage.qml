@@ -10,6 +10,7 @@ Item {
     property var theme: null
     property var dataRows: []
     property var simulationRows: []
+    property var simulationMarkerRows: []
     property var dataSetSummaries: []
     property var simulationSummaries: []
     property string activeDataSetUuid: ""
@@ -51,11 +52,11 @@ Item {
 
     function defaultSimulationSettings() {
         return {
-            cdc: defaultSettings.cdc || "R(RQ)(RQ)",
-            basic_cdc: defaultSettings.basic_cdc || defaultSettings.cdc || "R(RQ)(RQ)",
+            cdc: defaultSettings.cdc || "R([RW]C)",
+            basic_cdc: defaultSettings.basic_cdc || defaultSettings.cdc || "R([RW]C)",
             min_frequency: defaultSettings.min_frequency !== undefined ? defaultSettings.min_frequency : 0.01,
-            max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 10000,
-            num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 10
+            max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 1e5,
+            num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 1
         }
     }
 

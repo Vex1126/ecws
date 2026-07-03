@@ -55,6 +55,36 @@
         }
     }
 
+    {
+        const QString cdc = QStringLiteral("R([RW]C)");
+        const auto params = EisImpedanceCore::circuitParameters(cdc);
+        if (!params.ok) {
+            std::fprintf(stderr, "[P0-RW-randles] params failed: %s\n",
+                         params.error.toUtf8().constData());
+            ++g_failures;
+        } else {
+            const QVector<double> freqs{1.0e5, 0.01};
+            const auto sim = EisImpedanceCore::simulate(cdc, params.parameters, freqs, 0);
+            if (!sim.ok || sim.lineRows.size() < 2) {
+                std::fprintf(stderr, "[P0-RW-randles] sim failed: %s\n",
+                             sim.error.toUtf8().constData());
+                ++g_failures;
+            } else {
+                const double highRe =
+                    sim.lineRows.front().toMap().value(QStringLiteral("re")).toDouble();
+                const double lowRe =
+                    sim.lineRows.back().toMap().value(QStringLiteral("re")).toDouble();
+                expectNear("P0-RW-randles-high-re", highRe, 1000.0, 0.05);
+                if (lowRe < 2500.0) {
+                    std::fprintf(stderr, "[P0-RW-randles-low-re] expected > 2500 got %g\n", lowRe);
+                    ++g_failures;
+                } else {
+                    std::fprintf(stderr, "[P0-RW-randles] OK highRe=%g lowRe=%g\n", highRe, lowRe);
+                }
+            }
+        }
+    }
+
     probeP1AgainstFormula(
         "P1-G", QStringLiteral("[G]"),
         [](double w) {

@@ -1,8 +1,6 @@
 #include "EisCircuitEditor.h"
 
 #include "EisElementRegistry.h"
-#include "EisImpedancePolicy.h"
-#include "EisPyimpspecBridge.h"
 
 namespace Ms {
 
@@ -44,29 +42,7 @@ QString EisCircuitEditor::tlmHelpForSymbol(const QString &symbol) const
 
 QVariantList EisCircuitEditor::elementPaletteEntries() const
 {
-    QVariantList out;
-    if (!pyimpspecAvailable()) {
-        return EisElementRegistry::instance().paletteEntries();
-    }
-    QVariantMap req;
-    req.insert(QStringLiteral("cmd"), QStringLiteral("list_elements"));
-    const QVariantMap res = EisPyimpspecBridge::instance().invoke(req);
-    if (!res.value(QStringLiteral("ok")).toBool()) {
-        for (const QString &sym : elementPalette()) {
-            QVariantMap m;
-            m.insert(QStringLiteral("symbol"), sym);
-            m.insert(QStringLiteral("description"), sym);
-            out.append(m);
-        }
-        return out;
-    }
-    const QVariantList elements = res.value(QStringLiteral("elements")).toList();
-    for (const QVariant &v : elements) {
-        const QVariantMap m = v.toMap();
-        if (!m.value(QStringLiteral("symbol")).toString().isEmpty())
-            out.append(m);
-    }
-    return out;
+    return EisElementRegistry::instance().paletteEntries();
 }
 
 } // namespace Ms

@@ -72,6 +72,7 @@ EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &f
     EisFitJobResult out;
     out.error = err;
     out.fitRows = fit.take(QStringLiteral("rows")).toList();
+    out.fitMarkerRows = fit.take(QStringLiteral("marker_rows")).toList();
     out.fit = fit;
     if (!out.fit.isEmpty()) {
         QString cdc = out.fit.value(QStringLiteral("cdc")).toString();
@@ -87,6 +88,8 @@ QVariantMap fitMapForProject(const EisFitJobResult &result)
     QVariantMap full = result.fit;
     if (!result.fitRows.isEmpty())
         full.insert(QStringLiteral("rows"), result.fitRows);
+    if (!result.fitMarkerRows.isEmpty())
+        full.insert(QStringLiteral("marker_rows"), result.fitMarkerRows);
     return full;
 }
 

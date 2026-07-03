@@ -168,8 +168,36 @@ QVariantList EisService::spectrumRowsForSimulation(const QString &simulationUuid
 {
     for (const QVariant &v : m_project.simulations()) {
         const QVariantMap sim = v.toMap();
-        if (sim.value(QStringLiteral("uuid")).toString() == simulationUuid)
-            return sim.value(QStringLiteral("rows")).toList();
+        if (sim.value(QStringLiteral("uuid")).toString() != simulationUuid)
+            continue;
+
+        const EisSimulationPlotRows plotRows = EisEngine::computeSimulationPlotRows(sim);
+        if (plotRows.ok && !plotRows.lineRows.isEmpty())
+            return plotRows.lineRows;
+
+        const QVariantList stored = sim.value(QStringLiteral("rows")).toList();
+        if (!stored.isEmpty())
+            return stored;
+        return sim.value(QStringLiteral("marker_rows")).toList();
+    }
+    return {};
+}
+
+QVariantList EisService::spectrumMarkerRowsForSimulation(const QString &simulationUuid) const
+{
+    for (const QVariant &v : m_project.simulations()) {
+        const QVariantMap sim = v.toMap();
+        if (sim.value(QStringLiteral("uuid")).toString() != simulationUuid)
+            continue;
+
+        const EisSimulationPlotRows plotRows = EisEngine::computeSimulationPlotRows(sim);
+        if (plotRows.ok && !plotRows.markerRows.isEmpty())
+            return plotRows.markerRows;
+
+        const QVariantList stored = sim.value(QStringLiteral("marker_rows")).toList();
+        if (!stored.isEmpty())
+            return stored;
+        return sim.value(QStringLiteral("rows")).toList();
     }
     return {};
 }
@@ -180,6 +208,17 @@ QVariantList EisService::spectrumRowsForFit(const QString &dataUuid, const QStri
         const QVariantMap fit = v.toMap();
         if (fit.value(QStringLiteral("uuid")).toString() == fitUuid)
             return fit.value(QStringLiteral("rows")).toList();
+    }
+    return {};
+}
+
+QVariantList EisService::spectrumMarkerRowsForFit(const QString &dataUuid,
+                                                  const QString &fitUuid) const
+{
+    for (const QVariant &v : m_project.fitResults(dataUuid)) {
+        const QVariantMap fit = v.toMap();
+        if (fit.value(QStringLiteral("uuid")).toString() == fitUuid)
+            return fit.value(QStringLiteral("marker_rows")).toList();
     }
     return {};
 }

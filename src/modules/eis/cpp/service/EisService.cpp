@@ -187,10 +187,10 @@ QVariantMap EisService::defaultFitSettings() const
 QVariantMap EisService::defaultSimulationSettings() const
 {
     QVariantMap m;
-    m.insert(QStringLiteral("cdc"), QStringLiteral("R(RQ)(RQ)"));
+    m.insert(QStringLiteral("cdc"), QStringLiteral("R([RW]C)"));
     m.insert(QStringLiteral("min_frequency"), 0.01);
-    m.insert(QStringLiteral("max_frequency"), 10000.0);
-    m.insert(QStringLiteral("num_per_decade"), 10);
+    m.insert(QStringLiteral("max_frequency"), 1.0e5);
+    m.insert(QStringLiteral("num_per_decade"), 1);
     return m;
 }
 

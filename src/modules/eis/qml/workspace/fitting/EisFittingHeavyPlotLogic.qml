@@ -23,6 +23,7 @@ Item {
         heavyLog("2 clearing heavy state")
         host.heavyResultsEnabled = false
         host.plotOverlayRows = []
+        host.plotOverlayMarkerRows = []
         host.plotDataReady = false
         host.showResidualsTab = false
         heavyLog("3 prepareHeavyPlotsRequested (overlay cache async in workspace)")
@@ -52,6 +53,8 @@ Item {
         host.prepareHeavyPlotsRequested()
         if (host.fitRows && host.fitRows.length > 0)
             host.plotOverlayRows = host.cappedRowsForPlot(host.fitRows)
+        if (host.fitMarkerRows && host.fitMarkerRows.length > 0)
+            host.plotOverlayMarkerRows = host.cappedRowsForPlot(host.fitMarkerRows)
         heavyOverlayTimer.restart()
         heavyResidualsTimer.restart()
     }
@@ -75,6 +78,7 @@ Item {
         stopHeavyPanelTimers()
         host.plotDataReady = false
         host.plotOverlayRows = []
+        host.plotOverlayMarkerRows = []
         host.showResidualsTab = false
         host.showPlotLegend = false
         if (host.heavyResultsEnabled)
@@ -93,6 +97,7 @@ Item {
             stopHeavyPanelTimers()
             host.plotDataReady = false
             host.plotOverlayRows = []
+        host.plotOverlayMarkerRows = []
             host.showResidualsTab = false
             host.showPlotLegend = false
         }
@@ -138,6 +143,8 @@ Item {
             var n = heavyPlotLogic.host.fitRows ? heavyPlotLogic.host.fitRows.length : 0
             heavyPlotLogic.heavyLog("10 heavyOverlayTimer — assign plotOverlayRows from fitRows n=" + n)
             heavyPlotLogic.host.plotOverlayRows = heavyPlotLogic.host.cappedRowsForPlot(heavyPlotLogic.host.fitRows)
+            heavyPlotLogic.host.plotOverlayMarkerRows = heavyPlotLogic.host.cappedRowsForPlot(
+                        heavyPlotLogic.host.fitMarkerRows)
             heavyPlotLogic.heavyLog("11 heavyOverlayTimer done overlay n=" + heavyPlotLogic.host.plotOverlayRows.length)
         }
     }

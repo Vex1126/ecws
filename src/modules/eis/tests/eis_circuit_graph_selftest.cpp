@@ -6,7 +6,8 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
-#include <QtCore/QVariant>
+#include <QtCore/QSet>
+#include <QtCore/QVector>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -39,6 +40,55 @@ static int findFirstElementId(const EisCircuitGraphCore &graph, const QString &s
             return n.id;
     }
     return 0;
+}
+
+static void expectConnectedGraph(const char *id, EisCircuitGraphCore &graph)
+{
+    QSet<int> visited;
+    QVector<int> queue;
+    queue.append(EisCircuitGraphCore::kWeId);
+    visited.insert(EisCircuitGraphCore::kWeId);
+
+    const auto visit = [&](int fromId) {
+        const EisCircuitGraphCore::Node *from = graph.findNode(fromId);
+        if (!from)
+            return;
+        for (auto it = from->outputs.cbegin(); it != from->outputs.cend(); ++it) {
+            if (!visited.contains(it.key())) {
+                visited.insert(it.key());
+                queue.append(it.key());
+            }
+        }
+        for (auto it = from->inputs.cbegin(); it != from->inputs.cend(); ++it) {
+            if (!visited.contains(it.key())) {
+                visited.insert(it.key());
+                queue.append(it.key());
+            }
+        }
+    };
+
+    for (int qi = 0; qi < queue.size(); ++qi)
+        visit(queue.at(qi));
+
+    int elementCount = 0;
+    for (const auto &n : graph.nodes()) {
+        if (n.kind == EisCircuitGraphCore::NodeKind::Element)
+            ++elementCount;
+        if ((n.kind == EisCircuitGraphCore::NodeKind::Element
+             || n.kind == EisCircuitGraphCore::NodeKind::CeRe)
+            && !visited.contains(n.id)) {
+            std::fprintf(stderr, "[%s] disconnected node id=%d label=%s\n", id, n.id,
+                         n.label.toUtf8().constData());
+            ++g_failures;
+            return;
+        }
+    }
+    if (elementCount < 3) {
+        std::fprintf(stderr, "[%s] too few elements: %d\n", id, elementCount);
+        ++g_failures;
+        return;
+    }
+    std::fprintf(stderr, "[%s] connected elements=%d\n", id, elementCount);
 }
 
 int main(int argc, char *argv[])

@@ -18,6 +18,18 @@ void applyDefaultsForSymbol(const QString &symbol, QHash<QString, double> *value
             values->insert(QStringLiteral("R"), 1000.0);
         if (!values->contains(QStringLiteral("L")))
             values->insert(QStringLiteral("L"), 1.0);
+    } else if (symbol == QLatin1String("RW")) {
+        if (!values->contains(QStringLiteral("R")))
+            values->insert(QStringLiteral("R"), 1000.0);
+        if (!values->contains(QStringLiteral("Y")))
+            values->insert(QStringLiteral("Y"), 1e-3);
+        if (!values->contains(QStringLiteral("n")))
+            values->insert(QStringLiteral("n"), 0.5);
+    } else if (symbol == QLatin1String("RC")) {
+        if (!values->contains(QStringLiteral("R")))
+            values->insert(QStringLiteral("R"), 1000.0);
+        if (!values->contains(QStringLiteral("C")))
+            values->insert(QStringLiteral("C"), 1e-6);
     } else if (symbol == QLatin1String("R")) {
         if (!values->contains(QStringLiteral("R")))
             values->insert(QStringLiteral("R"), 1000.0);

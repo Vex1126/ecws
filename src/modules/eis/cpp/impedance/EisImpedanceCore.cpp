@@ -13,6 +13,9 @@ namespace Ms {
 
 bool EisImpedanceCore::isElementSupportedInCpp(const QString &symbol)
 {
+    if (symbol == QLatin1String("RW") || symbol == QLatin1String("RC")
+        || symbol == QLatin1String("RQ") || symbol == QLatin1String("RL"))
+        return true;
     EisElementRegistry::ElementDef def;
     if (!EisElementRegistry::instance().lookup(symbol, &def))
         return false;
@@ -55,8 +58,10 @@ QVector<double> EisImpedanceCore::interpolateFrequencyLine(const QVector<double>
         return markerFrequencies;
     const double logMin = std::log10(fmin);
     const double logMax = std::log10(fmax);
-    const int decades = std::max(1, static_cast<int>(std::ceil(logMax - logMin)));
-    const int count = std::max(static_cast<int>(sorted.size()), decades * std::max(1, numPerDecade) + 1);
+    const double decades = logMax - logMin;
+    const int count =
+        std::max(static_cast<int>(sorted.size()),
+                 static_cast<int>(decades * std::max(1, numPerDecade)) + 1);
     QVector<double> out;
     out.reserve(count);
     for (int i = 0; i < count; ++i) {

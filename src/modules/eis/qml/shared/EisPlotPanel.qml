@@ -10,6 +10,8 @@ Rectangle {
     property var theme: null
     property var rows: []
     property var overlayRows: []
+    /** Fitted spectrum at measurement frequencies (DearEIS fit marker series). */
+    property var overlayMarkerRows: []
     property string overlayLegend: qsTr("拟合")
     property bool showFrequency: true
     property bool includeResidualsTab: false
@@ -24,8 +26,8 @@ Rectangle {
     /** DearEIS fitting presentation: hollow data markers and fit curves. */
     property bool fittingMode: false
     property int currentTabIndex: 0
-    /** Cap points painted per series (fitting overlay can be thousands of freqs). */
-    property int maxPlotPoints: 500
+    /** Cap points painted per series; 0 = draw all points. */
+    property int maxPlotPoints: 0
     /** When true, plot Y = 1/Z instead of Z (DearEIS Parameters admittance toggle). */
     property bool useAdmittance: false
 
@@ -68,6 +70,15 @@ Rectangle {
         }
     }
 
+    /**
+     * Simulation tab: Bode/Real&imag Y axes follow overlay (sim line) only so
+     * measured data cannot compress the theoretical curve.
+     */
+    property bool overlayDrivesYAxis: false
+    /** When > 0 with overlayFreqMaxHz, Bode/Real&imag X uses simulation settings (Hz). */
+    property real overlayFreqMinHz: 0
+    property real overlayFreqMaxHz: 0
+
     /** When true, skip Canvas repaints (fitting busy / panel teardown). */
     property bool suspendPaint: false
 
@@ -109,7 +120,7 @@ Rectangle {
     }
 
     readonly property var plotTabs: includeResidualsTab
-        ? ["Nyquist", "Bode", qsTr("Real & imag."), qsTr("残差")]
+        ? ["Nyquist", "Bode", qsTr("Real & imag."), "Residuals"]
         : ["Nyquist", "Bode", qsTr("Real & imag.")]
 
     Timer {

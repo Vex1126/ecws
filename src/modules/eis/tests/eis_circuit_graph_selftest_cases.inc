@@ -6,6 +6,7 @@
             std::fprintf(stderr, "[GE01] load failed: %s\n", err.toUtf8().constData());
             return EXIT_FAILURE;
         }
+        expectConnectedGraph("GE01-connect", graph);
         const auto first = graph.rebuildCdc();
         if (!first.valid || first.basicCdc != QStringLiteral("[R([RW]C)]")) {
             // walkNodes-only export (no AST shortcut)
@@ -16,6 +17,25 @@
         } else {
             graph.rearrangeFromBasicCdc(first.basicCdc);
             expectBasic("GE01-rearrange", graph, QStringLiteral("RW"));
+            int rwNodes = 0;
+            int wNodes = 0;
+            int rNodes = 0;
+            for (const auto &n : graph.nodes()) {
+                if (n.kind != EisCircuitGraphCore::NodeKind::Element)
+                    continue;
+                if (n.symbol == QLatin1String("RW"))
+                    ++rwNodes;
+                if (n.symbol == QLatin1String("W"))
+                    ++wNodes;
+                if (n.symbol == QLatin1String("R"))
+                    ++rNodes;
+            }
+            if (rwNodes != 0 || wNodes < 1 || rNodes < 2) {
+                std::fprintf(stderr,
+                             "[GE01-rw-expand] expected R+W nodes (R>=2 W>=1 RW=0) got R=%d W=%d RW=%d\n",
+                             rNodes, wNodes, rwNodes);
+                ++g_failures;
+            }
         }
     }
 

@@ -142,6 +142,28 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
             out.append(parameterRow(inst, QStringLiteral("L"), QStringLiteral("H"),
                                   QStringLiteral("Inductance (R||L)"), l, 0.0, kInf, true,
                                   false));
+        } else if (sym == QLatin1String("RW")) {
+            const double r = inst.values.value(QStringLiteral("R"), 1000.0);
+            const double y = inst.values.value(QStringLiteral("Y"), 1e-3);
+            const double n = inst.values.value(QStringLiteral("n"), 0.5);
+            out.append(parameterRow(inst, QStringLiteral("R"), QStringLiteral("Ω"),
+                                  QStringLiteral("Resistance (R+W)"), r, 0.0, kInf, true,
+                                  false));
+            out.append(parameterRow(inst, QStringLiteral("Y"), QStringLiteral("S·s^n"),
+                                  QStringLiteral("Warburg admittance (R+W)"), y, 0.0, kInf, true,
+                                  false));
+            out.append(parameterRow(inst, QStringLiteral("n"), QString(),
+                                  QStringLiteral("Warburg exponent (R+W)"), n, 0.0, 1.0, true,
+                                  true));
+        } else if (sym == QLatin1String("RC")) {
+            const double r = inst.values.value(QStringLiteral("R"), 1000.0);
+            const double c = inst.values.value(QStringLiteral("C"), 1e-6);
+            out.append(parameterRow(inst, QStringLiteral("R"), QStringLiteral("Ω"),
+                                  QStringLiteral("Resistance (R+C)"), r, 0.0, kInf, true,
+                                  false));
+            out.append(parameterRow(inst, QStringLiteral("C"), QStringLiteral("F"),
+                                  QStringLiteral("Capacitance (R+C)"), c, 1e-24, 1000.0, true,
+                                  true));
         } else if (sym == QLatin1String("C")) {
             const double c = inst.values.value(QStringLiteral("C"), 1e-6);
             out.append(parameterRow(inst, QStringLiteral("C"), QStringLiteral("F"),

@@ -37,6 +37,11 @@ QStringList knownElementSymbolsByLength()
         if (!list.contains(s))
             list.append(s);
     };
+    // DearEIS CDC composite tokens (not in element registry palette).
+    ensure("RQ");
+    ensure("RL");
+    ensure("RW");
+    ensure("RC");
     std::sort(list.begin(), list.end(),
               [](const QString &a, const QString &b) { return a.size() > b.size(); });
     return list;

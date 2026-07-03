@@ -205,6 +205,9 @@ QVariantList EisElementRegistry::paletteEntries() const
 
 bool EisElementRegistry::isKnownSymbol(const QString &symbol) const
 {
+    if (symbol == QLatin1String("RQ") || symbol == QLatin1String("RL")
+        || symbol == QLatin1String("RW") || symbol == QLatin1String("RC"))
+        return true;
     ElementDef tmp;
     return lookup(symbol, &tmp);
 }

@@ -7,12 +7,19 @@ QtObject {
     /** @see EisPlotPanel root */
     required property var panel
 
-    function drawSeriesXY(ctx, xs, ys, strokeColor, fillColor, drawLine, hollowMarkers) {
+    // DearEIS DEFAULT_COLORS (deareis.config.defaults)
+    readonly property string colorData: "#33BBEE"
+    readonly property string colorFit: "#EE3377"
+    readonly property string colorPhaseData: "#EE7733"
+    readonly property string colorPhaseFit: "#009988"
+
+    function drawSeriesXY(ctx, xs, ys, strokeColor, fillColor, drawLine, hollowMarkers,
+                          drawMarkers, seriesLineWidth) {
         if (!xs.length)
             return
         ctx.strokeStyle = strokeColor
         ctx.fillStyle = fillColor
-        ctx.lineWidth = 1.5
+        ctx.lineWidth = seriesLineWidth === undefined ? 1.5 : seriesLineWidth
         if (drawLine !== false) {
             ctx.beginPath()
             ctx.moveTo(xs[0], ys[0])
@@ -20,6 +27,8 @@ QtObject {
                 ctx.lineTo(xs[pi], ys[pi])
             ctx.stroke()
         }
+        if (drawMarkers === false)
+            return
         for (var di = 0; di < xs.length; ++di) {
             ctx.beginPath()
             ctx.arc(xs[di], ys[di], 2.8, 0, Math.PI * 2)
@@ -137,7 +146,7 @@ QtObject {
                 ctx.moveTo(px, padT)
                 ctx.lineTo(px, padT + h)
                 ctx.stroke()
-                ctx.fillText(panel.axisLogic.formatLogAxisTick(xv), px, padT + h + 4)
+                ctx.fillText(panel.axisLogic.formatLogAxisTick(xv, kind), px, padT + h + 4)
             }
         }
 
@@ -154,7 +163,7 @@ QtObject {
                 ctx.lineTo(padL + w, py)
                 ctx.stroke()
                 ctx.fillText(kind === "bode"
-                             ? panel.axisLogic.formatLogAxisTick(yv)
+                             ? panel.axisLogic.formatLogAxisTick(yv, kind)
                              : panel.axisLogic.formatAxisTick(yv), padL - 6, py)
             }
         }
@@ -181,13 +190,26 @@ QtObject {
         for (var i = 0; i < series.length; ++i) {
             var vx, vy
             if (residualMode) {
+                if (!panel.axisLogic.isValidPlotFrequency(series[i].freq))
+                    continue
                 vx = panel.dataLogic.safeLog10(series[i].freq)
                 vy = useY2 ? Number(series[i].resIm || 0) : Number(series[i].resRe || 0)
             } else if (kind === "bode") {
-                vx = panel.dataLogic.safeLog10(series[i].freq)
-                vy = useY2 ? Number(series[i].negPhase || 0)
-                           : panel.dataLogic.safeLog10(series[i].mod)
+                if (!panel.axisLogic.isValidPlotFrequency(series[i].freq))
+                    continue
+                var row = series[i]
+                var reB = Number(row.re || 0)
+                var imB = -Number(row.negIm || 0)
+                var modPlot = Number(row.mod || 0)
+                if (!(modPlot > 0) && (reB !== 0 || imB !== 0))
+                    modPlot = Math.sqrt(reB * reB + imB * imB)
+                if (!(modPlot > 0))
+                    modPlot = 1e-12
+                vx = panel.dataLogic.safeLog10(row.freq)
+                vy = useY2 ? Number(row.negPhase || 0) : Math.log10(modPlot)
             } else if (kind === "impedance") {
+                if (!panel.axisLogic.isValidPlotFrequency(series[i].freq))
+                    continue
                 vx = panel.dataLogic.safeLog10(series[i].freq)
                 vy = useY2 ? Number(series[i].negIm || 0) : Number(series[i].re || 0)
             } else {
@@ -215,34 +237,32 @@ QtObject {
         var items = []
         if (kind === "nyquist") {
             if (panel.showDataSeries)
-                items.push({ color: "#1996C6", label: qsTr("数据") })
+                items.push({ color: colorData, label: qsTr("数据") })
             if (overlayPts.length > 0)
-                items.push({ color: panel.fittingMode ? "#C2185B" : "#C76A34",
+                items.push({ color: panel.fittingMode ? colorFit : "#C76A34",
                              label: panel.overlayLegend })
         } else if (kind === "bode") {
             if (panel.showDataSeries) {
-                items.push({ color: "#1996C6", label: panel.useAdmittance ? "|Y|" : "Mod" })
-                items.push({ color: "#C76A34", label: "Phase" })
+                items.push({ color: colorData, label: panel.useAdmittance ? "|Y|" : "Mod" })
+                items.push({ color: colorPhaseData, label: "Phase" })
             }
             if (overlayPts.length > 0) {
-                items.push({ color: "#00897B", label: panel.useAdmittance ? "|Y| (sim.)" : "Mod (sim.)" })
-                items.push({ color: "#C2185B", label: "Phase (sim.)" })
+                items.push({ color: colorFit, label: panel.useAdmittance ? "|Y| (sim.)" : "Mod (sim.)" })
+                items.push({ color: colorPhaseFit, label: "Phase (sim.)" })
             }
         } else if (kind === "impedance") {
             if (panel.showDataSeries) {
-                items.push({ color: "#1996C6", label: panel.useAdmittance ? "Re(Y)" : "Re" })
-                items.push({ color: "#C76A34", label: panel.useAdmittance ? "Im(Y)" : "Im" })
+                items.push({ color: colorData, label: panel.useAdmittance ? "Re(Y)" : "Re" })
+                items.push({ color: colorPhaseData, label: panel.useAdmittance ? "Im(Y)" : "Im" })
             }
             if (overlayPts.length > 0) {
-                items.push({ color: "#00897B", label: panel.useAdmittance ? "Re(Y) (sim.)" : "Re (sim.)" })
-                items.push({ color: "#C2185B", label: panel.useAdmittance ? "Im(Y) (sim.)" : "Im (sim.)" })
+                items.push({ color: colorFit, label: panel.useAdmittance ? "Re(Y) (sim.)" : "Re (sim.)" })
+                items.push({ color: colorPhaseFit, label: panel.useAdmittance ? "Im(Y) (sim.)" : "Im (sim.)" })
             }
         } else if (kind === "residuals") {
-            items.push({ color: "#1996C6", label: "Re(Z)" })
-            items.push({ color: "#C2185B", label: "Im(Z)" })
+            items.push({ color: colorData, label: "Re(Z)" })
+            items.push({ color: colorFit, label: "Im(Z)" })
             return items
-            items.push({ color: "#1996C6", label: "|ΔZ|" })
-            items.push({ color: "#C76A34", label: "Re(ΔZ)" })
         }
         return items
     }
@@ -327,8 +347,9 @@ QtObject {
         }
         var pts = panel.showDataSeries ? panel.dataLogic.visiblePointsSortedByFreq() : []
         var overlayPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayRows)
+        var overlayMarkerPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayMarkerRows)
         var resPts = kind === "residuals" ? panel.dataLogic.residualPoints() : []
-        if (!pts.length && !overlayPts.length && !resPts.length) {
+        if (!pts.length && !overlayPts.length && !overlayMarkerPts.length && !resPts.length) {
             panel._inPaint = false
             return
         }
@@ -359,36 +380,48 @@ QtObject {
         ctx.clip()
         if (kind === "residuals" && resPts.length > 0) {
             var s0 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, s0.xs, s0.ys, "#1996C6", "#1996C6", true, false)
+            drawSeriesXY(ctx, s0.xs, s0.ys, colorData, colorData, true, false)
             var s1 = seriesXY(resPts, kind, true, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, s1.xs, s1.ys, "#C2185B", "#C2185B", true, false)
+            drawSeriesXY(ctx, s1.xs, s1.ys, colorFit, colorFit, true, false)
         } else if (kind === "bode") {
             var b0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, b0.xs, b0.ys, "#1996C6", "#1996C6", false, panel.fittingMode)
+            drawSeriesXY(ctx, b0.xs, b0.ys, colorData, colorData, false, panel.fittingMode)
             var b1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, b1.xs, b1.ys, "#C76A34", "#C76A34", false, panel.fittingMode)
+            drawSeriesXY(ctx, b1.xs, b1.ys, colorPhaseData, colorPhaseData, false, panel.fittingMode)
+            var bm0 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+            drawSeriesXY(ctx, bm0.xs, bm0.ys, colorFit, colorFit, false, panel.fittingMode)
+            var bm1 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
+            drawSeriesXY(ctx, bm1.xs, bm1.ys, colorPhaseFit, colorPhaseFit, false, panel.fittingMode)
             var bs0 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, bs0.xs, bs0.ys, "#00897B", "#00897B", true)
+            drawSeriesXY(ctx, bs0.xs, bs0.ys, colorFit, colorFit, true, false, false, 1.2)
             var bs1 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, bs1.xs, bs1.ys, "#C2185B", "#C2185B", true)
+            drawSeriesXY(ctx, bs1.xs, bs1.ys, colorPhaseFit, colorPhaseFit, true, false, false, 1.2)
         } else if (kind === "impedance") {
             var i0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, i0.xs, i0.ys, "#1996C6", "#1996C6", false, panel.fittingMode)
+            drawSeriesXY(ctx, i0.xs, i0.ys, colorData, colorData, false, panel.fittingMode)
             var i1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, i1.xs, i1.ys, "#C76A34", "#C76A34", false, panel.fittingMode)
+            drawSeriesXY(ctx, i1.xs, i1.ys, colorPhaseData, colorPhaseData, false, panel.fittingMode)
+            var im0 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+            drawSeriesXY(ctx, im0.xs, im0.ys, colorFit, colorFit, false, panel.fittingMode)
+            var im1 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
+            drawSeriesXY(ctx, im1.xs, im1.ys, colorPhaseFit, colorPhaseFit, false, panel.fittingMode)
             var is0 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, is0.xs, is0.ys, "#00897B", "#00897B", true)
+            drawSeriesXY(ctx, is0.xs, is0.ys, colorFit, colorFit, true, false, false, 1.2)
             var is1 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, is1.xs, is1.ys, "#C2185B", "#C2185B", true)
+            drawSeriesXY(ctx, is1.xs, is1.ys, colorPhaseFit, colorPhaseFit, true, false, false, 1.2)
         } else {
             if (pts.length > 0) {
                 var n0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-                drawSeriesXY(ctx, n0.xs, n0.ys, "#1996C6", "#1996C6", false, panel.fittingMode)
+                drawSeriesXY(ctx, n0.xs, n0.ys, colorData, colorData, false, panel.fittingMode)
+            }
+            if (overlayMarkerPts.length > 0) {
+                var nm = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
+                drawSeriesXY(ctx, nm.xs, nm.ys, colorFit, colorFit, false, panel.fittingMode)
             }
             if (overlayPts.length > 0) {
                 var n1 = seriesXY(overlayPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-                var fitColor = panel.fittingMode ? "#C2185B" : "#C76A34"
-                drawSeriesXY(ctx, n1.xs, n1.ys, fitColor, fitColor, true, false)
+                var fitLineColor = panel.fittingMode ? colorFit : "#C76A34"
+                drawSeriesXY(ctx, n1.xs, n1.ys, fitLineColor, fitLineColor, true, false, false, 1.2)
             }
         }
         ctx.restore()

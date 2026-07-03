@@ -40,6 +40,9 @@ Item {
                 panel.axisLogic.resetAllPlotViews()
                 panel.dataLogic.schedulePaint()
             }
+            function onOverlayFreqMinHzChanged() { panel.axisLogic.resetAllPlotViews() }
+            function onOverlayFreqMaxHzChanged() { panel.axisLogic.resetAllPlotViews() }
+            function onOverlayDrivesYAxisChanged() { panel.axisLogic.resetAllPlotViews() }
             function onHasPlotDataChanged() { panel.dataLogic.schedulePaint() }
             function onPlotDataReadyChanged() { panel.dataLogic.schedulePaint() }
             function onDataSetModeChanged() { panel.dataLogic.schedulePaint() }

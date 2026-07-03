@@ -6,19 +6,81 @@ QtObject {
     /** @see EisPlotPanel root */
     required property var panel
 
+    function isValidPlotFrequency(freq) {
+        var f = Number(freq)
+        return isFinite(f) && f > 0 && f < 1e12
+    }
+
+    function simulationSettingsXRange() {
+        var fmin = Number(panel.overlayFreqMinHz)
+        var fmax = Number(panel.overlayFreqMaxHz)
+        if (!isFinite(fmin) || !isFinite(fmax) || fmin <= 0 || fmax <= fmin)
+            return null
+        return {
+            minX: panel.dataLogic.safeLog10(fmin),
+            maxX: panel.dataLogic.safeLog10(fmax)
+        }
+    }
+
+    function mergeAxisField(a, b, pickMin) {
+        var av = (a !== undefined && isFinite(a)) ? a : undefined
+        var bv = (b !== undefined && isFinite(b)) ? b : undefined
+        if (av === undefined)
+            return bv
+        if (bv === undefined)
+            return av
+        return pickMin ? Math.min(av, bv) : Math.max(av, bv)
+    }
+
+    function extendPlotRangeFreq(series, kind, residualMode) {
+        var minX = 1e99, maxX = -1e99
+        for (var i = 0; i < series.length; ++i) {
+            var px
+            if (residualMode) {
+                if (!isValidPlotFrequency(series[i].freq))
+                    continue
+                px = panel.dataLogic.safeLog10(series[i].freq)
+            } else if (kind === "bode" || kind === "impedance") {
+                if (!isValidPlotFrequency(series[i].freq))
+                    continue
+                px = panel.dataLogic.safeLog10(series[i].freq)
+            } else {
+                px = Number(series[i].re || 0)
+            }
+            if (!isFinite(px))
+                continue
+            minX = Math.min(minX, px)
+            maxX = Math.max(maxX, px)
+        }
+        return { minX: minX, maxX: maxX }
+    }
+
     function extendPlotRange(series, kind, residualMode) {
         var minX = 1e99, maxX = -1e99, minY1 = 1e99, maxY1 = -1e99, minY2 = 1e99, maxY2 = -1e99
         for (var i = 0; i < series.length; ++i) {
             var px, py1, py2
             if (residualMode) {
+                if (!isValidPlotFrequency(series[i].freq))
+                    continue
                 px = panel.dataLogic.safeLog10(series[i].freq)
                 py1 = Number(series[i].resRe || 0)
                 py2 = Number(series[i].resIm || 0)
             } else if (kind === "bode") {
+                if (!isValidPlotFrequency(series[i].freq))
+                    continue
+                var reB = Number(series[i].re || 0)
+                var imB = -Number(series[i].negIm || 0)
+                var modVal = Number(series[i].mod || 0)
+                if (!(modVal > 0) && (reB !== 0 || imB !== 0))
+                    modVal = Math.sqrt(reB * reB + imB * imB)
+                if (!(modVal > 0))
+                    continue
                 px = panel.dataLogic.safeLog10(series[i].freq)
-                py1 = panel.dataLogic.safeLog10(series[i].mod)
+                py1 = Math.log10(modVal)
                 py2 = Number(series[i].negPhase || 0)
             } else if (kind === "impedance") {
+                if (!isValidPlotFrequency(series[i].freq))
+                    continue
                 px = panel.dataLogic.safeLog10(series[i].freq)
                 py1 = Number(series[i].re || 0)
                 py2 = Number(series[i].negIm || 0)
@@ -42,28 +104,64 @@ QtObject {
     }
 
     function mergePlotRange(a, b) {
-        if (!b || b.minX > 1e90)
+        if (!b || (b.minX > 1e90 && b.minY1 > 1e90))
             return a
-        if (!a || a.minX > 1e90)
+        if (!a || (a.minX > 1e90 && a.minY1 > 1e90))
             return b
         return {
-            minX: Math.min(a.minX, b.minX),
-            maxX: Math.max(a.maxX, b.maxX),
-            minY1: Math.min(a.minY1, b.minY1),
-            maxY1: Math.max(a.maxY1, b.maxY1),
-            minY2: Math.min(a.minY2, b.minY2),
-            maxY2: Math.max(a.maxY2, b.maxY2)
+            minX: mergeAxisField(a.minX, b.minX, true),
+            maxX: mergeAxisField(a.maxX, b.maxX, false),
+            minY1: mergeAxisField(a.minY1, b.minY1, true),
+            maxY1: mergeAxisField(a.maxY1, b.maxY1, false),
+            minY2: mergeAxisField(a.minY2, b.minY2, true),
+            maxY2: mergeAxisField(a.maxY2, b.maxY2, false)
         }
     }
 
-    function collectSeriesRange(kind, pts, overlayPts, resPts) {
-        var r = { minX: 1e99, maxX: -1e99, minY1: 1e99, maxY1: -1e99, minY2: 1e99, maxY2: -1e99 }
+    function emptyPlotRange() {
+        return { minX: 1e99, maxX: -1e99, minY1: 1e99, maxY1: -1e99, minY2: 1e99, maxY2: -1e99 }
+    }
+
+    function collectSeriesRange(kind, pts, overlayPts, overlayMarkerPts, resPts) {
+        if (panel.overlayDrivesYAxis && (kind === "bode" || kind === "impedance")
+                && (overlayPts.length > 0 || overlayMarkerPts.length > 0)) {
+            // DearEIS simulation plots: X follows configured simulation frequency
+            // range; Y follows simulated curves only (measured data may span other
+            // decades and must not compress Mod/Phase or Re/Im axes).
+            var settingsX = simulationSettingsXRange()
+            var xRange = settingsX ? settingsX : emptyPlotRange()
+            if (!settingsX) {
+                if (overlayMarkerPts.length)
+                    xRange = mergePlotRange(xRange, extendPlotRangeFreq(overlayMarkerPts, kind, false))
+                if (overlayPts.length)
+                    xRange = mergePlotRange(xRange, extendPlotRangeFreq(overlayPts, kind, false))
+            }
+
+            var yRange = emptyPlotRange()
+            if (overlayMarkerPts.length)
+                yRange = mergePlotRange(yRange, extendPlotRange(overlayMarkerPts, kind, false))
+            if (overlayPts.length)
+                yRange = mergePlotRange(yRange, extendPlotRange(overlayPts, kind, false))
+
+            return {
+                minX: xRange.minX,
+                maxX: xRange.maxX,
+                minY1: yRange.minY1,
+                maxY1: yRange.maxY1,
+                minY2: yRange.minY2,
+                maxY2: yRange.maxY2
+            }
+        }
+
+        var r = emptyPlotRange()
         if (kind === "residuals") {
             if (resPts.length)
                 r = extendPlotRange(resPts, kind, true)
         } else {
             if (pts.length)
                 r = mergePlotRange(r, extendPlotRange(pts, kind, false))
+            if (overlayMarkerPts.length)
+                r = mergePlotRange(r, extendPlotRange(overlayMarkerPts, kind, false))
             if (overlayPts.length)
                 r = mergePlotRange(r, extendPlotRange(overlayPts, kind, false))
         }
@@ -77,6 +175,18 @@ QtObject {
         var maxY1 = r.maxY1
         var minY2 = r.minY2
         var maxY2 = r.maxY2
+        if (!isFinite(minX) || !isFinite(maxX) || minX > 1e90) {
+            minX = -2
+            maxX = 5
+        }
+        if (!isFinite(minY1) || !isFinite(maxY1) || minY1 > 1e90) {
+            minY1 = 0
+            maxY1 = 1
+        }
+        if (!isFinite(minY2) || !isFinite(maxY2) || minY2 > 1e90) {
+            minY2 = -45
+            maxY2 = 45
+        }
         if (minX === maxX) {
             minX -= 1
             maxX += 1
@@ -138,15 +248,48 @@ QtObject {
         return String(Number(v.toPrecision(6)))
     }
 
-    function formatLogAxisTick(logValue) {
+    function formatLogAxisTick(logValue, kind) {
         var value = Math.pow(10, Number(logValue))
         if (!isFinite(value) || value <= 0)
             return ""
+        // Bode |Z| ticks: use one decimal in exponential form to avoid duplicate "1e+3".
+        if (kind === "bode")
+            return value.toExponential(1)
         if (value >= 1000 || value < 0.01)
             return value.toExponential(0)
         if (value >= 1)
             return String(Math.round(value * 100) / 100)
         return String(Number(value.toPrecision(2)))
+    }
+
+    /** DearEIS bode.py axis limits on linear |Z| (ohm), returned as log10(Mod) coords. */
+    function bodeModAxisExtents(logMinRaw, logMaxRaw) {
+        var linMin = Math.pow(10, logMinRaw)
+        var linMax = Math.pow(10, logMaxRaw)
+        if (!isFinite(linMin) || linMin <= 0)
+            linMin = 1e-12
+        if (!isFinite(linMax) || linMax <= linMin)
+            linMax = linMin * 10.0
+
+        var dy = 0.1
+        var logMin = Math.log10(linMin)
+        var logMax = Math.log10(linMax)
+        linMin = Math.pow(10, Math.floor(logMin / dy) * dy - dy)
+        linMax = Math.pow(10, Math.ceil(logMax / dy) * dy + dy)
+
+        logMin = Math.log10(Math.max(linMin, 1e-12))
+        logMax = Math.log10(Math.max(linMax, linMin * 1.001))
+        if (logMax - logMin < 1) {
+            linMin = Math.pow(10, Math.floor(logMin))
+            linMax = Math.pow(10, Math.ceil(logMax))
+            if (logMax - Math.log10(linMin) < 1)
+                linMax = linMin * 10.0
+        }
+
+        return {
+            minY1: Math.log10(Math.max(linMin, 1e-12)),
+            maxY1: Math.log10(Math.max(linMax, linMin * 1.001))
+        }
     }
 
     /**
@@ -207,12 +350,9 @@ QtObject {
         var minY1, maxY1, minY2, maxY2
 
         if (kind === "bode") {
-            minY1 = Math.floor(axes.minY1 / decadeMargin) * decadeMargin - decadeMargin
-            maxY1 = Math.ceil(axes.maxY1 / decadeMargin) * decadeMargin + decadeMargin
-            if (maxY1 - minY1 < 1) {
-                minY1 = Math.floor(minY1)
-                maxY1 = Math.ceil(maxY1)
-            }
+            var bodeY = bodeModAxisExtents(axes.minY1, axes.maxY1)
+            minY1 = bodeY.minY1
+            maxY1 = bodeY.maxY1
             minY2 = Math.floor(axes.minY2 / 5) * 5 - 5
             maxY2 = Math.ceil(axes.maxY2 / 5) * 5 + 5
         } else if (kind === "impedance") {
@@ -232,9 +372,10 @@ QtObject {
         }
 
         var xStep = (maxX - minX) >= 1 ? 1 : niceTickStep(maxX - minX, 6)
+        var y1LogSpan = maxY1 - minY1
         var y1Step = kind === "bode"
-                     ? ((maxY1 - minY1) >= 1 ? 1 : niceTickStep(maxY1 - minY1, 6))
-                     : niceTickStep(maxY1 - minY1, 6)
+                     ? (y1LogSpan >= 2 ? 1 : 1)
+                     : niceTickStep(y1LogSpan, 6)
         var y2Step = kind === "bode" ? 5 : niceTickStep(maxY2 - minY2, 6)
         return {
             minX: minX,
@@ -275,8 +416,9 @@ QtObject {
     function plotDataRange(kind) {
         var pts = panel.showDataSeries ? panel.dataLogic.visiblePointsSortedByFreq() : []
         var overlayPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayRows)
+        var overlayMarkerPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayMarkerRows)
         var resPts = kind === "residuals" ? panel.dataLogic.residualPoints() : []
-        return collectSeriesRange(kind, pts, overlayPts, resPts)
+        return collectSeriesRange(kind, pts, overlayPts, overlayMarkerPts, resPts)
     }
 
     function freshPlotViewState() {
@@ -314,8 +456,7 @@ QtObject {
             xTickStep: kind === "nyquist"
                        ? niceTickStep(xSpan, 6)
                        : (xSpan >= 1 ? 1 : niceTickStep(xSpan, 6)),
-            yTickStep: kind === "bode" && y1Span >= 1
-                       ? 1 : niceTickStep(y1Span, 6),
+            yTickStep: kind === "bode" ? 1 : niceTickStep(y1Span, 6),
             y2TickStep: kind === "bode" ? 5 : niceTickStep(y2Span, 6)
         }
     }
@@ -326,10 +467,24 @@ QtObject {
         return axes
     }
 
+    function axesAreFinite(axes) {
+        return axes
+            && isFinite(axes.minX) && isFinite(axes.maxX)
+            && isFinite(axes.minY1) && isFinite(axes.maxY1)
+            && isFinite(axes.minY2) && isFinite(axes.maxY2)
+            && axes.maxX > axes.minX
+            && axes.maxY1 > axes.minY1
+            && axes.maxY2 > axes.minY2
+    }
+
     function currentPlotAxes(kind, plotW, plotH) {
         var state = plotViewState(kind)
-        if (state.custom)
-            return axesFromViewState(state, kind)
+        if (state.custom) {
+            var customAxes = axesFromViewState(state, kind)
+            if (axesAreFinite(customAxes))
+                return customAxes
+            state.custom = false
+        }
         return autoPlotAxes(kind, plotW, plotH)
     }
 

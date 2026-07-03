@@ -79,6 +79,7 @@ Item {
 
     property var _cachedDefaultFitSettings: ({})
     property var _cachedFitOverlayRows: []
+    property var _cachedFitMarkerOverlayRows: []
     property var _cachedFitStatistics: ""
     property var _cachedFitParameterRows: []
     property int fitOutputRevision: 0
@@ -93,6 +94,7 @@ Item {
     property var _cachedSimulationSummaries: []
     property var _cachedActiveSimulationResult: ({})
     property var _cachedSimulationRows: []
+    property var _cachedSimulationMarkerRows: []
     property bool _simCacheRefreshScheduled: false
 
     function refreshSimulationPageCaches() {
@@ -104,7 +106,14 @@ Item {
             root._cachedSimulationSummaries = EisService.simulationSummaries
             root._cachedActiveSimulationResult = EisService.activeSimulationResult
             var sim = root._cachedActiveSimulationResult
-            root._cachedSimulationRows = sim && sim.rows ? sim.rows : []
+            var uuid = sim && sim.uuid ? String(sim.uuid) : ""
+            if (uuid.length > 0) {
+                root._cachedSimulationRows = EisService.spectrumRowsForSimulation(uuid)
+                root._cachedSimulationMarkerRows = EisService.spectrumMarkerRowsForSimulation(uuid)
+            } else {
+                root._cachedSimulationRows = []
+                root._cachedSimulationMarkerRows = []
+            }
         })
     }
 
@@ -129,6 +138,11 @@ Item {
                         && root._cachedActiveFitUuid.length > 0)
                     ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid, root._cachedActiveFitUuid)
                     : []
+                root._cachedFitMarkerOverlayRows = (root._cachedActiveDataSetUuid.length > 0
+                        && root._cachedActiveFitUuid.length > 0)
+                    ? EisService.spectrumMarkerRowsForFit(root._cachedActiveDataSetUuid,
+                                                          root._cachedActiveFitUuid)
+                    : []
             }
         })
     }
@@ -142,8 +156,15 @@ Item {
                     && root._cachedActiveFitUuid.length > 0)
                 ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid, root._cachedActiveFitUuid)
                 : []
-            console.warn("[EIS heavy] workspace overlay C++ fetch done count=" + rows.length)
+            var markers = (root._cachedActiveDataSetUuid.length > 0
+                    && root._cachedActiveFitUuid.length > 0)
+                ? EisService.spectrumMarkerRowsForFit(root._cachedActiveDataSetUuid,
+                                                      root._cachedActiveFitUuid)
+                : []
+            console.warn("[EIS heavy] workspace overlay C++ fetch done count=" + rows.length
+                         + " markers=" + markers.length)
             root._cachedFitOverlayRows = rows
+            root._cachedFitMarkerOverlayRows = markers
             console.warn("[EIS heavy] workspace _cachedFitOverlayRows assigned")
         })
     }
@@ -190,6 +211,11 @@ Item {
                         && root._cachedActiveFitUuid.length > 0)
                     ? EisService.spectrumRowsForFit(root._cachedActiveDataSetUuid,
                                                     root._cachedActiveFitUuid)
+                    : []
+                root._cachedFitMarkerOverlayRows = (root._cachedActiveDataSetUuid.length > 0
+                        && root._cachedActiveFitUuid.length > 0)
+                    ? EisService.spectrumMarkerRowsForFit(root._cachedActiveDataSetUuid,
+                                                          root._cachedActiveFitUuid)
                     : []
                 root._fitPostStep = 0
                 stop()
@@ -376,6 +402,7 @@ Item {
             fitOutputRevision: root.fitOutputRevision
             busy: EisService.busy
             fitRows: root._cachedFitOverlayRows
+            fitMarkerRows: root._cachedFitMarkerOverlayRows
             defaultSettings: root._cachedDefaultFitSettings
             fitStatistics: root._cachedFitStatistics
             onRefreshFitResultsRequested: root.startFitResultRefresh()
@@ -407,6 +434,7 @@ Item {
             activeSimulationResult: root._cachedActiveSimulationResult
             busy: EisService.busy
             simulationRows: root._cachedSimulationRows
+            simulationMarkerRows: root._cachedSimulationMarkerRows
             defaultSettings: EisService.defaultSimulationSettings()
             onPerformSimulationRequested: function(settings) { EisService.performSimulation(settings) }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }

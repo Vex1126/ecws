@@ -22,6 +22,7 @@ struct EisFitJobResult {
     /** Scalar/metadata only — spectrum rows kept in fitRows to shrink cross-thread copies. */
     QVariantMap fit;
     QVariantList fitRows;
+    QVariantList fitMarkerRows;
     QString error;
     /** Precomputed off GUI thread — circuitPreviewFromCdc from QML overflows primary-host stack. */
     QVariantMap circuitPreviewLayout;
@@ -142,7 +143,10 @@ public:
     Q_INVOKABLE bool applyDataSetMask(const QVariantMap &maskByIndex);
     Q_INVOKABLE QVariantList spectrumRowsForDataSet(const QString &uuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForSimulation(const QString &simulationUuid) const;
+    Q_INVOKABLE QVariantList spectrumMarkerRowsForSimulation(const QString &simulationUuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForFit(const QString &dataUuid, const QString &fitUuid) const;
+    Q_INVOKABLE QVariantList spectrumMarkerRowsForFit(const QString &dataUuid,
+                                                      const QString &fitUuid) const;
     /** Precomputed table rows for QML (avoids deep JS walks on fit complete). */
     Q_INVOKABLE QVariantList activeFitParameterRows() const;
 

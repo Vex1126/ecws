@@ -3,6 +3,7 @@
 
 #include "EisCircuitValidator.h"
 #include "EisCeresFitter.h"
+#include "EisImpedanceCore.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -13,8 +14,120 @@
 
 using namespace Ms::EisEngineDetail;
 
-
 namespace Ms {
+
+namespace {
+
+QVariantList rowsToProjectFormat(const QVariantList &coreRows)
+{
+    QVariantList out;
+    out.reserve(coreRows.size());
+    for (int i = 0; i < coreRows.size(); ++i) {
+        const QVariantMap row = coreRows.at(i).toMap();
+        const double f = row.value(QStringLiteral("freq")).toDouble();
+        const double re = row.value(QStringLiteral("re")).toDouble();
+        const double im = row.contains(QStringLiteral("im"))
+                              ? row.value(QStringLiteral("im")).toDouble()
+                              : -row.value(QStringLiteral("negIm")).toDouble();
+        out.append(spectrumRowToVariantMap(i + 1, f, re, im, false));
+    }
+    return out;
+}
+
+QVariantMap parametersMapFromRows(const QVariantList &parameterRows)
+{
+    QVariantMap parameters;
+    for (const QVariant &v : parameterRows) {
+        const QVariantMap row = v.toMap();
+        QVariantMap parameter;
+        parameter.insert(QStringLiteral("value"), row.value(QStringLiteral("value")));
+        parameter.insert(QStringLiteral("stderr"), 0.0);
+        parameter.insert(QStringLiteral("fixed"), row.value(QStringLiteral("fixed")));
+        parameter.insert(QStringLiteral("unit"), row.value(QStringLiteral("unit")));
+        const QString element = row.value(QStringLiteral("element")).toString();
+        const QString key = row.value(QStringLiteral("key")).toString();
+        QVariantMap elementMap = parameters.value(element).toMap();
+        elementMap.insert(key, parameter);
+        parameters.insert(element, elementMap);
+    }
+    return parameters;
+}
+
+QVariantList simulationParameterRows(const QVariantMap &stored,
+                                     const EisImpedanceCore::CircuitParametersResult &defaults)
+{
+    const QVariantList storedRows = stored.value(QStringLiteral("parameter_rows")).toList();
+    if (!storedRows.isEmpty())
+        return storedRows;
+    return defaults.parameters;
+}
+
+} // namespace
+
+EisSimulationSettingsDto EisEngine::simulationSettingsFromStored(const QVariantMap &stored)
+{
+    EisSimulationSettingsDto settings;
+    const QVariantMap settingsMap = stored.value(QStringLiteral("settings")).toMap();
+    settings.cdc = settingsMap.value(QStringLiteral("cdc")).toString().trimmed();
+    if (settings.cdc.isEmpty())
+        settings.cdc = stored.value(QStringLiteral("cdc")).toString().trimmed();
+    settings.minFrequencyHz = settingsMap.value(QStringLiteral("min_frequency"), 0.01).toDouble();
+    settings.maxFrequencyHz = settingsMap.value(QStringLiteral("max_frequency"), 1.0e5).toDouble();
+    settings.numPerDecade = settingsMap.value(QStringLiteral("num_per_decade"), 1).toInt();
+    return settings;
+}
+
+EisSimulationPlotRows EisEngine::computeSimulationPlotRows(const QVariantMap &stored,
+                                                         QString *errorOut)
+{
+    EisSimulationPlotRows result;
+    const EisSimulationSettingsDto settings = simulationSettingsFromStored(stored);
+    if (settings.cdc.isEmpty()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Simulation CDC is empty");
+        return result;
+    }
+    if (settings.minFrequencyHz == settings.maxFrequencyHz) {
+        if (errorOut)
+            *errorOut = QStringLiteral("min and max frequency must differ");
+        return result;
+    }
+
+    const auto params = EisImpedanceCore::circuitParameters(settings.cdc);
+    if (!params.ok) {
+        if (errorOut)
+            *errorOut = params.error.isEmpty() ? QStringLiteral("Invalid circuit parameters")
+                                               : params.error;
+        return result;
+    }
+
+    const QVariantList simulateParams = simulationParameterRows(stored, params);
+
+    const QVector<double> markerFreq =
+        logFrequencies(settings.minFrequencyHz, settings.maxFrequencyHz, settings.numPerDecade);
+    if (markerFreq.isEmpty()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Could not generate frequency grid");
+        return result;
+    }
+
+    const EisImpedanceCore::SimulateResult sim = EisImpedanceCore::simulate(
+        settings.cdc, simulateParams, markerFreq, EisEngine::kSimulatedLinePointsPerDecade);
+    if (!sim.ok || sim.lineRows.isEmpty()) {
+        if (errorOut)
+            *errorOut = sim.error.isEmpty() ? QStringLiteral("Simulation returned no impedance points")
+                                            : sim.error;
+        return result;
+    }
+
+    result.lineRows = rowsToProjectFormat(sim.lineRows);
+    const QVariantList &sparseCore =
+        sim.markerRows.isEmpty() ? sim.lineRows : sim.markerRows;
+    result.markerRows = rowsToProjectFormat(sparseCore);
+    result.extendedCdc = sim.extendedCdc;
+    result.ok = true;
+    return result;
+}
 
 QVector<double> EisEngine::logFrequencies(double minHz, double maxHz, int numPerDecade)
 {
@@ -62,37 +175,56 @@ QVariantMap EisEngine::simulateSpectrum(const EisSimulationSettingsDto &settings
         return {};
     }
 
-    const double rs = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rs|R_?s)\\s*[=:]?\\s*([0-9.eE+-]+)"), 100.0);
-    const double rct = parseCdcScalar(settings.cdc, QStringLiteral("(?:Rct|R_?ct)\\s*[=:]?\\s*([0-9.eE+-]+)"), 250.0);
-    const double c = parseCdcScalar(settings.cdc, QStringLiteral("(?:CPE-?T|C)\\s*[=:]?\\s*([0-9.eE+-]+)"), 1.2e-5);
-
-    const QVector<double> freq = logFrequencies(settings.minFrequencyHz, settings.maxFrequencyHz,
-                                              settings.numPerDecade);
-    QVector<double> re, im;
-    randlesImpedance(freq, rs, rct, c, &re, &im);
-
-    QVariantMap result;
-    result.insert(QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces));
-    result.insert(QStringLiteral("timestamp"), QDateTime::currentSecsSinceEpoch());
-    result.insert(QStringLiteral("cdc"), settings.cdc);
     QVariantMap settingsMap;
     settingsMap.insert(QStringLiteral("cdc"), settings.cdc);
     settingsMap.insert(QStringLiteral("min_frequency"), settings.minFrequencyHz);
     settingsMap.insert(QStringLiteral("max_frequency"), settings.maxFrequencyHz);
     settingsMap.insert(QStringLiteral("num_per_decade"), settings.numPerDecade);
-    result.insert(QStringLiteral("settings"), settingsMap);
 
-    QVariantList fList, reList, imList, rows;
-    for (int i = 0; i < freq.size(); ++i) {
-        fList.append(freq[i]);
-        reList.append(re[i]);
-        imList.append(im[i]);
-        rows.append(spectrumRowToVariantMap(i, freq[i], re[i], im[i], false));
+    QVariantMap probe;
+    probe.insert(QStringLiteral("cdc"), settings.cdc);
+    probe.insert(QStringLiteral("settings"), settingsMap);
+
+    const auto params = EisImpedanceCore::circuitParameters(settings.cdc);
+    if (!params.ok) {
+        if (errorOut)
+            *errorOut = params.error.isEmpty() ? QStringLiteral("Invalid circuit parameters")
+                                               : params.error;
+        return {};
     }
+
+    const EisSimulationPlotRows plotRows = computeSimulationPlotRows(probe, errorOut);
+    if (!plotRows.ok)
+        return {};
+
+    QVariantList fList, reList, imList;
+    fList.reserve(plotRows.markerRows.size());
+    reList.reserve(plotRows.markerRows.size());
+    imList.reserve(plotRows.markerRows.size());
+    for (const QVariant &v : plotRows.markerRows) {
+        const QVariantMap row = v.toMap();
+        fList.append(row.value(QStringLiteral("freq")));
+        reList.append(row.value(QStringLiteral("re")));
+        const double im = row.contains(QStringLiteral("im"))
+                              ? row.value(QStringLiteral("im")).toDouble()
+                              : -row.value(QStringLiteral("negIm")).toDouble();
+        imList.append(im);
+    }
+
+    QVariantMap result;
+    result.insert(QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    result.insert(QStringLiteral("timestamp"), QDateTime::currentSecsSinceEpoch());
+    result.insert(QStringLiteral("cdc"), settings.cdc);
+    if (!plotRows.extendedCdc.isEmpty())
+        result.insert(QStringLiteral("extended_cdc"), plotRows.extendedCdc);
+    result.insert(QStringLiteral("settings"), settingsMap);
+    result.insert(QStringLiteral("parameter_rows"), params.parameters);
+    result.insert(QStringLiteral("parameters"), parametersMapFromRows(params.parameters));
     result.insert(QStringLiteral("frequencies"), fList);
     result.insert(QStringLiteral("real_impedances"), reList);
     result.insert(QStringLiteral("imaginary_impedances"), imList);
-    result.insert(QStringLiteral("rows"), rows);
+    result.insert(QStringLiteral("marker_rows"), plotRows.markerRows);
+    result.insert(QStringLiteral("rows"), plotRows.lineRows);
     return result;
 }
 
@@ -113,12 +245,10 @@ QVariantMap EisEngine::fitCircuit(const EisDataSet &data, const EisFitSettingsDt
     if (!validateCdc(settings.cdc, errorOut))
         return {};
 
-    if (EisCeresFitter::isAvailable()) {
-        const QVariantMap ceresResult = EisCeresFitter::fit(data, settings, errorOut);
-        if (!ceresResult.isEmpty())
-            return ceresResult;
-    }
+    // Never disguise a failed circuit fit as a hard-coded Randles result.
+    return EisCeresFitter::fit(data, settings, errorOut);
 
+#if 0 // Obsolete fallback retained temporarily for source history only.
     QVector<double> freq, zRe, zIm;
     for (int i = 0; i < data.frequencies.size(); ++i) {
         if (data.mask.value(i, false))
@@ -220,6 +350,7 @@ QVariantMap EisEngine::fitCircuit(const EisDataSet &data, const EisFitSettingsDt
                       .arg(chi2 / ndata, 0, 'e', 2)
                       .arg(std::sqrt(chi2 / ndata), 0, 'f', 2));
     return result;
+#endif
 }
 
 } // namespace Ms

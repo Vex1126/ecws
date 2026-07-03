@@ -58,6 +58,32 @@ QtObject {
         return out
     }
 
+    function enrichSpectrumRow(row) {
+        if (!row)
+            return row
+        var r = panel.plotRow(row)
+        var re = Number(r.re || 0)
+        var im = -Number(r.negIm || 0)
+        var mod = Number(r.mod || 0)
+        if (!(mod > 0) && (re !== 0 || im !== 0))
+            mod = Math.sqrt(re * re + im * im)
+        var negPhase = Number(r.negPhase || 0)
+        if (!isFinite(negPhase) && (re !== 0 || im !== 0))
+            negPhase = -Math.atan2(im, re) * 180 / Math.PI
+        return {
+            freq: r.freq,
+            re: re,
+            negIm: -im,
+            mod: mod,
+            negPhase: negPhase,
+            hidden: r.hidden,
+            index: r.index,
+            resRe: r.resRe,
+            resIm: r.resIm,
+            resMod: r.resMod
+        }
+    }
+
     function visiblePointsSortedByFreq(sourceRows) {
         var pts = []
         var src = sourceRows !== undefined ? sourceRows : panel.rows
@@ -65,7 +91,7 @@ QtObject {
             return pts
         for (var i = 0; i < src.length; ++i) {
             if (!src[i].hidden)
-                pts.push(panel.plotRow(src[i]))
+                pts.push(enrichSpectrumRow(src[i]))
         }
         pts.sort(function(a, b) {
             return Number(a.freq || 0) - Number(b.freq || 0)

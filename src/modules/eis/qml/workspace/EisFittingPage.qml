@@ -17,6 +17,7 @@ Item {
     property var theme: null
     property var dataRows: []
     property var fitRows: []
+    property var fitMarkerRows: []
     property var dataSetSummaries: []
     property var fitSummaries: []
     property string activeDataSetUuid: ""
@@ -52,7 +53,8 @@ Item {
         qsTr("LaTeX - 公式")
     ]
     readonly property var methodLabels: [
-        qsTr("自动"), qsTr("Levenberg-Marquardt"), qsTr("最小二乘"), qsTr("BFGS")
+        qsTr("自动 (LM)"), qsTr("Levenberg-Marquardt"),
+        qsTr("最小二乘 (LM)"), qsTr("BFGS (LM)")
     ]
     readonly property var weightLabels: [
         qsTr("自动"), qsTr("比例"), qsTr("模值"), qsTr("均匀"), qsTr("Boukamp")
@@ -82,6 +84,7 @@ Item {
         ? qsTr("正在拟合…")
         : qsTr("执行拟合后显示 Nyquist/Bode 图")
     property var plotOverlayRows: []
+    property var plotOverlayMarkerRows: []
     property bool showResidualsTab: false
     property var _pendingPerformFitSettings: null
     /** Blocks fitting UI without EisService.busy (busyChanged crashes primary-host during performFit). */
@@ -103,7 +106,8 @@ Item {
     }
     /** Stable array for EisPlotPanel — never bind rows: cappedRowsForPlot() inline (binding loop). */
     property var plotDataRowsCached: []
-    readonly property int maxPlotPoints: 400
+    /** 0 = no decimation (DearEIS draws full interpolated curves). */
+    readonly property int maxPlotPoints: 0
     property int methodComboIndexCached: 0
     property int weightComboIndexCached: 0
     property string circuitPreviewCdcText: "R(RQ)(RQ)"
@@ -134,7 +138,7 @@ Item {
     function cappedRowsForPlot(src) {
         var list = src || []
         var maxPts = root.maxPlotPoints
-        if (list.length <= maxPts)
+        if (maxPts <= 0 || list.length <= maxPts)
             return list
         var out = []
         var step = list.length / maxPts
@@ -387,8 +391,16 @@ Item {
 
     onFitRowsChanged: {
         if (root.plotDataReady && root.heavyResultsEnabled && !root.uiBlocked
-                && root.fitRows && root.fitRows.length > 0)
+                && root.fitRows && root.fitRows.length > 0) {
             root.plotOverlayRows = root.cappedRowsForPlot(root.fitRows)
+            root.plotOverlayMarkerRows = root.cappedRowsForPlot(root.fitMarkerRows)
+        }
+    }
+
+    onFitMarkerRowsChanged: {
+        if (root.plotDataReady && root.heavyResultsEnabled && !root.uiBlocked
+                && root.fitMarkerRows && root.fitMarkerRows.length > 0)
+            root.plotOverlayMarkerRows = root.cappedRowsForPlot(root.fitMarkerRows)
     }
 
     onHeavyResultsEnabledChanged: heavyPlotLogic.onHeavyResultsEnabledChanged()

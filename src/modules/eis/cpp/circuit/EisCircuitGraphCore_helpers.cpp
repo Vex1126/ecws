@@ -33,7 +33,7 @@ void closeBracketedParallelBranch(QStringList &stack, int stackLen)
         stack.removeAt(stack.size() - 2);
 }
 
-/** RQ / RL are pyimpspec shorthand for parallel (R||Q) and (R||L), not atomic nodes. */
+/** RQ/RL: parallel shorthand. RW: series R+W shorthand (DearEIS appendix B G12). */
 EisCdcAst expandCompositeShorthand(const EisCdcAst &ast)
 {
     if (ast.kind == EisCdcAstKind::Element) {
@@ -55,13 +55,32 @@ EisCdcAst expandCompositeShorthand(const EisCdcAst &ast)
             l.element = QStringLiteral("L");
             return EisCdcAst{EisCdcAstKind::Parallel, {}, {}, {r, l}};
         }
+        if (ast.element == QLatin1String("RW")) {
+            EisCdcAst r;
+            r.kind = EisCdcAstKind::Element;
+            r.element = QStringLiteral("R");
+            r.extendedSuffix = ast.extendedSuffix;
+            EisCdcAst w;
+            w.kind = EisCdcAstKind::Element;
+            w.element = QStringLiteral("W");
+            return EisCdcAst{EisCdcAstKind::Series, {}, {}, {r, w}};
+        }
         return ast;
     }
 
     EisCdcAst out = ast;
     out.children.clear();
-    for (const EisCdcAst &child : ast.children)
-        out.children.append(expandCompositeShorthand(child));
+    for (const EisCdcAst &child : ast.children) {
+        const EisCdcAst expandedChild = expandCompositeShorthand(child);
+        // RW expands to Series(R,W). Inside [RW] the parser already has a Series
+        // parent, so flatten to avoid Series(Series(R,W)) breaking layout wiring.
+        if (out.kind == EisCdcAstKind::Series && expandedChild.kind == EisCdcAstKind::Series) {
+            for (const EisCdcAst &grand : expandedChild.children)
+                out.children.append(grand);
+        } else {
+            out.children.append(expandedChild);
+        }
+    }
     return out;
 }
 
