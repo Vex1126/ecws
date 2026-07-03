@@ -50,6 +50,14 @@ out/
 ### VS Code ###
 .vscode/
 
+### Visual Studio / local CMake user state ###
+.vs/
+**/.vs/
+CMakeUserPresets.json
+**/CMakeUserPresets.json
+CMakePresets.json
+src/modules/*/CMakePresets.json
+
 
 ### Installer ###
 installer/packages/com.mshost.core/data/
