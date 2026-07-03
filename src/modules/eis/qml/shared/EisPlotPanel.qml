@@ -19,6 +19,10 @@ Rectangle {
     property string emptyPlotMessage: qsTr("执行拟合后显示图表")
     /** When true, draw series legend on the plot canvas. */
     property bool showLegend: true
+    /** Hide measured/data series while retaining simulation overlays. */
+    property bool showDataSeries: true
+    /** DearEIS fitting presentation: hollow data markers and fit curves. */
+    property bool fittingMode: false
     property int currentTabIndex: 0
     /** Cap points painted per series (fitting overlay can be thousands of freqs). */
     property int maxPlotPoints: 500
@@ -54,9 +58,11 @@ Rectangle {
         return {
             freq: row.freq,
             re: yre,
-            negIm: -yim,
+            // DearEIS plots Im(Y), while impedance plots -Im(Z).
+            negIm: yim,
             mod: mod,
-            negPhase: -phase,
+            // DearEIS plots Phase(Y), while impedance plots -Phase(Z).
+            negPhase: phase,
             hidden: row.hidden,
             index: row.index
         }
@@ -108,7 +114,7 @@ Rectangle {
 
     Timer {
         id: _paintCoalesceTimer
-        interval: 32
+        interval: 16
         repeat: false
         onTriggered: {
             if (root.suspendPaint || !root.hasPlotData)
@@ -168,6 +174,20 @@ Rectangle {
                 checked: root.showFrequency
                 onToggled: root.showFrequency = checked
                 text: qsTr("显示频率")
+                contentItem: Label {
+                    text: parent.text
+                    color: root.controlLabelColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    leftPadding: parent.indicator.width + 6
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            CheckBox {
+                id: admittanceCheck
+                visible: root.hasPlotData
+                checked: root.useAdmittance
+                onToggled: root.useAdmittance = checked
+                text: qsTr("导纳 Y")
                 contentItem: Label {
                     text: parent.text
                     color: root.controlLabelColor

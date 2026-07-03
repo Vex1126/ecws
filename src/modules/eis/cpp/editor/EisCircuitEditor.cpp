@@ -1,8 +1,6 @@
 #include "EisCircuitEditor.h"
 
 #include "EisElementRegistry.h"
-#include "EisImpedancePolicy.h"
-#include "EisPyimpspecBridge.h"
 
 namespace Ms {
 
@@ -30,7 +28,12 @@ EisCircuitEditor::~EisCircuitEditor()
 
 bool EisCircuitEditor::pyimpspecAvailable() const
 {
-    return !preferCppImpedancePath() && EisPyimpspecBridge::instance().isAvailable();
+    // This getter is reached synchronously while QML constructs the fitting
+    // and simulation pages.  Probing Python here can block the GUI for tens of
+    // seconds on a cold external-runtime import, causing the daemon heartbeat to kill
+    // primary-host.  The editor has a complete built-in registry/impedance
+    // path, so page construction never probes an external runtime.
+    return false;
 }
 
 void EisCircuitEditor::syncFromGraphRebuild()

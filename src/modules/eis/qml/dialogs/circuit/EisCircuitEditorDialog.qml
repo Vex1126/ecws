@@ -69,8 +69,10 @@ Popup {
     }
 
     function acceptedCdcText() {
-        if (root.editor.parametersReady && root.editor.extendedCdc.length > 0)
-            return root.editor.extendedCdc
+        // The simulation settings field is the circuit topology/name. Keep
+        // default parameter blocks out of it: adding a resistor should add R,
+        // not R{R=1000}. Parameterized CDC remains available internally as
+        // editor.extendedCdc for preview/fitting calculations.
         return root.editor.basicCdc
     }
 
@@ -111,7 +113,9 @@ Popup {
             var e = flatPaletteEntries()[i]
             if (e.symbol === sym) {
                 var line = e.name !== e.symbol ? (e.symbol + ": " + e.name) : sym
-                return tlm.length > 0 ? (line + "\n" + tlm) : line
+                var details = e.description && e.description !== e.name
+                              ? (line + "\n\n" + e.description) : line
+                return tlm.length > 0 ? (details + "\n\n" + tlm) : details
             }
         }
         return sym

@@ -9,7 +9,10 @@ QtObject {
     function schedulePaint() {
         if (panel.suspendPaint || !panel.hasPlotData)
             return
-        panel.paintCoalesceTimer.restart()
+        // Throttle to the next frame. restart() behaved like a debounce: every
+        // mouse-move postponed painting again, which made pan/zoom lag behind.
+        if (!panel.paintCoalesceTimer.running)
+            panel.paintCoalesceTimer.start()
     }
 
     function tabKind() {
@@ -40,13 +43,16 @@ QtObject {
             var ff = fitByFreq[String(Number(df.freq || 0))]
             if (!ff)
                 continue
-            var dr = Number(df.re || 0) - Number(ff.re || 0)
-            var di = Number(df.negIm || 0) - Number(ff.negIm || 0)
+            // DearEIS plots normalized complex residuals as percentages.
+            var denom = Math.max(1e-300, Number(df.mod || 0))
+            var dr = (Number(df.re || 0) - Number(ff.re || 0)) / denom * 100
+            // negIm stores -Im(Z), hence the reversed subtraction for Im(Z).
+            var di = (Number(ff.negIm || 0) - Number(df.negIm || 0)) / denom * 100
             out.push({
                 freq: df.freq,
                 resRe: dr,
                 resIm: di,
-                resMod: Math.sqrt(dr * dr + di * di)
+                resMod: dr
             })
         }
         return out

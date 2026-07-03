@@ -100,18 +100,23 @@ public:
     Q_INVOKABLE void setNumPerDecade(int n);
     Q_INVOKABLE void refreshParameters();
     Q_INVOKABLE void scheduleSimulationPreview();
-    Q_INVOKABLE void setParameterValue(int index, double value);
-    Q_INVOKABLE void setParameterFixed(int index, bool fixed);
-    Q_INVOKABLE void setParameterLowerLimit(int index, double limit, bool enabled);
-    Q_INVOKABLE void setParameterUpperLimit(int index, double limit, bool enabled);
-    Q_INVOKABLE void resetParameter(int index);
+    Q_INVOKABLE bool setParameterValue(int index, double value);
+    Q_INVOKABLE bool setParameterValueById(const QString &id, double value);
+    Q_INVOKABLE bool setParameterFixed(int index, bool fixed);
+    Q_INVOKABLE bool setParameterLowerLimit(int index, double limit, bool enabled);
+    Q_INVOKABLE bool setParameterUpperLimit(int index, double limit, bool enabled);
+    Q_INVOKABLE bool resetParameter(int index);
+    Q_INVOKABLE QVariantMap getParameterById(const QString &id) const;
 
 signals:
     void graphChanged();
     void graphRevisionChanged();
     void selectedNodeIdChanged();
     void selectedNodeIdsChanged();
+    /** Parameter list structure/default refresh (rebuild from CDC). */
     void parametersChanged();
+    /** User-edited value/fixed/limit on an existing parameter row. */
+    void parameterValuesChanged();
     void previewChanged();
     void subcircuitEditChanged();
     void userElementsChanged();
@@ -125,6 +130,8 @@ private:
     void extractPreviewFrequencies();
     QVariantList parametersForBridge() const;
     void applySimulationResult(const QVariantMap &result);
+    void mergePreviousParameterState(const QVariantList &previous);
+    void syncExtendedCdcFromParameters();
     bool nodeExists(int nodeId) const;
 
     EisCircuitGraphCore m_graph;

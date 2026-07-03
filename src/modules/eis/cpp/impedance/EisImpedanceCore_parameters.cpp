@@ -145,11 +145,11 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
         } else if (sym == QLatin1String("C")) {
             const double c = inst.values.value(QStringLiteral("C"), 1e-6);
             out.append(parameterRow(inst, QStringLiteral("C"), QStringLiteral("F"),
-                                  QStringLiteral("Capacitance"), c, 0.0, kInf, true, false));
+                                  QStringLiteral("Capacitance"), c, 1e-24, 1000.0, true, true));
         } else if (sym == QLatin1String("L")) {
             const double l = inst.values.value(QStringLiteral("L"), 1.0);
             out.append(parameterRow(inst, QStringLiteral("L"), QStringLiteral("H"),
-                                  QStringLiteral("Inductance"), l, 0.0, kInf, true, false));
+                                  QStringLiteral("Inductance"), l, 0.0, 1000.0, true, true));
         } else if (sym == QLatin1String("G")) {
             const double y = inst.values.value(QStringLiteral("Y"), 1.0);
             const double k = inst.values.value(QStringLiteral("k"), 1.0);
@@ -207,8 +207,8 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
             const double l = inst.values.value(QStringLiteral("L"), 1e-6);
             const double n = inst.values.value(QStringLiteral("n"), 0.95);
             out.append(parameterRow(inst, QStringLiteral("L"), QStringLiteral("H"),
-                                  QStringLiteral("Modified inductance"), l, 0.0, kInf, true,
-                                  false));
+                                  QStringLiteral("Modified inductance"), l, 0.0, 1000.0, true,
+                                  true));
             out.append(parameterRow(inst, QStringLiteral("n"), QString(),
                                   QStringLiteral("Modified inductor exponent"), n, 0.0, 1.0, true,
                                   true));
@@ -232,6 +232,18 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
             out.append(parameterRow(inst, QStringLiteral("d"), QString(),
                                   QStringLiteral("de Levie thickness"), d, 0.0, kInf, true,
                                   false));
+        } else if (sym == QLatin1String("Q") && inst.values.contains(QStringLiteral("Y"))) {
+            QVariantMap yRow = buildParameterRow(inst, QStringLiteral("Y"),
+                                                 QStringLiteral("S*s^n"),
+                                                 QStringLiteral("CPE admittance"), 1e-6, true,
+                                                 true);
+            if (!inst.paramMeta.contains(QStringLiteral("Y"))) {
+                yRow.insert(QStringLiteral("lower_limit"), 1e-24);
+                yRow.insert(QStringLiteral("upper_limit"), 1e6);
+            }
+            out.append(yRow);
+            out.append(buildParameterRow(inst, QStringLiteral("n"), QString(),
+                                         QStringLiteral("CPE exponent"), 0.95, true, true));
         } else if (sym == QLatin1String("Q")) {
             if (inst.values.contains(QStringLiteral("Y"))) {
                 out.append(buildParameterRow(inst, QStringLiteral("Y"), QStringLiteral("S·s^n"),
@@ -243,27 +255,36 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
             out.append(buildParameterRow(inst, QStringLiteral("n"), QString(),
                                          QStringLiteral("CPE exponent"), 0.8, true, true));
         } else if (sym == QLatin1String("Zarc")) {
-            const double r = inst.values.value(QStringLiteral("R"), 100.0);
-            const double t = inst.values.value(QStringLiteral("T"), 1e-3);
-            const double n = inst.values.value(QStringLiteral("n"), 0.8);
+            const double r = inst.values.value(QStringLiteral("R"), 1000.0);
+            const double tau = inst.values.value(QStringLiteral("tau"), 1.0);
+            const double n = inst.values.value(QStringLiteral("n"), 0.95);
             out.append(parameterRow(inst, QStringLiteral("R"), QStringLiteral("Ω"),
                                   QStringLiteral("Polarization resistance"), r, 0.0, kInf, true,
                                   false));
-            out.append(parameterRow(inst, QStringLiteral("T"), QStringLiteral("s"),
-                                  QStringLiteral("CPE time constant"), t, 0.0, kInf, true,
+            out.append(parameterRow(inst, QStringLiteral("tau"), QStringLiteral("s"),
+                                  QStringLiteral("CPE time constant"), tau, 1e-24, kInf, true,
                                   false));
             out.append(parameterRow(inst, QStringLiteral("n"), QString(),
                                   QStringLiteral("CPE exponent"), n, 0.0, 1.0, true, true));
         } else if (sym == QLatin1String("W") || sym == QLatin1String("Wo")
                    || sym == QLatin1String("Ws")) {
-            const double r = inst.values.value(QStringLiteral("R"), 100.0);
-            const double t = inst.values.value(QStringLiteral("T"), 1.0);
-            out.append(parameterRow(inst, QStringLiteral("R"), QStringLiteral("Ω"),
-                                  QStringLiteral("Warburg coefficient"), r, 0.0, kInf, true,
+            const double y = inst.values.value(QStringLiteral("Y"),
+                                               sym == QLatin1String("W") ? 1e-3 : 1.0);
+            const double n = inst.values.value(QStringLiteral("n"), 0.5);
+            out.append(parameterRow(inst, QStringLiteral("Y"),
+                                  sym == QLatin1String("W") ? QStringLiteral("S·s^n")
+                                                            : QStringLiteral("S"),
+                                  QStringLiteral("Warburg admittance"), y, 1e-24, kInf, true,
                                   false));
-            out.append(parameterRow(inst, QStringLiteral("T"), QStringLiteral("s"),
-                                  QStringLiteral("Warburg time constant"), t, 0.0, kInf, true,
-                                  false));
+            if (sym != QLatin1String("W")) {
+                const double b = inst.values.value(QStringLiteral("B"), 1.0);
+                out.append(parameterRow(inst, QStringLiteral("B"), QStringLiteral("s^n"),
+                                      QStringLiteral("Warburg time constant"), b, 0.0, kInf,
+                                      true, false));
+            }
+            out.append(parameterRow(inst, QStringLiteral("n"), QString(),
+                                  QStringLiteral("Warburg phase exponent"), n, 0.0, 1.0, true,
+                                  true));
         } else if (EisElementRegistry::instance().isBuiltinTlmVariant(sym)) {
             appendTlmParameterRows(inst, sym, &out);
         }

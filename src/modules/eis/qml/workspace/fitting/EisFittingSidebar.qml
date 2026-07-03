@@ -304,7 +304,7 @@ Rectangle {
                 settingsRows: host.uiBlocked && host._frozenSettingsRows
                     ? host._frozenSettingsRows : host.settingsRows
                 hasFitResult: host.hasFitResult
-                onApplyFittedAsInitialRequested: host.applyFitSettingsRequested(host.fitSettings)
+                onApplyFittedAsInitialRequested: host.applyFittedValuesAsInitial()
                 onApplySettingsRequested: {
                     host.syncFitSettingsFromActiveResult()
                     host.applyFitSettingsRequested(host.fitSettings)

@@ -13,8 +13,6 @@ namespace Ms {
 
 bool isBuiltinElementSymbol(const QString &symbol)
 {
-    if (symbol == QLatin1String("RQ") || symbol == QLatin1String("RL"))
-        return true;
     return EisElementRegistry::instance().isKnownSymbol(symbol);
 }
 

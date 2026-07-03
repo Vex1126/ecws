@@ -85,6 +85,7 @@ ColumnLayout {
                 theme: host.theme
                 rows: host.plotDataRowsCached
                 overlayRows: host.plotOverlayRows
+                fittingMode: true
                 overlayLegend: qsTr("拟合")
                 includeResidualsTab: host.showResidualsTab
                 showFrequency: false
@@ -92,7 +93,7 @@ ColumnLayout {
                 showLegend: host.showPlotLegend
                 suspendPaint: host.uiBlocked
                 maxPlotPoints: host.maxPlotPoints
-                emptyPlotMessage: host.plotEmptyMessage
+                emptyPlotMessage: host.displayedPlotEmptyMessage
                 Component.onCompleted: {
                     host.heavyLog("plotPanel Component.onCompleted rows=" + rows.length
                                  + " overlay=" + overlayRows.length + " ready=" + plotDataReady)
@@ -122,7 +123,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: host.hasFitResult && !host.plotDataReady
                           ? qsTr("正在加载图表…")
-                          : host.plotEmptyMessage
+                          : host.displayedPlotEmptyMessage
                     color: host.uiBlocked ? Theme.textSecondary : Theme.textDisabled
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap

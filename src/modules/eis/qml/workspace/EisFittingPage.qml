@@ -26,6 +26,7 @@ Item {
     property int fitOutputRevision: 0
     property var defaultSettings: ({})
     property string fitStatistics: ""
+    property string errorMessage: ""
     property bool busy: false
 
     signal performFitRequested(var settings)
@@ -54,10 +55,10 @@ Item {
         qsTr("自动"), qsTr("Levenberg-Marquardt"), qsTr("最小二乘"), qsTr("BFGS")
     ]
     readonly property var weightLabels: [
-        qsTr("自动"), qsTr("比例"), qsTr("模值"), qsTr("均匀")
+        qsTr("自动"), qsTr("比例"), qsTr("模值"), qsTr("均匀"), qsTr("Boukamp")
     ]
     readonly property var methodValues: ["auto", "leastsq", "least_squares", "bfgs"]
-    readonly property var weightValues: ["auto", "proportional", "modulus", "unity"]
+    readonly property var weightValues: ["auto", "proportional", "modulus", "unity", "boukamp"]
 
     property var fitSettings: ({
         cdc: "R(RQ)(RQ)",
@@ -86,6 +87,8 @@ Item {
     /** Blocks fitting UI without EisService.busy (busyChanged crashes primary-host during performFit). */
     property bool localFitBusy: false
     readonly property bool uiBlocked: root.localFitBusy || root.busy
+    readonly property string displayedPlotEmptyMessage: root.errorMessage.length > 0
+        ? root.errorMessage : root.plotEmptyMessage
 
     onUiBlockedChanged: {
         if (root.uiBlocked) {
@@ -280,6 +283,23 @@ Item {
         updateCircuitPreviewCdcText()
     }
 
+    function applyFittedValuesAsInitial() {
+        if (!activeFitResult || Object.keys(activeFitResult).length === 0)
+            return
+        var fittedCdc = activeFitResult.extended_cdc || activeFitResult.cdc || fitSettings.cdc
+        fitSettings = {
+            cdc: String(fittedCdc),
+            method: fitSettings.method,
+            weight: fitSettings.weight,
+            max_nfev: fitSettings.max_nfev,
+            timeout: fitSettings.timeout
+        }
+        fittingSidebar.cdcField.text = fitSettings.cdc
+        circuitPreviewCdcText = fitSettings.cdc
+        applyFitSettingsRequested(fitSettings)
+        EisService.scheduleCircuitPreviewLayout(fitSettings.cdc)
+    }
+
     Component.onCompleted: Qt.callLater(function() {
         fitSettings = defaultFitSettings()
         fittingSidebar.cdcField.text = fitSettings.cdc
@@ -305,6 +325,7 @@ Item {
 
     /** Suspend Canvas paint (uiBlocked) instead of unloading Loader — same path for EC_EIS_AUTOTEST. */
     function triggerExecuteFit() {
+        root.errorMessage = ""
         root.commitNumericFitFields()
         root.heavyLog("execute fit (keep plots, suspend paint)")
         root.localFitBusy = true
@@ -348,7 +369,8 @@ Item {
         function onCircuitPreviewLayoutChanged() {
             Qt.callLater(root.updateCircuitPreviewCdcText)
         }
-        function onErrorOccurred() {
+        function onErrorOccurred(message) {
+            root.errorMessage = String(message || EisService.lastError || "Fitting failed")
             if (root.localFitBusy)
                 root.localFitBusy = false
         }

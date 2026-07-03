@@ -44,38 +44,35 @@ Complex cpeImpedance(double omega, double T, double n)
     return 1.0 / denom;
 }
 
-Complex warburgSemiInfinite(double omega, double R, double T)
+Complex warburgSemiInfinite(double omega, double Y, double n)
 {
-    if (omega <= 0 || R <= 0 || T <= 0)
+    if (omega <= 0 || Y <= 0 || n < 0 || n > 1)
         return Complex(0.0, 0.0);
-    const Complex jwT(0.0, omega * T);
-    const Complex root = std::sqrt(jwT);
-    if (std::abs(root) < 1e-30)
-        return Complex(R, 0.0);
-    return R / root;
+    const Complex denominator = Y * jOmegaPow(omega, n);
+    return std::abs(denominator) < 1e-30 ? Complex(1e30, 0.0)
+                                         : Complex(1.0, 0.0) / denominator;
 }
 
-Complex warburgFiniteOpen(double omega, double R, double T)
+Complex warburgFiniteOpen(double omega, double Y, double B, double n)
 {
-    if (omega <= 0 || R <= 0 || T <= 0)
+    if (omega <= 0 || Y <= 0 || B < 0 || n < 0 || n > 1)
         return Complex(0.0, 0.0);
-    const Complex u = std::sqrt(Complex(0.0, omega * T));
-    if (std::abs(u) < 1e-30)
-        return Complex(R, 0.0);
-    const Complex th = std::tanh(u);
-    if (std::abs(th) < 1e-30)
+    const Complex numeratorArgument = std::pow(Complex(0.0, B * omega), n);
+    const Complex denominator = std::pow(Complex(0.0, Y * omega), n);
+    if (std::abs(denominator) < 1e-30)
         return Complex(1e30, 0.0);
-    return (R / u) / th;
+    return complexCoth(numeratorArgument) / denominator;
 }
 
-Complex warburgFiniteShort(double omega, double R, double T)
+Complex warburgFiniteShort(double omega, double Y, double B, double n)
 {
-    if (omega <= 0 || R <= 0 || T <= 0)
+    if (omega <= 0 || Y <= 0 || B < 0 || n < 0 || n > 1)
         return Complex(0.0, 0.0);
-    const Complex u = std::sqrt(Complex(0.0, omega * T));
-    if (std::abs(u) < 1e-30)
-        return Complex(R, 0.0);
-    return (R / u) * std::tanh(u);
+    const Complex numeratorArgument = std::pow(Complex(0.0, B * omega), n);
+    const Complex denominator = std::pow(Complex(0.0, Y * omega), n);
+    if (std::abs(denominator) < 1e-30)
+        return Complex(1e30, 0.0);
+    return std::tanh(numeratorArgument) / denominator;
 }
 
 Complex jOmegaPow(double omega, double exponent)

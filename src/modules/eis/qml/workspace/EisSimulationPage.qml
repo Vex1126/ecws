@@ -19,9 +19,14 @@ Item {
 
     signal performSimulationRequested(var settings)
     signal dataSetSelected(string uuid)
+    signal simulationResultSelected(string uuid)
+    signal deleteSimulationRequested(string uuid)
+    signal applySimulationSettingsRequested(var settings)
+    signal loadSimulationAsDataSetRequested(string uuid, real noisePct)
 
     property var simulationSettings: ({
         cdc: "R(RQ)(RQ)",
+        basic_cdc: "R(RQ)(RQ)",
         min_frequency: 0.01,
         max_frequency: 10000,
         num_per_decade: 10
@@ -34,18 +39,20 @@ Item {
     /** 4 grid rows + action row + card chrome (aligned with fitting fitSettingsPanelHeight − 1 row). */
     readonly property int simSettingsPanelHeight: 236
     /** 2 combo rows + card chrome (aligned with fitting results panel, 1 fewer row). */
-    readonly property int simResultsPanelHeight: 118
+    readonly property int simResultsPanelHeight: 154
     readonly property int circuitPreviewHeight: 220
     readonly property bool plotDataReady: (root.simulationRows || []).length > 0
     /** Default on after Execute — matches fitting/simulation mockups. */
     property bool showPlotLegend: false
 
     /** CDC string driving EisCircuitPreview (mirrors simulationSettings.cdc). */
-    property string circuitPreviewCdcText: simulationSettings.cdc || ""
+    property string circuitPreviewCdcText: simulationSettings.basic_cdc
+                                           || simulationSettings.cdc || ""
 
     function defaultSimulationSettings() {
         return {
             cdc: defaultSettings.cdc || "R(RQ)(RQ)",
+            basic_cdc: defaultSettings.basic_cdc || defaultSettings.cdc || "R(RQ)(RQ)",
             min_frequency: defaultSettings.min_frequency !== undefined ? defaultSettings.min_frequency : 0.01,
             max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 10000,
             num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 10
@@ -64,14 +71,36 @@ Item {
         return out
     }
 
+    // DearEIS simulation editor uses the simulation frequency settings as
+    // hidden marker frequencies when no experimental data set is supplied.
+    function circuitEditorFrequencyRows() {
+        var fmin = Math.max(1e-12, Number(root.simulationSettings.min_frequency || 0.01))
+        var fmax = Math.max(fmin, Number(root.simulationSettings.max_frequency || 10000))
+        var perDecade = Math.max(1, Number(root.simulationSettings.num_per_decade || 10))
+        var logMin = Math.log(fmin) / Math.LN10
+        var logMax = Math.log(fmax) / Math.LN10
+        var count = Math.max(2, Math.ceil((logMax - logMin) * perDecade) + 1)
+        var rows = []
+        for (var i = 0; i < count; ++i) {
+            var t = count > 1 ? i / (count - 1) : 0
+            rows.push({
+                freq: Math.pow(10, logMax + t * (logMin - logMax)),
+                hidden: true
+            })
+        }
+        return rows
+    }
+
     function showCircuitEditor() {
         if (!EisService.cppCircuitEditorEnabled)
             return
         var cdc = root.simulationSettings.cdc || simulationContent.cdcText || ""
-        EisService.prepareCircuitEditor(cdc, root.cappedRowsForPlot(root.dataRows), root.simulationSettings.num_per_decade || 10)
+        var previewFrequencies = root.circuitEditorFrequencyRows()
+        EisService.prepareCircuitEditor(cdc, previewFrequencies,
+                                        root.simulationSettings.num_per_decade || 10)
         circuitEditorDialog.initialCdc = cdc
         circuitEditorDialog.hasExperimentalData = root.dataRows.length > 0
-        circuitEditorDialog.previewDataRows = root.cappedRowsForPlot(root.dataRows)
+        circuitEditorDialog.previewDataRows = previewFrequencies
         circuitEditorDialog.open()
     }
 
@@ -81,7 +110,11 @@ Item {
             return
         if (!EisService.validateCdc(text))
             return
-        root.simulationSettings = Object.assign({}, root.simulationSettings, { cdc: text })
+        var extended = String(circuitEditorDialog.editor.extendedCdc || text).trim()
+        root.simulationSettings = Object.assign({}, root.simulationSettings, {
+            cdc: extended,
+            basic_cdc: text
+        })
         syncSettingsFields()
         root.circuitPreviewCdcText = text
         EisService.scheduleCircuitPreviewLayout(text)
@@ -96,7 +129,7 @@ Item {
 
     function syncSettingsFields() {
         _syncingSettingsFields = true
-        simulationContent.cdcText = simulationSettings.cdc || ""
+        simulationContent.cdcText = simulationSettings.basic_cdc || simulationSettings.cdc || ""
         simulationContent.maxFreqText = String(simulationSettings.max_frequency)
         simulationContent.minFreqText = String(simulationSettings.min_frequency)
         simulationContent.pointsPerDecadeText = String(simulationSettings.num_per_decade)
@@ -106,7 +139,7 @@ Item {
     Component.onCompleted: {
         simulationSettings = defaultSimulationSettings()
         syncSettingsFields()
-        circuitPreviewCdcText = simulationSettings.cdc || ""
+        circuitPreviewCdcText = simulationSettings.basic_cdc || simulationSettings.cdc || ""
         if (circuitPreviewCdcText.length > 0)
             EisService.scheduleCircuitPreviewLayout(circuitPreviewCdcText)
     }
@@ -140,6 +173,43 @@ Item {
                 return i
         }
         return summaries.length > 0 ? 0 : -1
+    }
+
+    function activeSimulationIndex() {
+        var activeUuid = activeSimulationResult && activeSimulationResult.uuid
+                ? String(activeSimulationResult.uuid) : ""
+        var summaries = simulationSummaries || []
+        for (var i = 0; i < summaries.length; ++i) {
+            if (String(summaries[i].uuid) === activeUuid)
+                return i
+        }
+        return summaries.length > 0 ? 0 : -1
+    }
+
+    function applyActiveSimulationSettings() {
+        if (!activeSimulationResult || !activeSimulationResult.settings)
+            return
+        var s = activeSimulationResult.settings
+        simulationSettings = {
+            cdc: s.cdc || simulationSettings.cdc,
+            basic_cdc: s.basic_cdc || s.cdc || simulationSettings.basic_cdc
+                       || simulationSettings.cdc,
+            min_frequency: Number(s.min_frequency),
+            max_frequency: Number(s.max_frequency),
+            num_per_decade: parseNumPerDecade(s.num_per_decade, 10)
+        }
+        syncSettingsFields()
+        circuitPreviewCdcText = simulationSettings.basic_cdc || simulationSettings.cdc
+        applySimulationSettingsRequested(simulationSettings)
+        EisService.scheduleCircuitPreviewLayout(circuitPreviewCdcText)
+    }
+
+    function openLoadAsDataSetDialog() {
+        if (!activeSimulationResult || !activeSimulationResult.uuid)
+            return
+        noisePctField.text = "0"
+        noiseDialog.open()
+        noisePctField.forceActiveFocus()
     }
 
     function formatNum(n, digits) {
@@ -176,12 +246,7 @@ Item {
             }
             return rows
         }
-        return [
-            { element: "R_s", parameter: "R", value: "100 Ω" },
-            { element: "R_ct", parameter: "R", value: "250 Ω" },
-            { element: "CPE", parameter: "T", value: "1.20e-5 F·s^(α-1)" },
-            { element: "CPE", parameter: "P", value: "0.87" }
-        ]
+        return []
     }
 
     function settingsSummaryRows() {
@@ -206,5 +271,34 @@ Item {
         parent: root
         darkTheme: false
         onAccepted: function(cdc) { root.acceptCircuit(cdc) }
+    }
+
+    Dialog {
+        id: noiseDialog
+        parent: root
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("加载仿真为数据集")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: {
+            var noise = Number(noisePctField.text)
+            if (!isFinite(noise) || noise < 0)
+                noise = 0
+            noise = Math.min(100, noise)
+            root.loadSimulationAsDataSetRequested(String(root.activeSimulationResult.uuid), noise)
+        }
+
+        ColumnLayout {
+            width: 280
+            spacing: 8
+            Label { text: qsTr("噪声标准差（% × |Z|）") }
+            TextField {
+                id: noisePctField
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                validator: DoubleValidator { bottom: 0; top: 100 }
+                onAccepted: noiseDialog.accept()
+            }
+        }
     }
 }

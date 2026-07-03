@@ -37,8 +37,6 @@ QStringList knownElementSymbolsByLength()
         if (!list.contains(s))
             list.append(s);
     };
-    ensure("RQ");
-    ensure("RL");
     std::sort(list.begin(), list.end(),
               [](const QString &a, const QString &b) { return a.size() > b.size(); });
     return list;

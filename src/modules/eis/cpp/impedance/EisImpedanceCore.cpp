@@ -13,8 +13,6 @@ namespace Ms {
 
 bool EisImpedanceCore::isElementSupportedInCpp(const QString &symbol)
 {
-    if (symbol == QLatin1String("RQ") || symbol == QLatin1String("RL"))
-        return true;
     EisElementRegistry::ElementDef def;
     if (!EisElementRegistry::instance().lookup(symbol, &def))
         return false;

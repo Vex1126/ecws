@@ -151,8 +151,14 @@ bool EisProject::loadFromFile(const QString &path, QString *errorOut)
         return false;
     }
 
-    clear();
     const QJsonObject root = doc.object();
+    const int projectVersion = root.value(QStringLiteral("version")).toInt(1);
+    if (projectVersion > 7) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Unsupported EIS project version: %1").arg(projectVersion);
+        return false;
+    }
+    clear();
     m_path = path;
     m_uuid = root.value(QStringLiteral("uuid")).toString(m_uuid);
     m_label = root.value(QStringLiteral("label")).toString(m_label);
@@ -168,14 +174,22 @@ bool EisProject::loadFromFile(const QString &path, QString *errorOut)
     for (auto it = fitsObj.constBegin(); it != fitsObj.constEnd(); ++it) {
         QVariantList fits;
         const QJsonArray arr = it.value().toArray();
-        for (const QJsonValue &fv : arr)
-            fits.append(fv.toObject().toVariantMap());
+        for (const QJsonValue &fv : arr) {
+            QVariantMap fit = fv.toObject().toVariantMap();
+            if (!fit.contains(QStringLiteral("version")))
+                fit.insert(QStringLiteral("version"), 0);
+            fits.append(fit);
+        }
         m_fits.insert(it.key(), fits);
     }
 
     const QJsonArray simArr = root.value(QStringLiteral("simulations")).toArray();
-    for (const QJsonValue &v : simArr)
-        m_simulations.append(v.toObject().toVariantMap());
+    for (const QJsonValue &v : simArr) {
+        QVariantMap simulation = v.toObject().toVariantMap();
+        if (!simulation.contains(QStringLiteral("version")))
+            simulation.insert(QStringLiteral("version"), 0);
+        m_simulations.append(simulation);
+    }
 
     return true;
 }
@@ -183,7 +197,7 @@ bool EisProject::loadFromFile(const QString &path, QString *errorOut)
 bool EisProject::saveToFile(const QString &path, QString *errorOut) const
 {
     QJsonObject root;
-    root.insert(QStringLiteral("version"), 6);
+    root.insert(QStringLiteral("version"), 7);
     root.insert(QStringLiteral("uuid"), m_uuid);
     root.insert(QStringLiteral("label"), m_label);
     root.insert(QStringLiteral("notes"), QString());

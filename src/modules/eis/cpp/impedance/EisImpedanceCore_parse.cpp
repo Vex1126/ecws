@@ -173,7 +173,8 @@ void applyDefaultTlmSubCircuits(QHash<QString, QString> *subCircuits)
     if (!subCircuits->contains(QStringLiteral("X_1")))
         subCircuits->insert(QStringLiteral("X_1"), QStringLiteral("[R]"));
     if (!subCircuits->contains(QStringLiteral("Zeta")))
-        subCircuits->insert(QStringLiteral("Zeta"), QStringLiteral("[Q]"));
+        subCircuits->insert(QStringLiteral("Zeta"),
+                            QStringLiteral("[Q{Y=0.005,n=0.8}]"));
 }
 
 QString wrapSubcircuitCdc(QString cdc)

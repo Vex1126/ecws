@@ -14,10 +14,14 @@ Complex elementImpedance(const ElementInstance &inst, double omega)
     const QString sym = inst.symbol;
     const auto &v = inst.values;
     if (sym == QLatin1String("RQ")) {
-        const Complex r(v.value(QStringLiteral("R"), 1000.0), 0.0);
-        const Complex q = cpeImpedance(omega, v.value(QStringLiteral("T"), 1e-3),
-                                       v.value(QStringLiteral("n"), 0.8));
-        return parallelCombine({r, q});
+        const double r = v.value(QStringLiteral("R"), 1000.0);
+        const double tau = v.value(QStringLiteral("T"), 1e-3);
+        const double n = v.value(QStringLiteral("n"), 0.8);
+        if (r < 0 || tau <= 0 || n < 0 || n > 1)
+            return Complex(1e30, 0.0);
+        // DearEIS ZARC/RQ time-constant form: R / (1 + (j*w*tau)^n).
+        return r / (Complex(1.0, 0.0)
+                    + std::pow(Complex(0.0, omega * tau), n));
     }
     if (sym == QLatin1String("RL")) {
         const Complex r(v.value(QStringLiteral("R"), 1000.0), 0.0);
@@ -79,25 +83,30 @@ Complex elementImpedance(const ElementInstance &inst, double omega)
             const double y = v.value(QStringLiteral("Y"));
             if (y <= 0)
                 return Complex(1e30, 0.0);
-            return cpeImpedance(omega, 1.0 / y, n);
+            return cpeImpedance(omega, y, n);
         }
         return cpeImpedance(omega, v.value(QStringLiteral("T"), 1e-3), n);
     }
     if (sym == QLatin1String("Zarc")) {
-        const Complex r(v.value(QStringLiteral("R"), 100.0), 0.0);
-        const Complex cpe =
-            cpeImpedance(omega, v.value(QStringLiteral("T"), 1e-3), v.value(QStringLiteral("n"), 0.8));
-        return parallelCombine({r, cpe});
+        const double r = v.value(QStringLiteral("R"), 1000.0);
+        const double tau = paramValue(v, {QStringLiteral("tau"), QStringLiteral("T")}, 1.0);
+        const double n = v.value(QStringLiteral("n"), 0.95);
+        if (r < 0 || tau <= 0 || n < 0 || n > 1)
+            return Complex(1e30, 0.0);
+        return r / (Complex(1.0, 0.0)
+                    + std::pow(Complex(0.0, omega * tau), n));
     }
     if (sym == QLatin1String("W"))
-        return warburgSemiInfinite(omega, v.value(QStringLiteral("R"), 100.0),
-                                   v.value(QStringLiteral("T"), 1.0));
+        return warburgSemiInfinite(omega, v.value(QStringLiteral("Y"), 1e-3),
+                                   v.value(QStringLiteral("n"), 0.5));
     if (sym == QLatin1String("Wo"))
-        return warburgFiniteOpen(omega, v.value(QStringLiteral("R"), 100.0),
-                                 v.value(QStringLiteral("T"), 1.0));
+        return warburgFiniteOpen(omega, v.value(QStringLiteral("Y"), 1.0),
+                                 v.value(QStringLiteral("B"), 1.0),
+                                 v.value(QStringLiteral("n"), 0.5));
     if (sym == QLatin1String("Ws"))
-        return warburgFiniteShort(omega, v.value(QStringLiteral("R"), 100.0),
-                                  v.value(QStringLiteral("T"), 1.0));
+        return warburgFiniteShort(omega, v.value(QStringLiteral("Y"), 1.0),
+                                  v.value(QStringLiteral("B"), 1.0),
+                                  v.value(QStringLiteral("n"), 0.5));
     if (sym == QLatin1String("Tlm"))
         return tlmContainerImpedance(inst, omega);
     if (EisElementRegistry::instance().isBuiltinTlmVariant(sym))

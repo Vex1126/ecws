@@ -58,6 +58,9 @@ Rectangle {
         function onParametersChanged() {
             root.syncDisplayFromEditor(false)
         }
+        function onParameterValuesChanged() {
+            root.syncDisplayFromEditor(false)
+        }
     }
 
     ColumnLayout {

@@ -149,9 +149,13 @@ Item {
                                                     color: paletteMouse.containsMouse
                                                            ? (host.de.darkTheme ? "#3d4a5c" : "#E8F4FC")
                                                            : "transparent"
-                                                    readonly property string elementSymbol: String(modelData.symbol || "")
+                                                     readonly property string elementSymbol: String(modelData.symbol || "")
 
-                                                    Drag.active: paletteMouse.drag.active
+                                                     ToolTip.visible: paletteMouse.containsMouse
+                                                     ToolTip.delay: 400
+                                                     ToolTip.text: host.elementDescription(elementSymbol)
+
+                                                     Drag.active: paletteMouse.drag.active
                                                     Drag.dragType: Drag.Automatic
                                                     Drag.mimeData: {
                                                         "application/x-eis-element-symbol": elementSymbol
@@ -444,12 +448,16 @@ Item {
                         EisPlotPanel {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            rows: host.editor.dataPreviewRows
+                            // Circuit-editor preview matches DearEIS: display
+                            // the calculated circuit response only. Experimental
+                            // rows are used by C++ to choose frequencies, but are
+                            // deliberately not passed to the plot as data series.
+                            rows: []
                             overlayRows: host.editor.simPreviewRows
                             overlayLegend: qsTr("Simulation")
+                            showDataSeries: false
                             useAdmittance: host.editor.useAdmittanceUnits
-                            plotDataReady: host.editor.dataPreviewRows.length > 0
-                                           || host.editor.simPreviewRows.length > 0
+                            plotDataReady: host.editor.simPreviewRows.length > 0
                             includeResidualsTab: false
                             showFrequency: false
                             maxPlotPoints: 400

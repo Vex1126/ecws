@@ -104,7 +104,10 @@ Item {
                                         onTextChanged: {
                                             if (host._syncingSettingsFields || text === host.simulationSettings.cdc)
                                                 return
-                                            host.simulationSettings = Object.assign({}, host.simulationSettings, { cdc: text })
+                                            host.simulationSettings = Object.assign({}, host.simulationSettings, {
+                                                cdc: text,
+                                                basic_cdc: text
+                                            })
                                             host.circuitPreviewCdcText = text
                                             if (text.length > 0)
                                                 EisService.scheduleCircuitPreviewLayout(text)
@@ -179,6 +182,7 @@ Item {
                                         text = String(v)
                                     }
                                 }
+
                             }
 
                             RowLayout {
@@ -242,14 +246,33 @@ Item {
                                 }
 
                                 Label { text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
-                                ComboBox {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    implicitHeight: host.formControlHeight
-                                    topPadding: 0
-                                    bottomPadding: 0
-                                    model: host.simulationComboLabels()
-                                    enabled: (host.simulationSummaries || []).length > 0
+                                    spacing: 8
+                                    ComboBox {
+                                        Layout.fillWidth: true
+                                        implicitHeight: host.formControlHeight
+                                        topPadding: 0
+                                        bottomPadding: 0
+                                        model: host.simulationComboLabels()
+                                        enabled: (host.simulationSummaries || []).length > 0
+                                        currentIndex: host.activeSimulationIndex()
+                                        onActivated: {
+                                            var summaries = host.simulationSummaries || []
+                                            if (currentIndex >= 0 && currentIndex < summaries.length)
+                                                host.simulationResultSelected(String(summaries[currentIndex].uuid))
+                                        }
+                                    }
+                                    Button {
+                                        text: qsTr("删除")
+                                        implicitHeight: host.formControlHeight
+                                        enabled: host.activeSimulationResult
+                                                 && host.activeSimulationResult.uuid !== undefined
+                                        onClicked: host.deleteSimulationRequested(
+                                                       String(host.activeSimulationResult.uuid))
+                                    }
                                 }
+
                             }
                         }
 
@@ -285,9 +308,13 @@ Item {
                                 ListView {
                                     id: paramList
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: Math.min(180, Math.max(40, count * 30))
+                                    Layout.preferredHeight: Math.min(360, Math.max(40, count * 30))
                                     clip: true
                                     model: host.parameterTableRows()
+                                    ScrollBar.vertical: ScrollBar {
+                                        policy: paramList.contentHeight > paramList.height
+                                                ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                                    }
                                     delegate: Rectangle {
                                         required property var modelData
                                         required property int index
@@ -373,12 +400,14 @@ Item {
                                     text: qsTr("应用设置")
                                     implicitHeight: 30
                                     enabled: Object.keys(host.activeSimulationResult).length > 0
+                                    onClicked: host.applyActiveSimulationSettings()
                                 }
                                 Button {
                                     Layout.fillWidth: true
                                     text: qsTr("加载为数据集")
                                     implicitHeight: 30
                                     enabled: host.simulationRows.length > 0
+                                    onClicked: host.openLoadAsDataSetDialog()
                                 }
                             }
                         }
@@ -448,8 +477,10 @@ Item {
                             id: simPlotPanel
                             anchors.fill: parent
                             theme: host.theme
-                            rows: host.dataRows
+                            // Simulation result view displays only calculated curves.
+                            rows: []
                             overlayRows: host.simulationRows
+                            showDataSeries: false
                             overlayLegend: qsTr("仿真")
                             plotDataReady: host.plotDataReady
                             showLegend: host.showPlotLegend

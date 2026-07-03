@@ -19,11 +19,14 @@ Item {
         onPaint: {
             if (panel.suspendPaint)
                 return
+            var firstLoggedPaint = !panel._heavyPaintLogged
             if (!panel._heavyPaintLogged) {
                 panel._heavyPaintLogged = true
                 console.warn("[EIS heavy] plotPanel onPaint enter")
             }
             panel.paintLogic.executePlotPaint(plotCanvas)
+            if (firstLoggedPaint)
+                console.warn("[EIS heavy] plotPanel onPaint exit")
         }
 
         Connections {

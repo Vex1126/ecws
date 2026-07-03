@@ -226,9 +226,38 @@ Item {
                         anchors.right: parent.right
                         height: host.nodeHeaderHeight
                         enabled: !host.wiringActive
-                        cursorShape: Qt.ArrowCursor
+                        preventStealing: true
+                        cursorShape: Qt.SizeAllCursor
+                        drag.target: nodeItem
+                        drag.axis: Drag.XAndYAxis
+                        drag.minimumX: 0
+                        drag.maximumX: Math.max(0, flick.contentWidth - nodeItem.width)
+                        drag.minimumY: 0
+                        drag.maximumY: Math.max(0, flick.contentHeight - nodeItem.height)
+                        drag.threshold: 0
+                        drag.smoothed: false
                         onPressed: function(mouse) {
                             host.editor.selectNode(modelData.id, mouse.modifiers & Qt.ControlModifier)
+                            host.nodeDragActive = true
+                            host.draggingNodeId = Number(modelData.id)
+                            host.setLiveNodePos(Number(modelData.id), nodeItem.x, nodeItem.y)
+                        }
+                        onPositionChanged: function(mouse) {
+                            if (!headerSelect.pressed)
+                                return
+                            host.setLiveNodePos(Number(modelData.id), nodeItem.x, nodeItem.y)
+                        }
+                        onReleased: function(mouse) {
+                            host.nodeDragActive = false
+                            host.draggingNodeId = 0
+                            host.editor.moveNode(modelData.id, nodeItem.x, nodeItem.y)
+                            host.clearLiveNodePos(Number(modelData.id))
+                        }
+                        onCanceled: {
+                            host.nodeDragActive = false
+                            host.draggingNodeId = 0
+                            nodeItem.syncFromModel()
+                            host.clearLiveNodePos(Number(modelData.id))
                         }
                     }
 
@@ -251,6 +280,7 @@ Item {
                             width: host.wiringActive ? host.portHit * 3 : host.portHit
                             height: host.wiringActive ? host.portHit * 3 : host.portHit
                             hoverEnabled: true
+                            preventStealing: true
                             cursorShape: Qt.PointingHandCursor
                             onPressed: function(mouse) {
                                 mouse.accepted = true
@@ -308,6 +338,7 @@ Item {
                             width: host.portHit
                             height: host.portHit
                             hoverEnabled: true
+                            preventStealing: true
                             cursorShape: Qt.CrossCursor
                             onPressed: function(mouse) {
                                 mouse.accepted = true
@@ -350,14 +381,18 @@ Item {
                         anchors.bottom: parent.bottom
                         height: host.nodeFooterHeight
                         enabled: !host.wiringActive
+                        preventStealing: true
                         cursorShape: Qt.SizeAllCursor
+                        drag.target: nodeItem
+                        drag.axis: Drag.XAndYAxis
+                        drag.minimumX: 0
+                        drag.maximumX: Math.max(0, flick.contentWidth - nodeItem.width)
+                        drag.minimumY: 0
+                        drag.maximumY: Math.max(0, flick.contentHeight - nodeItem.height)
+                        drag.threshold: 0
+                        drag.smoothed: false
                         onPressed: function(mouse) {
                             host.editor.selectNode(modelData.id, mouse.modifiers & Qt.ControlModifier)
-                            var p = host.mapToContentCoords(footerDrag, mouse.x, mouse.y)
-                            nodeItem.dragAnchorX = p.x
-                            nodeItem.dragAnchorY = p.y
-                            nodeItem.dragOriginX = nodeItem.x
-                            nodeItem.dragOriginY = nodeItem.y
                             host.nodeDragActive = true
                             host.draggingNodeId = Number(modelData.id)
                             host.setLiveNodePos(Number(modelData.id), nodeItem.x, nodeItem.y)
@@ -365,11 +400,6 @@ Item {
                         onPositionChanged: function(mouse) {
                             if (!footerDrag.pressed)
                                 return
-                            var p = host.mapToContentCoords(footerDrag, mouse.x, mouse.y)
-                            var maxX = flick.contentWidth - nodeItem.width
-                            var maxY = flick.contentHeight - nodeItem.height
-                            nodeItem.x = Math.max(0, Math.min(maxX, nodeItem.dragOriginX + (p.x - nodeItem.dragAnchorX)))
-                            nodeItem.y = Math.max(0, Math.min(maxY, nodeItem.dragOriginY + (p.y - nodeItem.dragAnchorY)))
                             host.setLiveNodePos(Number(modelData.id), nodeItem.x, nodeItem.y)
                         }
                         onReleased: function(mouse) {

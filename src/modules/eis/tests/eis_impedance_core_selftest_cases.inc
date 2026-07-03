@@ -21,9 +21,9 @@
                 const QVariantMap row = sim.lineRows.front().toMap();
                 const double re = row.value(QStringLiteral("re")).toDouble();
                 const double negIm = row.value(QStringLiteral("negIm")).toDouble();
-                const double T = 1e-3;
-                const double n = 0.8;
-                const double mag = 1.0 / (T * std::pow(omega, n));
+                const double Y = 1e-6;
+                const double n = 0.95;
+                const double mag = 1.0 / (Y * std::pow(omega, n));
                 const double phi = -n * kPi * 0.5;
                 expectNear("P0-Q-re", re, mag * std::cos(phi), 1e-4);
                 expectNear("P0-Q-negIm", negIm, -mag * std::sin(phi), 1e-4);

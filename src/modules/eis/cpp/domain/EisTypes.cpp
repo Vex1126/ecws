@@ -26,6 +26,8 @@ QString fitWeightToString(EisFitWeight weight)
         return QStringLiteral("modulus");
     case EisFitWeight::Unity:
         return QStringLiteral("unity");
+    case EisFitWeight::Boukamp:
+        return QStringLiteral("boukamp");
     case EisFitWeight::Auto:
     default:
         return QStringLiteral("auto");
@@ -53,6 +55,8 @@ EisFitWeight fitWeightFromString(const QString &value)
         return EisFitWeight::Modulus;
     if (v == QStringLiteral("unity"))
         return EisFitWeight::Unity;
+    if (v == QStringLiteral("boukamp"))
+        return EisFitWeight::Boukamp;
     return EisFitWeight::Auto;
 }
 
@@ -65,7 +69,7 @@ QStringList cnlsMethodLabels()
 QStringList fitWeightLabels()
 {
     return {QStringLiteral("Auto"), QStringLiteral("Proportional"),
-            QStringLiteral("Modulus"), QStringLiteral("Unity")};
+            QStringLiteral("Modulus"), QStringLiteral("Unity"), QStringLiteral("Boukamp")};
 }
 
 } // namespace Ms

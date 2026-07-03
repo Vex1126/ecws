@@ -344,18 +344,22 @@ Item {
         console.warn("[EIS] runPendingPerformFit cdc=" + (settings.cdc || ""))
         // Keep fitting tab mounted during the worker — unloading here destroyed Canvas/Loaders
         // on the same stack as performFit and overflowed primary-host (STATUS_STACK_OVERFLOW).
-        if (!EisService.performFit(settings))
+        if (!EisService.performFit(settings)) {
             console.warn("[EIS] performFit rejected:", EisService.lastError)
+            if (fittingPageLoader.item) {
+                fittingPageLoader.item.localFitBusy = false
+                fittingPageLoader.item.errorMessage = String(
+                            EisService.lastError || qsTr("无法启动拟合"))
+            }
+        }
     }
 
     Component.onCompleted: Qt.callLater(function() {
         if (EisService.dataSetSummaries.length === 0)
             EisService.initDemoDataSet()
-        Qt.callLater(function() {
-            root.refreshDatasetPageCaches()
-            root._cachedDefaultFitSettings = EisService.defaultFitSettings()
-            root.refreshFitPageCaches(true)
-        })
+        root.refreshDatasetPageCaches()
+        root._cachedDefaultFitSettings = EisService.defaultFitSettings()
+        root.refreshFitPageCaches(true)
     })
 
     Component {
@@ -377,9 +381,7 @@ Item {
             onRefreshFitResultsRequested: root.startFitResultRefresh()
             onPrepareHeavyPlotsRequested: root.refreshFitOverlayCache()
             onPerformFitRequested: function(settings) {
-                Qt.callLater(function() {
-                    root.runPendingPerformFit(settings)
-                })
+                root.runPendingPerformFit(settings)
             }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
             onFitResultSelected: function(uuid) { EisService.selectFitResult(uuid) }
@@ -408,6 +410,20 @@ Item {
             defaultSettings: EisService.defaultSimulationSettings()
             onPerformSimulationRequested: function(settings) { EisService.performSimulation(settings) }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
+            onSimulationResultSelected: function(uuid) { EisService.selectSimulationResult(uuid) }
+            onDeleteSimulationRequested: function(uuid) {
+                EisService.deleteSimulationResult(uuid)
+                root.refreshSimulationPageCaches()
+            }
+            onApplySimulationSettingsRequested: function(settings) {
+                EisService.applySimulationSettings(settings)
+            }
+            onLoadSimulationAsDataSetRequested: function(uuid, noisePct) {
+                if (EisService.loadSimulationAsDataSet(uuid, noisePct)) {
+                    root.refreshDatasetPageCaches()
+                    root.refreshSimulationPageCaches()
+                }
+            }
         }
     }
 

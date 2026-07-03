@@ -75,19 +75,26 @@ void applyDefaultsForSymbol(const QString &symbol, QHash<QString, double> *value
             values->insert(QStringLiteral("n"), 0.8);
         if (!values->contains(QStringLiteral("d")))
             values->insert(QStringLiteral("d"), 0.2);
-    } else if (symbol == QLatin1String("Q") || symbol == QLatin1String("Zarc")) {
-        if (!values->contains(QStringLiteral("T")))
-            values->insert(QStringLiteral("T"), 1e-3);
+    } else if (symbol == QLatin1String("Q")) {
+        if (!values->contains(QStringLiteral("Y")))
+            values->insert(QStringLiteral("Y"), 1e-6);
         if (!values->contains(QStringLiteral("n")))
-            values->insert(QStringLiteral("n"), 0.8);
-        if (symbol == QLatin1String("Zarc") && !values->contains(QStringLiteral("R")))
-            values->insert(QStringLiteral("R"), 100.0);
+            values->insert(QStringLiteral("n"), 0.95);
+    } else if (symbol == QLatin1String("Zarc")) {
+        if (!values->contains(QStringLiteral("R")))
+            values->insert(QStringLiteral("R"), 1000.0);
+        if (!values->contains(QStringLiteral("tau")))
+            values->insert(QStringLiteral("tau"), 1.0);
+        if (!values->contains(QStringLiteral("n")))
+            values->insert(QStringLiteral("n"), 0.95);
     } else if (symbol == QLatin1String("W") || symbol == QLatin1String("Wo")
                || symbol == QLatin1String("Ws")) {
-        if (!values->contains(QStringLiteral("R")))
-            values->insert(QStringLiteral("R"), 100.0);
-        if (!values->contains(QStringLiteral("T")))
-            values->insert(QStringLiteral("T"), 1.0);
+        if (!values->contains(QStringLiteral("Y")))
+            values->insert(QStringLiteral("Y"), symbol == QLatin1String("W") ? 1e-3 : 1.0);
+        if (symbol != QLatin1String("W") && !values->contains(QStringLiteral("B")))
+            values->insert(QStringLiteral("B"), 1.0);
+        if (!values->contains(QStringLiteral("n")))
+            values->insert(QStringLiteral("n"), 0.5);
     } else if (EisElementRegistry::instance().isTlmFamily(symbol)) {
         applyTlmDefaults(symbol, values);
     }

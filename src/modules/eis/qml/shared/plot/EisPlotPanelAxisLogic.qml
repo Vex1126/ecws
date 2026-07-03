@@ -12,11 +12,11 @@ QtObject {
             var px, py1, py2
             if (residualMode) {
                 px = panel.dataLogic.safeLog10(series[i].freq)
-                py1 = Number(series[i].resMod || 0)
-                py2 = Number(series[i].resRe || 0)
+                py1 = Number(series[i].resRe || 0)
+                py2 = Number(series[i].resIm || 0)
             } else if (kind === "bode") {
                 px = panel.dataLogic.safeLog10(series[i].freq)
-                py1 = Number(series[i].mod || 0)
+                py1 = panel.dataLogic.safeLog10(series[i].mod)
                 py2 = Number(series[i].negPhase || 0)
             } else if (kind === "impedance") {
                 px = panel.dataLogic.safeLog10(series[i].freq)
@@ -27,6 +27,10 @@ QtObject {
                 py1 = Number(series[i].negIm || 0)
                 py2 = py1
             }
+            // A single NaN/Infinity must not poison all axis limits. Canvas can
+            // otherwise receive non-finite coordinates and block the GUI thread.
+            if (!isFinite(px) || !isFinite(py1) || !isFinite(py2))
+                continue
             minX = Math.min(minX, px)
             maxX = Math.max(maxX, px)
             minY1 = Math.min(minY1, py1)
@@ -127,15 +131,22 @@ QtObject {
         if (Math.abs(v) < 1e-10)
             return "0"
         var av = Math.abs(v)
-        if (av >= 1000)
-            return v.toExponential(1)
-        if (av >= 100)
-            return String(Math.round(v))
-        if (av >= 10)
-            return String(Math.round(v * 10) / 10)
-        if (av >= 1)
-            return String(Math.round(v * 100) / 100)
-        return v.toExponential(2)
+        if (av >= 1e6 || av < 1e-4)
+            return v.toExponential(2)
+        // DearPyGui keeps ordinary Nyquist/real/imaginary ticks in decimal
+        // notation (for example 1000, 1500, 2500).
+        return String(Number(v.toPrecision(6)))
+    }
+
+    function formatLogAxisTick(logValue) {
+        var value = Math.pow(10, Number(logValue))
+        if (!isFinite(value) || value <= 0)
+            return ""
+        if (value >= 1000 || value < 0.01)
+            return value.toExponential(0)
+        if (value >= 1)
+            return String(Math.round(value * 100) / 100)
+        return String(Number(value.toPrecision(2)))
     }
 
     /**
@@ -186,28 +197,52 @@ QtObject {
         }
     }
 
-    function freqPlotAxisExtents(dataRange) {
-        var margin = 0.08
+    function freqPlotAxisExtents(kind, dataRange) {
         var axes = ensureNonZeroSpan(dataRange)
-        var xSpan = (axes.maxX - axes.minX) * (1 + margin)
-        var y1Span = (axes.maxY1 - axes.minY1) * (1 + margin)
-        var y2Span = (axes.maxY2 - axes.minY2) * (1 + margin)
-        var cx = (axes.minX + axes.maxX) / 2
-        var cy1 = (axes.minY1 + axes.maxY1) / 2
-        var cy2 = (axes.minY2 + axes.maxY2) / 2
-        var xStep = niceTickStep(xSpan, 6)
-        var y1Step = niceTickStep(y1Span, 6)
-        var y2Step = niceTickStep(y2Span, 6)
-        var xSnap = snapAxisBounds(cx - xSpan / 2, cx + xSpan / 2, xStep)
-        var y1Snap = snapAxisBounds(cy1 - y1Span / 2, cy1 + y1Span / 2, y1Step)
-        var y2Snap = snapAxisBounds(cy2 - y2Span / 2, cy2 + y2Span / 2, y2Step)
+        // DearEIS rounds logarithmic frequency limits to 0.1 decade and adds
+        // another 0.1 decade on both sides.
+        var decadeMargin = 0.1
+        var minX = Math.floor(axes.minX / decadeMargin) * decadeMargin - decadeMargin
+        var maxX = Math.ceil(axes.maxX / decadeMargin) * decadeMargin + decadeMargin
+        var minY1, maxY1, minY2, maxY2
+
+        if (kind === "bode") {
+            minY1 = Math.floor(axes.minY1 / decadeMargin) * decadeMargin - decadeMargin
+            maxY1 = Math.ceil(axes.maxY1 / decadeMargin) * decadeMargin + decadeMargin
+            if (maxY1 - minY1 < 1) {
+                minY1 = Math.floor(minY1)
+                maxY1 = Math.ceil(maxY1)
+            }
+            minY2 = Math.floor(axes.minY2 / 5) * 5 - 5
+            maxY2 = Math.ceil(axes.maxY2 / 5) * 5 + 5
+        } else if (kind === "impedance") {
+            var realMargin = Math.abs(axes.maxY1 - axes.minY1) * 0.05
+            var imagMargin = Math.abs(axes.maxY2 - axes.minY2) * 0.05
+            minY1 = axes.minY1 - realMargin
+            maxY1 = axes.maxY1 + realMargin
+            minY2 = axes.minY2 - imagMargin
+            maxY2 = axes.maxY2 + imagMargin
+        } else {
+            var y1Margin = Math.abs(axes.maxY1 - axes.minY1) * 0.08
+            var y2Margin = Math.abs(axes.maxY2 - axes.minY2) * 0.08
+            minY1 = axes.minY1 - y1Margin
+            maxY1 = axes.maxY1 + y1Margin
+            minY2 = axes.minY2 - y2Margin
+            maxY2 = axes.maxY2 + y2Margin
+        }
+
+        var xStep = (maxX - minX) >= 1 ? 1 : niceTickStep(maxX - minX, 6)
+        var y1Step = kind === "bode"
+                     ? ((maxY1 - minY1) >= 1 ? 1 : niceTickStep(maxY1 - minY1, 6))
+                     : niceTickStep(maxY1 - minY1, 6)
+        var y2Step = kind === "bode" ? 5 : niceTickStep(maxY2 - minY2, 6)
         return {
-            minX: xSnap.min,
-            maxX: xSnap.max,
-            minY1: y1Snap.min,
-            maxY1: y1Snap.max,
-            minY2: y2Snap.min,
-            maxY2: y2Snap.max,
+            minX: minX,
+            maxX: maxX,
+            minY1: minY1,
+            maxY1: maxY1,
+            minY2: minY2,
+            maxY2: maxY2,
             xTickStep: xStep,
             yTickStep: y1Step,
             y2TickStep: y2Step
@@ -217,7 +252,7 @@ QtObject {
     function resolvePlotAxes(kind, dataRange, plotW, plotH) {
         if (kind === "nyquist")
             return nyquistEqualAspectExtents(ensureNonZeroSpan(dataRange), plotW, plotH)
-        return freqPlotAxisExtents(dataRange)
+        return freqPlotAxisExtents(kind, dataRange)
     }
 
     function plotMetrics(kind) {
@@ -238,7 +273,7 @@ QtObject {
     }
 
     function plotDataRange(kind) {
-        var pts = panel.dataLogic.visiblePointsSortedByFreq()
+        var pts = panel.showDataSeries ? panel.dataLogic.visiblePointsSortedByFreq() : []
         var overlayPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayRows)
         var resPts = kind === "residuals" ? panel.dataLogic.residualPoints() : []
         return collectSeriesRange(kind, pts, overlayPts, resPts)
@@ -263,7 +298,10 @@ QtObject {
         return panel._plotViewStates[kind]
     }
 
-    function axesFromViewState(state) {
+    function axesFromViewState(state, kind) {
+        var xSpan = state.maxX - state.minX
+        var y1Span = state.maxY1 - state.minY1
+        var y2Span = state.maxY2 - state.minY2
         return {
             minX: state.minX,
             maxX: state.maxX,
@@ -271,9 +309,14 @@ QtObject {
             maxY1: state.maxY1,
             minY2: state.minY2,
             maxY2: state.maxY2,
-            xTickStep: niceTickStep(state.maxX - state.minX, 6),
-            yTickStep: niceTickStep(state.maxY1 - state.minY1, 6),
-            y2TickStep: niceTickStep(state.maxY2 - state.minY2, 6)
+            // Nyquist is linear: using a fixed 1-ohm step after panning can
+            // create thousands of grid lines and stall Canvas painting.
+            xTickStep: kind === "nyquist"
+                       ? niceTickStep(xSpan, 6)
+                       : (xSpan >= 1 ? 1 : niceTickStep(xSpan, 6)),
+            yTickStep: kind === "bode" && y1Span >= 1
+                       ? 1 : niceTickStep(y1Span, 6),
+            y2TickStep: kind === "bode" ? 5 : niceTickStep(y2Span, 6)
         }
     }
 
@@ -286,7 +329,7 @@ QtObject {
     function currentPlotAxes(kind, plotW, plotH) {
         var state = plotViewState(kind)
         if (state.custom)
-            return axesFromViewState(state)
+            return axesFromViewState(state, kind)
         return autoPlotAxes(kind, plotW, plotH)
     }
 
@@ -346,6 +389,7 @@ QtObject {
 
     function endPlotPan() {
         panel._plotPanning = false
+        panel.dataLogic.schedulePaint()
     }
 
     function screenToPlotData(px, py, padL, padT, w, h, axes) {

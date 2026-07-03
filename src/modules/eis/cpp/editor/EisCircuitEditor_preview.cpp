@@ -4,11 +4,64 @@
 #include "EisImpedancePolicy.h"
 #include "EisPyimpspecBridge.h"
 
+#include <QHash>
 #include <QtConcurrent/QtConcurrentRun>
 
 
 
 namespace Ms {
+
+namespace {
+
+void copyParameterUserState(QVariantMap *row, const QVariantMap &previous)
+{
+    static const char *kKeys[] = {
+        "value", "fixed", "lower_limit", "upper_limit", "lower_enabled", "upper_enabled",
+    };
+    for (const char *key : kKeys) {
+        if (previous.contains(QLatin1String(key)))
+            row->insert(QLatin1String(key), previous.value(QLatin1String(key)));
+    }
+}
+
+} // namespace
+
+void EisCircuitEditor::mergePreviousParameterState(const QVariantList &previous)
+{
+    if (previous.isEmpty() || m_parameters.isEmpty())
+        return;
+
+    QHash<QString, QVariantMap> previousById;
+    previousById.reserve(previous.size());
+    for (const QVariant &value : previous) {
+        const QVariantMap row = value.toMap();
+        const QString id = row.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty())
+            previousById.insert(id, row);
+    }
+    if (previousById.isEmpty())
+        return;
+
+    for (int i = 0; i < m_parameters.size(); ++i) {
+        QVariantMap row = m_parameters.at(i).toMap();
+        const auto it = previousById.constFind(row.value(QStringLiteral("id")).toString());
+        if (it == previousById.constEnd())
+            continue;
+        copyParameterUserState(&row, it.value());
+        m_parameters[i] = row;
+    }
+}
+
+void EisCircuitEditor::syncExtendedCdcFromParameters()
+{
+    if (!m_circuitValid || m_basicCdc.isEmpty() || !m_parametersReady)
+        return;
+
+    const EisImpedanceCore::SimulateResult sim =
+        EisImpedanceCore::simulate(m_basicCdc, m_parameters, {}, m_numPerDecade);
+    if (sim.ok && !sim.extendedCdc.isEmpty())
+        m_extendedCdc = sim.extendedCdc;
+}
 
 void EisCircuitEditor::setPreviewDataRows(const QVariantList &rows)
 {
@@ -45,6 +98,7 @@ void EisCircuitEditor::setUseAdmittanceUnits(bool on)
 
 void EisCircuitEditor::refreshParameters()
 {
+    const QVariantList previous = m_parameters;
     m_parameters.clear();
     m_parametersReady = false;
     m_pyimpspecError.clear();
@@ -58,7 +112,9 @@ void EisCircuitEditor::refreshParameters()
     if (built.ok) {
         m_useCppImpedance = true;
         m_parameters = built.parameters;
+        mergePreviousParameterState(previous);
         m_extendedCdc = built.extendedCdc;
+        syncExtendedCdcFromParameters();
         m_parametersReady = !m_parameters.isEmpty();
         m_pyimpspecError.clear();
         emit parametersChanged();
@@ -145,64 +201,95 @@ void EisCircuitEditor::scheduleSimulationPreview()
     m_simWatcher.setFuture(future);
 }
 
-void EisCircuitEditor::setParameterValue(int index, double value)
+bool EisCircuitEditor::setParameterValue(int index, double value)
 {
     if (index < 0 || index >= m_parameters.size())
-        return;
+        return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("value"), value);
     m_parameters[index] = row;
-    emit parametersChanged();
+    syncExtendedCdcFromParameters();
+    emit parameterValuesChanged();
     m_previewDebounce.start();
+    return true;
 }
 
-void EisCircuitEditor::setParameterFixed(int index, bool fixed)
+bool EisCircuitEditor::setParameterValueById(const QString &id, double value)
+{
+    if (id.isEmpty())
+        return false;
+    for (int i = 0; i < m_parameters.size(); ++i) {
+        if (m_parameters.at(i).toMap().value(QStringLiteral("id")).toString() != id)
+            continue;
+        return setParameterValue(i, value);
+    }
+    return false;
+}
+
+QVariantMap EisCircuitEditor::getParameterById(const QString &id) const
+{
+    if (id.isEmpty())
+        return {};
+    for (const QVariant &value : m_parameters) {
+        const QVariantMap row = value.toMap();
+        if (row.value(QStringLiteral("id")).toString() == id)
+            return row;
+    }
+    return {};
+}
+
+bool EisCircuitEditor::setParameterFixed(int index, bool fixed)
 {
     if (index < 0 || index >= m_parameters.size())
-        return;
+        return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("fixed"), fixed);
     m_parameters[index] = row;
-    emit parametersChanged();
+    syncExtendedCdcFromParameters();
+    emit parameterValuesChanged();
     m_previewDebounce.start();
+    return true;
 }
 
-void EisCircuitEditor::setParameterLowerLimit(int index, double limit, bool enabled)
+bool EisCircuitEditor::setParameterLowerLimit(int index, double limit, bool enabled)
 {
     if (index < 0 || index >= m_parameters.size())
-        return;
+        return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("lower_limit"), limit);
     row.insert(QStringLiteral("lower_enabled"), enabled);
     m_parameters[index] = row;
-    emit parametersChanged();
+    syncExtendedCdcFromParameters();
+    emit parameterValuesChanged();
     m_previewDebounce.start();
+    return true;
 }
 
-void EisCircuitEditor::setParameterUpperLimit(int index, double limit, bool enabled)
+bool EisCircuitEditor::setParameterUpperLimit(int index, double limit, bool enabled)
 {
     if (index < 0 || index >= m_parameters.size())
-        return;
+        return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("upper_limit"), limit);
     row.insert(QStringLiteral("upper_enabled"), enabled);
     m_parameters[index] = row;
-    emit parametersChanged();
+    syncExtendedCdcFromParameters();
+    emit parameterValuesChanged();
     m_previewDebounce.start();
+    return true;
 }
 
-void EisCircuitEditor::resetParameter(int index)
+bool EisCircuitEditor::resetParameter(int index)
 {
     if (index < 0 || index >= m_parameters.size())
-        return;
+        return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("value"), row.value(QStringLiteral("default_value")));
-    row.insert(QStringLiteral("fixed"), false);
-    row.insert(QStringLiteral("lower_enabled"), false);
-    row.insert(QStringLiteral("upper_enabled"), false);
     m_parameters[index] = row;
-    emit parametersChanged();
+    syncExtendedCdcFromParameters();
+    emit parameterValuesChanged();
     m_previewDebounce.start();
+    return true;
 }
 
 } // namespace Ms

@@ -19,6 +19,7 @@ enum class EisFitWeight {
     Proportional,
     Modulus,
     Unity,
+    Boukamp,
 };
 
 QString cnlsMethodToString(EisCnlsMethod method);

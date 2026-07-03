@@ -54,9 +54,9 @@ private:
 Complex seriesCombine(const QVector<Complex> &parts);
 Complex parallelCombine(const QVector<Complex> &parts);
 Complex cpeImpedance(double omega, double T, double n);
-Complex warburgSemiInfinite(double omega, double R, double T);
-Complex warburgFiniteOpen(double omega, double R, double T);
-Complex warburgFiniteShort(double omega, double R, double T);
+Complex warburgSemiInfinite(double omega, double Y, double n);
+Complex warburgFiniteOpen(double omega, double Y, double B, double n);
+Complex warburgFiniteShort(double omega, double Y, double B, double n);
 Complex jOmegaPow(double omega, double exponent);
 double paramValue(const QHash<QString, double> &values, const QStringList &keys, double fallback);
 Complex complexCoth(const Complex &z);
