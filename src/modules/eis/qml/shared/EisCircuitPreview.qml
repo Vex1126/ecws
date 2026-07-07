@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qtbase
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 /**
  * DearEIS CircuitPreview — renders CDC as WE/elements/CE+RE node graph (C++ layout).

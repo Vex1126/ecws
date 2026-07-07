@@ -1,4 +1,4 @@
-# Rebuild Ms.EIS (libeis + eisplugin). Stops processes that lock bin\Ms\EIS\*.dll
+# Rebuild ec.EIS (libeis + eisplugin). Stops processes that lock bin\ec\EIS\*.dll
 param(
     [string]$BuildDir = "$PSScriptRoot\..\build-mingw65-Debug"
 )
@@ -83,7 +83,7 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Write-Error "cmake --build failed with exit code $LASTEXITCODE"
     }
-    Write-Host "OK: eisplugin built. Deploy: bin\Ms\EIS\eisplugin.dll + libeis.dll"
+    Write-Host "OK: eisplugin built. Deploy: bin\ec\EIS\eisplugin.dll + libeis.dll"
 } finally {
     Pop-Location
 }

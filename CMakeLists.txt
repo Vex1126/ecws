@@ -89,7 +89,7 @@ add_subdirectory(methods/method_management)
 # EIS 拟合与仿真
 add_subdirectory(src/modules/eis)
 
-# 主项目 primary 入口（解耦 qtbase|Main，改为 Ms.PrimaryUI|MainView）
+# 主项目 primary 入口（解耦 qtbase|Main，改为 ec.PrimaryUI|MainView）
 add_subdirectory(src/modules/global_setting)
 add_subdirectory(src/modules/method_library)
 add_subdirectory(src/modules/experiments_seq)
@@ -140,7 +140,7 @@ if(TARGET Qt6::lupdate)
     )
 endif()
 
-# 仅构建 daemon 时也要先打出设备 QML 插件并部署到 bin/Ms，否则子进程报 No module "Ms.EquipmentConnection"
+# 仅构建 daemon 时也要先打出设备 QML 插件并部署到 bin/ec，否则子进程报 No module "ec.EquipmentConnection"
 if(TARGET daemon AND TARGET equipment_connectionplugin)
     add_dependencies(daemon equipment_connectionplugin)
 endif()

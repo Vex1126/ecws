@@ -239,7 +239,7 @@ bool ConfigJsonStore::loadProcessConfigs(QList<ProcessConfigDef>& configs) const
         pc.windowVisible = o.value(QStringLiteral("windowVisible")).toBool(true);
 
         if (pc.parameter.contains(QStringLiteral("Icpms."))) {
-            pc.parameter.replace(QStringLiteral("Icpms."), QStringLiteral("Ms."));
+            pc.parameter.replace(QStringLiteral("Icpms."), QStringLiteral("ec."));
         }
 
         const QJsonArray depArr = o.value(QStringLiteral("dependsOn")).toArray();

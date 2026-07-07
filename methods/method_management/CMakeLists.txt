@@ -29,9 +29,9 @@ set_target_properties(method_management PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC
 set_property(TARGET method_management PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 
 qt_add_qml_module(method_management
-    URI Ms.MethodManagement
+    URI ec.MethodManagement
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ms/MethodManagement"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ec/MethodManagement"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml
@@ -44,7 +44,7 @@ endif()
 add_custom_command(TARGET method_managementplugin POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_BINARY_DIR}/Ms"
-        "${CMAKE_BINARY_DIR}/bin/Ms"
-    COMMENT "Copy MethodManagement QML module to bin/Ms"
+        "${CMAKE_BINARY_DIR}/bin/ec"
+    COMMENT "Copy MethodManagement QML module to bin/ec"
 )
 

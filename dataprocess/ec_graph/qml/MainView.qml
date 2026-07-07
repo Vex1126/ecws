@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.ECGraph 1.0
+import ec.ECGraph 1.0
 
 /**
  * 图形模块：显示 CV / Tafel / LSV 等曲线的主图区域（先用简易 Canvas 折线图跑通 UI）。

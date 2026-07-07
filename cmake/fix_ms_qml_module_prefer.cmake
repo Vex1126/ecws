@@ -11,7 +11,7 @@ if(NOT EXISTS "${_qmldir}")
 endif()
 
 file(READ "${_qmldir}" _content)
-string(REGEX REPLACE "prefer :/qt/qml/Ms/[^\r\n]*/\r?\n" "" _content "${_content}")
+string(REGEX REPLACE "prefer :/qt/qml/ec/[^\r\n]*/\r?\n" "" _content "${_content}")
 file(WRITE "${_qmldir}" "${_content}")
 
 message(STATUS "fix_ms_qml_module_prefer: patched ${_qmldir}")

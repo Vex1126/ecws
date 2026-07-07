@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import Ms.RealtimeMonitor 1.0
+import ec.RealtimeMonitor 1.0
 
 Rectangle {
     Layout.fillWidth: true

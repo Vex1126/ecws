@@ -119,10 +119,10 @@ Item {
             Loader {
                 id: primaryHomeLoader
                 anchors.fill: parent
-                source: "qrc:/qt/qml/Ms/PrimaryUI/qml/home/EcHomeContent.qml"
+                source: "qrc:/qt/qml/ec/PrimaryUI/qml/home/EcHomeContent.qml"
                 onStatusChanged: {
                     if (status === Loader.Error)
-                        console.warn("[Ms.PrimaryUI] EcHomeContent load failed:", source)
+                        console.warn("[ec.PrimaryUI] EcHomeContent load failed:", source)
                 }
             }
 
@@ -138,7 +138,7 @@ Item {
         id: compSettings
         Loader {
             anchors.fill: parent
-            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemSettingsPage.qml"
+            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/SystemSettingsPage.qml"
             onLoaded: {
                 if (item && typeof item.showTitleBar !== "undefined")
                     item.showTitleBar = false
@@ -149,7 +149,7 @@ Item {
         id: compUserMgmt
         Loader {
             anchors.fill: parent
-            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/UserManagementPage.qml"
+            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/UserManagementPage.qml"
             onLoaded: {
                 if (item && typeof item.showTitleBar !== "undefined")
                     item.showTitleBar = false
@@ -160,7 +160,7 @@ Item {
         id: compAudit
         Loader {
             anchors.fill: parent
-            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/AuditLogPage.qml"
+            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/AuditLogPage.qml"
             onLoaded: {
                 if (item && typeof item.showTitleBar !== "undefined")
                     item.showTitleBar = false
@@ -171,7 +171,7 @@ Item {
         id: compLog
         Loader {
             anchors.fill: parent
-            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemLogPage.qml"
+            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/SystemLogPage.qml"
             onLoaded: {
                 if (item && typeof item.showTitleBar !== "undefined")
                     item.showTitleBar = false
@@ -280,7 +280,7 @@ Item {
                         anchors.fill: parent
                         active: wnd._isHome()
                         visible: active
-                        source: "qrc:/qt/qml/Ms/PrimaryUI/qml/home/EcHomeContent.qml"
+                        source: "qrc:/qt/qml/ec/PrimaryUI/qml/home/EcHomeContent.qml"
                     }
                     Connections {
                         target: tearoutHomeLoader.item

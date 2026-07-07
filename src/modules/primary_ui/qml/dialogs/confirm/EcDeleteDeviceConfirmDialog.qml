@@ -1,5 +1,5 @@
 import qtbase
-import Ms.PrimaryUI 1.0
+import ec.PrimaryUI 1.0
 
 /**
  * 删除设备确认弹框 — 基于 qtbase TipsDialog 统一样式。

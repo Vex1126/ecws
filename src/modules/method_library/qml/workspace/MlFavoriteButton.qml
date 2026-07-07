@@ -1,5 +1,5 @@
 import QtQuick
-import Ms.MethodLibrary 1.0
+import ec.MethodLibrary 1.0
 
 Rectangle {
     id: root

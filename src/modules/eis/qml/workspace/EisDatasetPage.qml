@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import qtbase
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 /**
  * DearEIS DataSetsTab (deareis.gui.data_sets):

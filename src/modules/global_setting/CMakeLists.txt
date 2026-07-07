@@ -29,9 +29,9 @@ set_property(TARGET global_setting PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 set_source_files_properties(qml/shared/GsDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(global_setting
-    URI Ms.GlobalSetting
+    URI ec.GlobalSetting
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/GlobalSetting"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/GlobalSetting"
     SOURCES
         cpp/GlobalSettingStore.h
         cpp/GlobalSettingStore.cpp

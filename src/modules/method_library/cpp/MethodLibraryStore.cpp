@@ -106,9 +106,9 @@ QString MethodLibraryStore::diagramUrl(const QString &diagramId) const
         return QString();
 
     const QString id = diagramId.trimmed();
-    const QString relDir = QStringLiteral("Ms/MethodLibrary/assets/diagrams/");
+    const QString relDir = QStringLiteral("ec/MethodLibrary/assets/diagrams/");
     const QString binDir = QDir(QCoreApplication::applicationDirPath()).filePath(relDir);
-    const QString qrcPrefix = QStringLiteral("qrc:/qt/qml/Ms/MethodLibrary/assets/diagrams/");
+    const QString qrcPrefix = QStringLiteral("qrc:/qt/qml/ec/MethodLibrary/assets/diagrams/");
 
     const QString fileName = id + QStringLiteral(".png");
     const QString deployed = QDir(binDir).filePath(fileName);

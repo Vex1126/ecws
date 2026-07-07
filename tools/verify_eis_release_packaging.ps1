@@ -24,7 +24,7 @@ if (-not $Env:CMAKE_PREFIX_PATH) { $Env:CMAKE_PREFIX_PATH = "D:/Qt/6.5.3/mingw_6
 
 if (-not $BuildDir) { $BuildDir = Join-Path $RepoRoot "build-mingw65-Release" }
 $Bin = Join-Path $BuildDir "bin"
-$EisDeploy = Join-Path $Bin "Ms\EIS"
+$EisDeploy = Join-Path $Bin "ec\EIS"
 
 function Require-File($path, $label) {
     if (-not (Test-Path $path)) {
@@ -62,7 +62,7 @@ if ($FullDeploy) {
     Write-Host "`n--- Deploy layout ---"
     Require-File (Join-Path $Bin "libeis.dll") "libeis.dll (bin)"
     Require-File (Join-Path $EisDeploy "eisplugin.dll") "eisplugin.dll"
-    Require-File (Join-Path $EisDeploy "libeis.dll") "libeis.dll (Ms/EIS)"
+    Require-File (Join-Path $EisDeploy "libeis.dll") "libeis.dll (ec/EIS)"
     Require-File (Join-Path $EisDeploy "qmldir") "qmldir"
     $bridgeBin = Join-Path $Bin "scripts\eis_pyimpspec_bridge.py"
     $bridgeMod = Join-Path $EisDeploy "scripts\eis_pyimpspec_bridge.py"

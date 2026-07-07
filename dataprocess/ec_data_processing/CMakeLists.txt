@@ -19,9 +19,9 @@ target_include_directories(ec_data_processing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 set_target_properties(ec_data_processing PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(ec_data_processing
-    URI Ms.ECDataProcessing
+    URI ec.ECDataProcessing
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/ECDataProcessing"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/ECDataProcessing"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

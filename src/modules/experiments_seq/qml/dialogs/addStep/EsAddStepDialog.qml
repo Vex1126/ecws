@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.MethodLibrary 1.0
-import Ms.ExperimentsSeq 1.0
+import ec.MethodLibrary 1.0
+import ec.ExperimentsSeq 1.0
 
 Popup {
     id: root

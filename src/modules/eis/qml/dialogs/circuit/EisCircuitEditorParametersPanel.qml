@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 /**
  * DearEIS ParameterAdjustment sidebar (values, fixed, limits).

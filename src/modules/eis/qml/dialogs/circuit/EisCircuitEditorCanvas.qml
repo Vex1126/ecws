@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qtbase
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 /**
  * DearEIS node_editor: draggable nodes, link output → input ports.

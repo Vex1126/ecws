@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.AlgorithmManagement 1.0
+import ec.AlgorithmManagement 1.0
 
 /**
  * 算法管理 - 主视图

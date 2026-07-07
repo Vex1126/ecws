@@ -67,7 +67,7 @@ static void childRunnerQtMessageHandler(QtMsgType type, const QMessageLogContext
             || msg.contains(QLatin1String("Binding loop"))
             || msg.contains(QLatin1String("[qt-base][Main]"))
             || msg.contains(QLatin1String("[qt-base][auth]"))
-            || msg.contains(QLatin1String("[Ms.PrimaryUI]"));
+            || msg.contains(QLatin1String("[ec.PrimaryUI]"));
         if (highlight) {
             fprintf(stderr, "[ChildProcessRunner][Qt-highlight][%s] %s @%s:%u",
                     g_childQtMsgProcUtf8.constData(),
@@ -566,10 +566,10 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     const QString appDir = QCoreApplication::applicationDirPath();
     inspectQmlModuleDeployment(appDir, uri);
     if (needsPrimaryRuntimeContext)
-        inspectQmlModuleDeployment(appDir, QStringLiteral("Ms.EIS"));
+        inspectQmlModuleDeployment(appDir, QStringLiteral("ec.EIS"));
     m_qmlEngine->addImportPath(appDir);
     m_qmlEngine->addImportPath(appDir + QStringLiteral("/qml"));
-    m_qmlEngine->addImportPath(appDir + QStringLiteral("/Ms"));
+    m_qmlEngine->addImportPath(appDir + QStringLiteral("/ec"));
     // 已安装 Qt 的 QML（Controls 等）
     m_qmlEngine->addImportPath(QLibraryInfo::path(QLibraryInfo::QmlImportsPath));
     dumpQmlImportPathsToStderr(m_qmlEngine, QStringLiteral("before-load"));
@@ -586,11 +586,11 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
         },
         Qt::DirectConnection);
 
-    // Preflight probe for Ms.EquipmentConnection entry QML before loadFromModule.
+    // Preflight probe for ec.EquipmentConnection entry QML before loadFromModule.
     // This helps capture import/type errors even if loadFromModule later hangs/crashes.
-    if (uri == QLatin1String("Ms.EquipmentConnection")) {
+    if (uri == QLatin1String("ec.EquipmentConnection")) {
         const QUrl probeUrl = QUrl::fromLocalFile(
-            appDir + QStringLiteral("/Ms/EquipmentConnection/qml/ChildWindow.qml"));
+            appDir + QStringLiteral("/ec/EquipmentConnection/qml/ChildWindow.qml"));
         QQmlComponent probe(m_qmlEngine, probeUrl, QQmlComponent::PreferSynchronous);
         const QQmlComponent::Status st = probe.status();
         const char* stName = "Unknown";
@@ -763,7 +763,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
             qPrintable(uri), qPrintable(mainName));
         fprintf(stderr,
                 "[ChildProcessRunner] loadFromModule(%s, %s): no root objects. appDir=%s\n"
-                "  Tip: ensure Ms/<Module>/ qmldir + *plugin*.dll are beside the exe; see stderr above for QML warnings.\n",
+                "  Tip: ensure ec/<Module>/ qmldir + *plugin*.dll are beside the exe; see stderr above for QML warnings.\n",
                 qPrintable(uri), qPrintable(mainName), qPrintable(QCoreApplication::applicationDirPath()));
         fflush(stderr);
         return false;
@@ -772,7 +772,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     QObject* root = roots.first();
     if (auto* w = qobject_cast<QQuickWindow*>(root)) {
         if (m_config.windowVisible) {
-            if (uri == QLatin1String("Ms.PrimaryUI")) {
+            if (uri == QLatin1String("ec.PrimaryUI")) {
                 fprintf(stderr, "[ChildProcessRunner] PrimaryUI visibility controlled by QML Main.applyWindowMode\n");
                 fflush(stderr);
             } else {
@@ -799,7 +799,7 @@ bool ChildProcessRunner::startQmlShell(const QString& param)
     Logger_InfoM("system", "ChildProcessRunner", "QML shell loaded OK: %s %s rootMetaObject: %s",
         qPrintable(uri), qPrintable(mainName), root ? root->metaObject()->className() : "null");
 
-    if (uri == QLatin1String("Ms.PrimaryUI")
+    if (uri == QLatin1String("ec.PrimaryUI")
         && qEnvironmentVariableIntValue("MSHOST_DIAG_FORCE_MAIN") == 1) {
         fprintf(stderr,
                 "[ChildProcessRunner][diag] MSHOST_DIAG_FORCE_MAIN=1: will set appFlow=2 in 3s (skip login UI)\n");

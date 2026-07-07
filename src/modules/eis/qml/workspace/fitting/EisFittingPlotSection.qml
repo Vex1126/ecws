@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 ColumnLayout {
     id: plotSectionRoot

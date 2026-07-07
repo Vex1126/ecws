@@ -9,7 +9,7 @@ Builds (optional) and runs:
                                       (EC_EIS_INTEGRATION_TEST=1, no perform-fit)
 
 Why the fast UI test does NOT catch primary-host crashes:
-  - It loads only EisWorkspacePage in a thin exe, not Ms.PrimaryUI + full shell stack.
+  - It loads only EisWorkspacePage in a thin exe, not ec.PrimaryUI + full shell stack.
   - EC_EIS_AUTOTEST=1 uses a stub circuit layout (no fromCdc) unless --real-circuit-parser.
   - Use --integration (or both tests by default) to exercise production scheduling.
 

@@ -36,9 +36,9 @@ set_property(TARGET experiments_seq PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 set_source_files_properties(qml/shared/EsDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(experiments_seq
-    URI Ms.ExperimentsSeq
+    URI ec.ExperimentsSeq
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/ExperimentsSeq"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/ExperimentsSeq"
     SOURCES
         cpp/ExperimentSequenceDatabase.h
         cpp/ExperimentSequenceDatabase.cpp
@@ -127,7 +127,7 @@ if(TARGET experiments_seqplugin)
     add_custom_command(TARGET experiments_seqplugin POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:experiments_seq>"
-            "${CMAKE_BINARY_DIR}/bin/Ms/ExperimentsSeq/$<TARGET_FILE_NAME:experiments_seq>"
+            "${CMAKE_BINARY_DIR}/bin/ec/ExperimentsSeq/$<TARGET_FILE_NAME:experiments_seq>"
         COMMENT "Copy libexperiments_seq next to experiments_seqplugin.dll"
     )
 endif()

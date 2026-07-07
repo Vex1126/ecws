@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import Ms.ExperimentsSeq 1.0
+import ec.ExperimentsSeq 1.0
 
 Column {
     id: root

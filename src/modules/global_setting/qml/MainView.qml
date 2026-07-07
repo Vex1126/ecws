@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import Ms.GlobalSetting 1.0
+import ec.GlobalSetting 1.0
 
 /**
  * 全局设置页 — 对齐 doc/雷磁电化学工作站-20260609 GlobalSettings.tsx

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.ReportGeneration 1.0
+import ec.ReportGeneration 1.0
 
 /**
  * 报告生成 - 主视图

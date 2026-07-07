@@ -1,6 +1,6 @@
 # ec-host 电化学工作站
 
-`ec-host` 是基于 Qt 6/QML 的电化学工作站主程序。当前工程以 `ecws-daemon` 为启动入口，通过守护进程拉起多个业务子进程；主界面由 `Ms.PrimaryUI|MainView` 加载，设备连接、EIS、数据处理、报告等能力以 QML 模块或动态库形式部署到运行目录。
+`ec-host` 是基于 Qt 6/QML 的电化学工作站主程序。当前工程以 `ecws-daemon` 为启动入口，通过守护进程拉起多个业务子进程；主界面由 `ec.PrimaryUI|MainView` 加载，设备连接、EIS、数据处理、报告等能力以 QML 模块或动态库形式部署到运行目录。
 
 ## 技术栈
 
@@ -16,9 +16,9 @@
 
 - `ecws-master`：主守护进程，负责进程调度和窗口可见性控制。
 - `ecws-slave`：备用守护进程。
-- `device-host`：加载 `Ms.EquipmentConnection|ChildWindow`，负责设备连接后台能力。
-- `primary-host`：加载 `Ms.PrimaryUI|MainView`，负责登录、首页和主要业务界面。
-- `data-host`：加载 `Ms.ECControl|MainView`，用于后台数据/控制进程。
+- `device-host`：加载 `ec.EquipmentConnection|ChildWindow`，负责设备连接后台能力。
+- `primary-host`：加载 `ec.PrimaryUI|MainView`，负责登录、首页和主要业务界面。
+- `data-host`：加载 `ec.ECControl|MainView`，用于后台数据/控制进程。
 
 主界面内集成了 Bentchtop L1 的用户管理、系统设置、系统日志、安全审计等页面，并接入工程自身的设备管理、EIS 仿真与拟合、数据处理和报告模块。
 
@@ -126,7 +126,7 @@ ec-host/
 
 ## 模块部署注意事项
 
-- 自定义 QML 模块部署到 `bin/Ms/<Module>/`，daemon 构建目标会依赖必要插件，避免子进程运行时报 `No module "Ms.*"`。
+- 自定义 QML 模块部署到 `bin/ec/<Module>/`，daemon 构建目标会依赖必要插件，避免子进程运行时报 `No module "ec.*"`。
 - Bentchtop QML 部署到 `bin/qml/Bentchtop/`。
 - 构建后会执行补丁脚本修正部分 QML `qmldir prefer` 和 Bentchtop Theme 循环 import，确保磁盘模块加载稳定。
 - `brand-config.json` 会由根目录 `config/` 覆盖平台默认配置。
@@ -139,4 +139,4 @@ Windows 打包逻辑在 `cmake/WindowsPackaging.cmake` 和 `scripts/build-window
 powershell -File scripts/build-windows-installer.ps1
 ```
 
-安装包会包含 `ecws-daemon.exe`、Qt 运行时、`Ms.*` QML 模块、Bentchtop QML/动态库以及 `config` 运行配置。
+安装包会包含 `ecws-daemon.exe`、Qt 运行时、`ec.*` QML 模块、Bentchtop QML/动态库以及 `config` 运行配置。

@@ -205,7 +205,7 @@ endif()
 
 qt_add_executable(daemon ${DAEMON_SOURCES})
 
-# primary-host 加载 Ms.PrimaryUI + EIS 工作区时，默认 1MB 栈会在 QML/Canvas/拟合路径上溢出 (STATUS_STACK_OVERFLOW)。
+# primary-host 加载 ec.PrimaryUI + EIS 工作区时，默认 1MB 栈会在 QML/Canvas/拟合路径上溢出 (STATUS_STACK_OVERFLOW)。
 if(WIN32)
     if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_link_options(daemon PRIVATE "-Wl,--stack,8388608")

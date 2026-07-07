@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.GlobalSetting 1.0
+import ec.GlobalSetting 1.0
 
 Rectangle {
     id: root

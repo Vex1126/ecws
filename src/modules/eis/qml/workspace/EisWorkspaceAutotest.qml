@@ -1,5 +1,5 @@
 import QtQuick
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 Item {
     id: root

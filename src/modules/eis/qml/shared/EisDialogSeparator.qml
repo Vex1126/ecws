@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import Ms.EIS 1.0
+import ec.EIS 1.0
 
 Rectangle {
     Layout.fillWidth: true

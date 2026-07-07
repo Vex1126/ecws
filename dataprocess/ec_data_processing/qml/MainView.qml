@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-import Ms.ECDataProcessing 1.0
+import ec.ECDataProcessing 1.0
 
 /**
  * 电化学工作站（模块入口）：复刻图片顶部 TabBar：

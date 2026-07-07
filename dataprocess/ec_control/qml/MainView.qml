@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.ECControl 1.0
+import ec.ECControl 1.0
 
 /**
  * 控制模块：用于复刻图片左侧“设备/实验技术/开始停止”等控制区。

@@ -38,9 +38,9 @@ file(GLOB METHOD_DIAGRAMS CONFIGURE_DEPENDS
 set_source_files_properties(qml/shared/MlDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(method_library
-    URI Ms.MethodLibrary
+    URI ec.MethodLibrary
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/MethodLibrary"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/MethodLibrary"
     SOURCES
         cpp/MethodLibraryStore.h
         cpp/MethodLibraryStore.cpp

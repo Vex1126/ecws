@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.PrimaryUI 1.0
+import ec.PrimaryUI 1.0
 
 RowLayout {
     id: footerRoot

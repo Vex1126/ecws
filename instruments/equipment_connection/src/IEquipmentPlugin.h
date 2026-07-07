@@ -35,7 +35,7 @@ public:
     /// 关闭
     virtual void shutdown() = 0;
 
-    /// QML 模块 URI，供主程序加载视图，如 "Ms.MassSpectrometer"
+    /// QML 模块 URI，供主程序加载视图，如 "ec.MassSpectrometer"
     virtual QString qmlModuleUri() const = 0;
 
     /// QML 主视图组件名，如 "MainView"
@@ -51,5 +51,5 @@ public:
 
 } // namespace Ms
 
-#define IEquipmentPlugin_iid "Ms.EquipmentPlugin/1.1"
+#define IEquipmentPlugin_iid "ec.EquipmentPlugin/1.1"
 Q_DECLARE_INTERFACE(Ms::IEquipmentPlugin, IEquipmentPlugin_iid)

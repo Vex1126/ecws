@@ -1,4 +1,4 @@
-# Ensures Ms.EIS qmldir declares the C++ singleton (pyimpspec-style EisService facade).
+# Ensures ec.EIS qmldir declares the C++ singleton (pyimpspec-style EisService facade).
 if(NOT DEFINED EIS_QMLDIR OR NOT EXISTS "${EIS_QMLDIR}")
     message(FATAL_ERROR "patch_eis_qmldir: EIS_QMLDIR missing or not found: ${EIS_QMLDIR}")
 endif()

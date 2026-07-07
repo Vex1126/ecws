@@ -19,9 +19,9 @@ target_include_directories(ec_graph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(ec_graph PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(ec_graph
-    URI Ms.ECGraph
+    URI ec.ECGraph
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/ECGraph"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/ECGraph"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

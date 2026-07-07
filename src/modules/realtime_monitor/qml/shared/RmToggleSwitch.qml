@@ -1,6 +1,6 @@
 import QtQuick
 import qtbase
-import Ms.RealtimeMonitor 1.0
+import ec.RealtimeMonitor 1.0
 
 Item {
     id: root

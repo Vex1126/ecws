@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.RealtimeMonitor 1.0
+import ec.RealtimeMonitor 1.0
 
 RowLayout {
     id: root

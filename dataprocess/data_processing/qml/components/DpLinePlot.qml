@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import Ms.DataProcessing 1.0
+import ec.DataProcessing 1.0
 
 Rectangle {
     id: root

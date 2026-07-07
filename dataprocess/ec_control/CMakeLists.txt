@@ -20,9 +20,9 @@ target_include_directories(ec_control PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(ec_control PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(ec_control
-    URI Ms.ECControl
+    URI ec.ECControl
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/ECControl"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/ECControl"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

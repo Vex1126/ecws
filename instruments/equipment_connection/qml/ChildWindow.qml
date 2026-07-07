@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import Ms.EquipmentConnection 1.0
+import ec.EquipmentConnection 1.0
 import qtbase
 
 /**

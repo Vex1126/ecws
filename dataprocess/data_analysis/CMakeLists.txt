@@ -18,9 +18,9 @@ target_include_directories(data_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(data_analysis PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(data_analysis
-    URI Ms.DataAnalysis
+    URI ec.DataAnalysis
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ms/DataAnalysis"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ec/DataAnalysis"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

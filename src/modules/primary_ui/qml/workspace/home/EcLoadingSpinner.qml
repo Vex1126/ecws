@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qtbase
-import Ms.PrimaryUI 1.0
+import ec.PrimaryUI 1.0
 
 /**
  * INESA 风格加载指示器：蓝色弧线 + 可选说明文字。

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.MethodLibrary 1.0
+import ec.MethodLibrary 1.0
 
 /**
  * 实验方法库 — 对齐 doc/雷磁电化学工作站-20260609 MethodLibrary.tsx

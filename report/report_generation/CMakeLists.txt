@@ -18,9 +18,9 @@ target_include_directories(report_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/
 set_target_properties(report_generation PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(report_generation
-    URI Ms.ReportGeneration
+    URI ec.ReportGeneration
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ms/ReportGeneration"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ec/ReportGeneration"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

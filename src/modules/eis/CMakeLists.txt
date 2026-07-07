@@ -101,9 +101,9 @@ set_property(TARGET eis PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 set_source_files_properties(qml/shared/EisDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(eis
-    URI Ms.EIS
+    URI ec.EIS
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/EIS"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/EIS"
     SOURCES
         cpp/service/EisService.h
         cpp/service/EisService.cpp
@@ -151,14 +151,14 @@ if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set_property(TARGET eis PROPERTY JOB_POOL_COMPILE eis_heavy_compile)
 endif()
 
-# ecws-daemon 从 bin/Ms/EIS 加载 eis.dll；仅重建 eis 时也必须同步，不能只依赖 eisplugin POST_BUILD。
-set(_EIS_DEPLOY_DIR "${CMAKE_BINARY_DIR}/bin/Ms/EIS")
+# ecws-daemon 从 bin/ec/EIS 加载 eis.dll；仅重建 eis 时也必须同步，不能只依赖 eisplugin POST_BUILD。
+set(_EIS_DEPLOY_DIR "${CMAKE_BINARY_DIR}/bin/ec/EIS")
 add_custom_command(TARGET eis POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${_EIS_DEPLOY_DIR}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:eis>"
         "${_EIS_DEPLOY_DIR}/$<TARGET_FILE_NAME:eis>"
-    COMMENT "Sync eis.dll into Ms/EIS for runtime plugin loading"
+    COMMENT "Sync eis.dll into ec/EIS for runtime plugin loading"
 )
 
 if(TARGET eisplugin)
@@ -189,7 +189,7 @@ if(TARGET eisplugin)
             COMMENT "Deploy pyimpspec bridge script (dev/CI)"
         )
     endif()
-    # deploy-check / 子进程从 Ms/EIS 目录加载插件时需能解析 MinGW 运行时
+    # deploy-check / 子进程从 ec/EIS 目录加载插件时需能解析 MinGW 运行时
     if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         get_filename_component(_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
         foreach(_mingw_runtime IN ITEMS libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll winpthread-1.dll)

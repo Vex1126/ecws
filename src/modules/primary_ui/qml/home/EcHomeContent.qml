@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.PrimaryUI 1.0
+import ec.PrimaryUI 1.0
 
 Item {
     id: root
 
-    /// 子模块 MainView 按需 Loader 加载，避免登录进主壳时一次性 link 全部 Ms.* 插件导致崩溃。
+    /// 子模块 MainView 按需 Loader 加载，避免登录进主壳时一次性 link 全部 ec.* 插件导致崩溃。
     readonly property string _moduleBaseUrl: typeof msApplicationDirUrl !== "undefined" ? msApplicationDirUrl + "Ms/" : ""
     readonly property string _globalSettingsUrl: _moduleBaseUrl + "GlobalSetting/qml/MainView.qml"
     readonly property string _methodLibraryUrl: _moduleBaseUrl + "MethodLibrary/qml/MainView.qml"
@@ -130,17 +130,17 @@ Item {
     }
 
     Component.onCompleted: {
-        console.warn("[Ms.PrimaryUI] EcHomeContent ready")
+        console.warn("[ec.PrimaryUI] EcHomeContent ready")
         root.reloadDashboardData()
     }
 
-    /** 全应用 Ms.EIS 缺失时仅告警一次（不影响首页与其它模块） */
+    /** 全应用 ec.EIS 缺失时仅告警一次（不影响首页与其它模块） */
     property bool _eisModuleWarnEmitted: false
     function warnEisModuleOnce(message) {
         if (_eisModuleWarnEmitted)
             return
         _eisModuleWarnEmitted = true
-        console.warn("[Ms.EIS]", message)
+        console.warn("[ec.EIS]", message)
     }
 
     ColumnLayout {
@@ -260,7 +260,7 @@ Item {
             source: root._globalSettingsUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] GlobalSetting MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] GlobalSetting MainView load failed:", source)
             }
             onLoaded: root._wireBackToHome(item)
         }
@@ -273,7 +273,7 @@ Item {
             source: root._methodLibraryUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] MethodLibrary MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] MethodLibrary MainView load failed:", source)
             }
             onLoaded: {
                 if (!item)
@@ -292,7 +292,7 @@ Item {
             source: root._ecControlUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] ECControl MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] ECControl MainView load failed:", source)
             }
         }
     }
@@ -304,7 +304,7 @@ Item {
             source: root._experimentsSeqUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] ExperimentsSeq MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] ExperimentsSeq MainView load failed:", source)
             }
             onLoaded: root._wireBackToHome(item)
         }
@@ -317,7 +317,7 @@ Item {
             source: root._realtimeMonitorUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] RealtimeMonitor MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] RealtimeMonitor MainView load failed:", source)
             }
             onLoaded: {
                 if (!item)
@@ -347,7 +347,7 @@ Item {
             source: root._dataProcessingUrl
             onStatusChanged: {
                 if (status === Loader.Error)
-                    console.warn("[Ms.PrimaryUI] DataProcessing MainView load failed:", source)
+                    console.warn("[ec.PrimaryUI] DataProcessing MainView load failed:", source)
             }
             onLoaded: root._wireBackToHome(item)
         }

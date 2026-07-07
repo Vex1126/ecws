@@ -456,7 +456,7 @@ ApplicationWindow {
             Loader {
                 id: primaryLoginLoader
                 anchors.fill: parent
-                source: "qrc:/qt/qml/Ms/PrimaryUI/qml/LoginView.qml"
+                source: "qrc:/qt/qml/ec/PrimaryUI/qml/LoginView.qml"
             }
 
             Connections {
@@ -618,7 +618,7 @@ ApplicationWindow {
                         id: userManagementViewComponent
                         Loader {
                             anchors.fill: parent
-                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/UserManagementPage.qml"
+                            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/UserManagementPage.qml"
                         }
                     }
 
@@ -626,7 +626,7 @@ ApplicationWindow {
                         id: systemSettingsViewComponent
                         Loader {
                             anchors.fill: parent
-                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemSettingsPage.qml"
+                            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/SystemSettingsPage.qml"
                         }
                     }
 
@@ -634,7 +634,7 @@ ApplicationWindow {
                         id: securityAuditViewComponent
                         Loader {
                             anchors.fill: parent
-                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/AuditLogPage.qml"
+                            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/AuditLogPage.qml"
                         }
                     }
 
@@ -642,7 +642,7 @@ ApplicationWindow {
                         id: systemLogsViewComponent
                         Loader {
                             anchors.fill: parent
-                            source: "qrc:/qt/qml/Ms/PrimaryUI/qml/pages/SystemLogPage.qml"
+                            source: "qrc:/qt/qml/ec/PrimaryUI/qml/pages/SystemLogPage.qml"
                         }
                     }
 
@@ -715,7 +715,7 @@ ApplicationWindow {
     Loader {
         id: closeConfirmDialogLoader
         active: rootWindow.appFlow === 2
-        source: "qrc:/qt/qml/Ms/PrimaryUI/qml/dialogs/EcExitConfirmDialog.qml"
+        source: "qrc:/qt/qml/ec/PrimaryUI/qml/dialogs/EcExitConfirmDialog.qml"
         onLoaded: {
             if (!item)
                 return

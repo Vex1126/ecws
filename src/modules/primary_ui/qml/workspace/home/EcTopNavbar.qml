@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import qtbase
-import Ms.PrimaryUI 1.0
+import ec.PrimaryUI 1.0
 
 Rectangle {
     id: root
@@ -19,7 +19,7 @@ Rectangle {
     property bool darkMode: false
     property bool userMenuOpen: false
 
-    /// 首页顶栏不 eagerly 绑定 ExperimentSequenceStore，避免进主壳时额外加载 Ms.ExperimentsSeq 插件。
+    /// 首页顶栏不 eagerly 绑定 ExperimentSequenceStore，避免进主壳时额外加载 ec.ExperimentsSeq 插件。
     property var runningSequences: []
     readonly property bool hasRunningSequences: runningSequences.length > 0
     readonly property bool multipleRunning: runningSequences.length > 1

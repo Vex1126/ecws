@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.DataAnalysis 1.0
+import ec.DataAnalysis 1.0
 
 /**
  * 数据分析 - 主视图

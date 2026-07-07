@@ -180,9 +180,9 @@ target_include_directories(equipment_can PUBLIC
 )
 
 qt_add_qml_module(equipment_connection
-    URI Ms.EquipmentConnection
+    URI ec.EquipmentConnection
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ms/EquipmentConnection"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ec/EquipmentConnection"
     SOURCES
         src/Plugin.cpp
         src/Plugin.h
@@ -374,9 +374,9 @@ add_custom_command(TARGET equipment_connectionplugin POST_BUILD
         "${CMAKE_BINARY_DIR}/bin/config/equipment.json"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_BINARY_DIR}/Ms"
-        "${CMAKE_BINARY_DIR}/bin/Ms"
+        "${CMAKE_BINARY_DIR}/bin/ec"
     COMMAND ${CMAKE_COMMAND}
-        -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/Ms/EquipmentConnection"
+        -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/ec/EquipmentConnection"
         -P "${CMAKE_SOURCE_DIR}/cmake/fix_ms_qml_module_prefer.cmake"
     COMMENT "Copy equipment config and Ms QML tree to bin"
 )

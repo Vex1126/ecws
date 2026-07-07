@@ -18,9 +18,9 @@ target_include_directories(algorithm_management PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 set_target_properties(algorithm_management PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
 qt_add_qml_module(algorithm_management
-    URI Ms.AlgorithmManagement
+    URI ec.AlgorithmManagement
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ms/AlgorithmManagement"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ec/AlgorithmManagement"
     QML_FILES
         qml/MainView.qml
         qml/components/ModulePanel.qml

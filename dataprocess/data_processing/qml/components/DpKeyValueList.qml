@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Ms.DataProcessing 1.0
+import ec.DataProcessing 1.0
 
 Column {
     id: root

@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.RealtimeMonitor 1.0
-import Ms.ExperimentsSeq 1.0
+import ec.RealtimeMonitor 1.0
+import ec.ExperimentsSeq 1.0
 
 /**
  * 实时监控主视图 — 布局与交互对齐 RealtimeMonitor.tsx。

@@ -30,9 +30,9 @@ set_source_files_properties(qml/shared/RmDialogTheme.qml PROPERTIES QT_QML_SINGL
 set_source_files_properties(qml/shared/RmStepTypeHelper.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(realtime_monitor
-    URI Ms.RealtimeMonitor
+    URI ec.RealtimeMonitor
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/RealtimeMonitor"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/RealtimeMonitor"
     SOURCES
         cpp/RealtimeMonitorStore.h
         cpp/RealtimeMonitorStore.cpp
@@ -66,7 +66,7 @@ if(TARGET realtime_monitorplugin)
     add_custom_command(TARGET realtime_monitorplugin POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:realtime_monitor>"
-            "${CMAKE_BINARY_DIR}/bin/Ms/RealtimeMonitor/$<TARGET_FILE_NAME:realtime_monitor>"
+            "${CMAKE_BINARY_DIR}/bin/ec/RealtimeMonitor/$<TARGET_FILE_NAME:realtime_monitor>"
         COMMENT "Copy librealtime_monitor next to realtime_monitorplugin.dll"
     )
 endif()

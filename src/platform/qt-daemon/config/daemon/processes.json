@@ -23,7 +23,7 @@
             "startupOrder": 2,
             "enabled": true,
             "startupDelayMs": 2000,
-            "parameter": "Ms.EquipmentConnection|ChildWindow",
+            "parameter": "ec.EquipmentConnection|ChildWindow",
             "windowVisible": false,
             "processRole": "device",
             "dependsOn": []
@@ -33,7 +33,7 @@
             "startupOrder": 3,
             "enabled": true,
             "startupDelayMs": 2000,
-            "parameter": "Ms.PrimaryUI|MainView",
+            "parameter": "ec.PrimaryUI|MainView",
             "windowVisible": true,
             "processRole": "primary",
             "dependsOn": ["device-host"]
@@ -43,7 +43,7 @@
             "startupOrder": 4,
             "enabled": true,
             "startupDelayMs": 3000,
-            "parameter": "Ms.ECControl|MainView",
+            "parameter": "ec.ECControl|MainView",
             "windowVisible": false,
             "processRole": "data",
             "dependsOn": ["device-host", "primary-host"]

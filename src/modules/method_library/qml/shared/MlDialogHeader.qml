@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.MethodLibrary 1.0
+import ec.MethodLibrary 1.0
 
 Item {
     id: headerRoot

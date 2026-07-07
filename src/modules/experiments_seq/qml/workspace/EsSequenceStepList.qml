@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qtbase
-import Ms.ExperimentsSeq 1.0
-import Ms.MethodLibrary 1.0
+import ec.ExperimentsSeq 1.0
+import ec.MethodLibrary 1.0
 
 ColumnLayout {
     id: root

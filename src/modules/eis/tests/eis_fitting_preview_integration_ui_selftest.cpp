@@ -39,7 +39,7 @@ int main(int argc, char *argv[])
     engine.addImportPath(QDir(binDir).filePath(QStringLiteral("stubs")));
     engine.addImportPath(binDir);
 
-    const QString pluginPath = QDir(binDir).filePath(QStringLiteral("Ms/EIS/eisplugin.dll"));
+    const QString pluginPath = QDir(binDir).filePath(QStringLiteral("ec/EIS/eisplugin.dll"));
     QPluginLoader pluginLoader(pluginPath);
     if (!pluginLoader.load()) {
         qWarning().noquote() << "[eis.preview.integration] failed to load" << pluginPath
@@ -52,7 +52,7 @@ int main(int argc, char *argv[])
         QCoreApplication::exit(1);
     });
 
-    engine.loadFromModule("Ms.EIS", "EisWorkspacePage");
+    engine.loadFromModule("ec.EIS", "EisWorkspacePage");
     if (engine.rootObjects().isEmpty()) {
         qWarning().noquote() << "[eis.preview.integration] failed to load EisWorkspacePage";
         return 2;

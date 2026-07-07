@@ -31,9 +31,9 @@ set_property(TARGET primary_ui PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
 set_source_files_properties(qml/shared/EcDialogTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(primary_ui
-    URI Ms.PrimaryUI
+    URI ec.PrimaryUI
     VERSION 1.0
-    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/Ms/PrimaryUI"
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/ec/PrimaryUI"
     QML_FILES
         qml/MainView.qml
         qml/LoginView.qml
@@ -73,7 +73,7 @@ if(TARGET primary_uiplugin)
     set_property(TARGET primary_uiplugin PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
     add_custom_command(TARGET primary_uiplugin POST_BUILD
         COMMAND ${CMAKE_COMMAND}
-            -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/Ms/PrimaryUI"
+            -DMODULE_DIR="${CMAKE_BINARY_DIR}/bin/ec/PrimaryUI"
             -P "${CMAKE_SOURCE_DIR}/cmake/fix_ms_qml_module_prefer.cmake"
         COMMENT "Patch PrimaryUI qmldir to prefer deployed QML files"
     )

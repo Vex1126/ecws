@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import Ms.ExperimentsSeq 1.0
-import Ms.MethodLibrary 1.0
+import ec.ExperimentsSeq 1.0
+import ec.MethodLibrary 1.0
 
 /**
  * 实验序列管理 — 对齐 doc/雷磁电化学工作站-20260609 ExperimentSequence.tsx
