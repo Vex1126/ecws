@@ -34,6 +34,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/config/brand-config.json")
 endif()
 
 set(_EC_PKG_DATA_DIR "${CMAKE_SOURCE_DIR}/installer/packages/com.mshost.core/data")
+set(_EC_PKG_DOCS_DIR "${CMAKE_SOURCE_DIR}/installer/packages/com.mshost.docs/data")
+set(_EC_USER_GUIDE "${CMAKE_SOURCE_DIR}/doc/ec-host-user-guide.md")
 
 set(_EC_MIGRATIONS_ROOT "")
 if(DEFINED BENTCHTOP_PREFIX AND EXISTS "${BENTCHTOP_PREFIX}/plugins/bentchtop")
@@ -91,6 +93,15 @@ if(TARGET daemon)
             -DMINGW_BIN_DIR="${_MINGW_BIN_DIR}"
             -P "${CMAKE_SOURCE_DIR}/cmake/prune_package_data.cmake"
     )
+    if(EXISTS "${_EC_USER_GUIDE}")
+        list(APPEND _STAGE_COMMANDS
+            COMMAND ${CMAKE_COMMAND} -E rm -rf "${_EC_PKG_DOCS_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_EC_PKG_DOCS_DIR}/doc"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${_EC_USER_GUIDE}"
+                "${_EC_PKG_DOCS_DIR}/doc/ec-host-user-guide.md"
+        )
+    endif()
     if(TARGET ec_host_app_icon)
         list(APPEND _STAGE_COMMANDS
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -149,7 +160,28 @@ if(MINGW OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     endforeach()
 endif()
 
-set(CPACK_COMPONENTS_ALL runtime)
+set(_EC_INSTALLER_COMPONENTS runtime)
+if(EXISTS "${_EC_USER_GUIDE}")
+    install(FILES "${_EC_USER_GUIDE}"
+        DESTINATION doc
+        COMPONENT documentation
+    )
+    list(APPEND _EC_INSTALLER_COMPONENTS documentation)
+else()
+    message(WARNING "Optional documentation component skipped: ${_EC_USER_GUIDE} not found")
+endif()
+
+set(CPACK_COMPONENTS_ALL ${_EC_INSTALLER_COMPONENTS})
+
+set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME "主程序")
+set(CPACK_COMPONENT_RUNTIME_DESCRIPTION "电化学工作站主程序及全部运行时模块")
+set(CPACK_COMPONENT_RUNTIME_REQUIRED TRUE)
+
+if("documentation" IN_LIST _EC_INSTALLER_COMPONENTS)
+    set(CPACK_COMPONENT_DOCUMENTATION_DISPLAY_NAME "文档")
+    set(CPACK_COMPONENT_DOCUMENTATION_DESCRIPTION "用户使用说明（doc/ec-host-user-guide.md）")
+    set(CPACK_COMPONENT_DOCUMENTATION_REQUIRED FALSE)
+endif()
 
 include(InstallRequiredSystemLibraries)
 
@@ -181,6 +213,16 @@ set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
 set(CPACK_PACKAGE_EXECUTABLES "${EC_HOST_DAEMON_EXE_NAME};${EC_HOST_APP_NAME}")
 set(CPACK_CREATE_DESKTOP_LINKS "${EC_HOST_DAEMON_EXE_NAME}")
 set(CPACK_NSIS_MENU_LINKS "${EC_HOST_DAEMON_EXE_NAME}.exe" "${EC_HOST_APP_NAME}")
+# CPACK_CREATE_DESKTOP_LINKS gates desktop shortcuts on Install Options Field 5, but that
+# page is not initialized when CPACK_NSIS_MODIFY_PATH is OFF (see CPack NSIS .onInit).
+# Always create/remove the desktop shortcut. Use single quotes so CPackConfig.cmake can
+# re-parse the value (nested double quotes break the string and become NSIS comments).
+set(CPACK_NSIS_CREATE_ICONS_EXTRA
+    "CreateShortCut '$DESKTOP\\${EC_HOST_APP_NAME}.lnk' '$INSTDIR\\${EC_HOST_DAEMON_EXE_NAME}.exe' '' '$INSTDIR\\app.ico' 0"
+)
+set(CPACK_NSIS_DELETE_ICONS_EXTRA
+    "Delete '$DESKTOP\\${EC_HOST_APP_NAME}.lnk'"
+)
 
 if(TARGET ec_host_app_icon)
     # NSIS File on Windows requires native backslash paths (forward slashes fail).

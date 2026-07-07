@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package>
+  <DisplayName>文档</DisplayName>
+  <Description>电化学工作站用户使用说明（doc/ec-host-user-guide.md）</Description>
+  <Version>3.2.1</Version>
+  <ReleaseDate>2026-07-06</ReleaseDate>
+  <Default>false</Default>
+  <ForcedInstallation>false</ForcedInstallation>
+  <Dependencies>com.mshost.core</Dependencies>
+</Package>

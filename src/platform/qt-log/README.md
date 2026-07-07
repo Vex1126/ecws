@@ -132,8 +132,8 @@ gcc -I<include路径> main.c -L<lib路径> -lLoggerDll -Wl,-rpath,<lib路径>
 
 ```ini
 [Logger]
-logDir=C:/logs/spectrometer      # 日志目录
-logBaseName=spectrometer         # 文件基础名
+logDir=C:/logs/ecws              # 日志目录
+logBaseName=ecws                 # 文件基础名；daemon 会按进程名覆盖
 maxFileSize=104857600            # 单文件 100MB
 maxFileCount=20                  # 保留 20 个文件
 queueSize=10000                  # 队列最大 10000 条

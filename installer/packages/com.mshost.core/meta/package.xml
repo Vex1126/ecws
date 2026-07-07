@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <Package>
-  <DisplayName>电化学工作站</DisplayName>
-  <Description>电化学工作站主机软件（ecws-daemon 及全部运行时模块）</Description>
+  <DisplayName>主程序</DisplayName>
+  <Description>电化学工作站主程序（ecws-daemon 及全部运行时模块）</Description>
   <Version>3.2.1</Version>
   <ReleaseDate>2026-06-22</ReleaseDate>
   <Default>true</Default>

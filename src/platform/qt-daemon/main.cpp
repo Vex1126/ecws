@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include <QCoreApplication>
+#include <QIcon>
 #include <QObject>
 #include <QDir>
 #include <QFileInfo>
@@ -29,6 +30,17 @@
 // 全局Supervisor指针，用于信号处理
 static Supervisor* g_supervisor = nullptr;
 
+static void applyApplicationIcon(QGuiApplication& app)
+{
+    const QString iconPath =
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("app.ico"));
+    if (!QFileInfo::exists(iconPath))
+        return;
+    const QIcon icon(iconPath);
+    if (!icon.isNull())
+        app.setWindowIcon(icon);
+}
+
 static void daemonTerminateHandler()
 {
     fprintf(stderr, "[DAEMON] std::terminate() called - uncaught exception or noexcept violation\n");
@@ -44,7 +56,16 @@ static void bootstrapProcessLogger(const QString& processName)
         fflush(stderr);
         return;
     }
-    Q_UNUSED(processName);
+    const QString baseName = processName.trimmed().isEmpty()
+        ? QStringLiteral("ecws")
+        : processName.trimmed();
+    const QByteArray baseNameUtf8 = baseName.toUtf8();
+    const int nameResult = Logger_SetLogBaseName(baseNameUtf8.constData());
+    if (nameResult != LOGGER_OK) {
+        fprintf(stderr, "[DAEMON] Logger_SetLogBaseName(%s) failed: %d\n",
+                baseNameUtf8.constData(), nameResult);
+        fflush(stderr);
+    }
 }
 
 // 信号处理函数
@@ -312,6 +333,7 @@ int main(int argc, char *argv[])
         app.setApplicationName(DaemonIdentityLoader::loadFromAppDir().executableBasename);
         app.setOrganizationName(QStringLiteral("INESA"));
         app.setOrganizationDomain(QStringLiteral("inesa.com"));
+        applyApplicationIcon(app);
 
         bootstrapProcessLogger(childName);
         AppI18n::installTranslators(&app, AppI18n::resolvedLocale());
@@ -388,6 +410,7 @@ int main(int argc, char *argv[])
     app.setApplicationName(DaemonIdentityLoader::loadFromAppDir().executableBasename);
     app.setOrganizationName(QStringLiteral("INESA"));
     app.setOrganizationDomain(QStringLiteral("inesa.com"));
+    applyApplicationIcon(app);
     /* 须在 QGuiApplication 之后取 pid；带 pid 便于与 slave 交错输出时判断 moveToThread 来源 */
     fprintf(stderr, "[DAEMON] Starting master/slave daemon (pid=%lld)...\n",
             static_cast<long long>(app.applicationPid()));

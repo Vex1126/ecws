@@ -58,6 +58,12 @@ def load_local_env(repo_root: Path | None = None) -> None:
     if not env_path.is_file():
         return
 
+    locked_keys = {
+        key.strip()
+        for key in os.environ.get("EC_HOST_LOCKED_ENV_KEYS", "").split(os.pathsep)
+        if key.strip()
+    }
+
     text = env_path.read_text(encoding="utf-8-sig")
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -68,6 +74,8 @@ def load_local_env(repo_root: Path | None = None) -> None:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip()
+        if key in locked_keys and key in os.environ:
+            continue
         if key == "PATH_ADD":
             prepend = [p for p in value.split(os.pathsep) if p.strip()]
             os.environ["PATH"] = _merge_path_add(prepend, os.environ.get("PATH", ""))

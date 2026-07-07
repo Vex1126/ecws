@@ -82,6 +82,12 @@ LOGGERDLL_EXPORT int Logger_SetLogDirectory(const char* utf8Path);
 LOGGERDLL_EXPORT int Logger_GetLogDirectory(char* outBuf, size_t outBufSize);
 
 /**
+ * @brief 运行时切换日志文件基础名（线程安全；刷盘后关闭当前文件，后续写入新文件）
+ * @param utf8BaseName 文件基础名（UTF-8），非法文件名字符会被替换为下划线
+ */
+LOGGERDLL_EXPORT int Logger_SetLogBaseName(const char* utf8BaseName);
+
+/**
  * @brief 将当前 logDir 写回 \<applicationDir\>/config/logger.conf（仅覆盖 [Logger] logDir）
  */
 LOGGERDLL_EXPORT int Logger_PersistLogDirectoryToConfigFile(void);
