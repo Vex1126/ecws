@@ -28,7 +28,7 @@ Rectangle {
     border.width: 1
 
     readonly property var columns: [
-        { key: "hidden", title: qsTr("Mask"), width: 48, tip: qsTr("勾选后该数据点会从图、检验和拟合中排除（参考 DearEIS mask 行为）。") },
+        { key: "hidden", title: qsTr("Mask"), width: 48, tip: qsTr("勾选后该数据点会从图、检验和拟合中排除。") },
         { key: "index", title: qsTr("索引"), width: 52, tip: qsTr("数据点序号（0 起始）。") },
         { key: "freq", title: qsTr("f (Hz)"), width: 88, tip: qsTr("激励频率，单位 Hz。") },
         { key: "re", title: qsTr("Re(Z) (Ω)"), width: 96, tip: qsTr("阻抗实部 Re(Z)，单位 Ω。") },
@@ -133,7 +133,7 @@ Rectangle {
                                 HoverHandler { id: maskCellHover }
                                 ToolTip.visible: maskCellHover.hovered
                                 ToolTip.delay: 400
-                                ToolTip.text: qsTr("勾选后该点从图、检验和拟合中排除（DearEIS mask）。")
+                                ToolTip.text: qsTr("勾选后该点从图、检验和拟合中排除。")
                                 CheckBox {
                                     id: rowMaskCheck
                                     anchors.centerIn: parent

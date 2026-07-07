@@ -141,6 +141,24 @@ public:
     Q_INVOKABLE bool renameDataSet(const QString &uuid, const QString &label);
     Q_INVOKABLE bool toggleDataPoint(int index, bool hidden);
     Q_INVOKABLE bool applyDataSetMask(const QVariantMap &maskByIndex);
+    Q_INVOKABLE bool applyDataSetMaskForUuid(const QString &uuid, const QVariantMap &maskByIndex);
+    /** DearEIS Process menu — data set preprocessing. */
+    Q_INVOKABLE bool dataSetsShareFrequencies(const QStringList &uuids) const;
+    Q_INVOKABLE QVariantList dataSetUuidsCompatibleWith(const QString &targetUuid) const;
+    Q_INVOKABLE QVariantList fitResultsForDataSet(const QString &dataUuid) const;
+    Q_INVOKABLE QVariantList previewAverageDataSets(const QStringList &uuids) const;
+    Q_INVOKABLE QVariantList previewParallelImpedance(const QString &uuid,
+                                                      const QVariantMap &options) const;
+    Q_INVOKABLE QVariantList previewSubtractImpedance(const QString &uuid,
+                                                      const QVariantMap &options) const;
+    Q_INVOKABLE bool averageDataSets(const QStringList &uuids, const QString &label);
+    Q_INVOKABLE bool copyDataSetMaskFrom(const QString &targetUuid, const QString &sourceUuid);
+    Q_INVOKABLE bool toggleDataSetMaskRange(const QString &uuid, int fromIndex, int toIndex,
+                                            bool excludeAll, bool includeAll);
+    Q_INVOKABLE bool interpolateDataSet(const QString &uuid, const QVariantMap &options);
+    Q_INVOKABLE bool addParallelImpedanceToDataSet(const QString &uuid, const QVariantMap &options);
+    Q_INVOKABLE bool subtractImpedanceFromDataSet(const QString &uuid, const QVariantMap &options);
+    Q_INVOKABLE QVariantList spectrumRowsForDataSetUuid(const QString &uuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForDataSet(const QString &uuid) const;
     Q_INVOKABLE QVariantList spectrumRowsForSimulation(const QString &simulationUuid) const;
     Q_INVOKABLE QVariantList spectrumMarkerRowsForSimulation(const QString &simulationUuid) const;
@@ -211,6 +229,7 @@ private:
     static QVariantList rowsFromDataSet(const EisDataSet &ds);
     static EisFitSettingsDto fitSettingsFromMap(const QVariantMap &map);
     static EisSimulationSettingsDto simulationSettingsFromMap(const QVariantMap &map);
+    bool commitProcessedDataSet(const EisDataSet &ds, bool selectNew = true);
 
     EisCircuitEditor m_circuitEditor{this};
     EisProject m_project;

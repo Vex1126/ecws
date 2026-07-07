@@ -49,6 +49,7 @@ Item {
     readonly property bool plotDataReady: (root.simulationRows || []).length > 0
     /** Default on after Execute — matches fitting/simulation mockups. */
     property bool showPlotLegend: false
+    property real defaultNoisePct: 0
 
     /** CDC string driving EisCircuitPreview (mirrors simulationSettings.cdc). */
     property string circuitPreviewCdcText: simulationSettings.basic_cdc
@@ -212,9 +213,10 @@ Item {
     function openLoadAsDataSetDialog() {
         if (!activeSimulationResult || !activeSimulationResult.uuid)
             return
-        noisePctField.text = "0"
+        noisePctField.text = String(root.defaultNoisePct)
         noiseDialog.open()
         noisePctField.forceActiveFocus()
+        noisePctField.selectAll()
     }
 
     function formatNum(n, digits) {
@@ -283,26 +285,62 @@ Item {
         parent: root
         anchors.centerIn: parent
         modal: true
-        title: qsTr("加载仿真为数据集")
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: {
+        title: qsTr("添加噪声")
+        standardButtons: Dialog.NoButton
+        onClosed: noisePctField.focus = false
+
+        function acceptNoise() {
             var noise = Number(noisePctField.text)
             if (!isFinite(noise) || noise < 0)
                 noise = 0
             noise = Math.min(100, noise)
+            root.defaultNoisePct = noise
             root.loadSimulationAsDataSetRequested(String(root.activeSimulationResult.uuid), noise)
+            close()
         }
 
         ColumnLayout {
-            width: 280
-            spacing: 8
-            Label { text: qsTr("噪声标准差（% × |Z|）") }
+            width: 300
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    text: qsTr("噪声标准差")
+                    font.pixelSize: 12
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    text: qsTr("% × |Z|")
+                    font.pixelSize: 12
+                    color: Theme.textSecondary
+                }
+            }
+
             TextField {
                 id: noisePctField
                 Layout.fillWidth: true
+                implicitHeight: root.formControlHeight
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                validator: DoubleValidator { bottom: 0; top: 100 }
-                onAccepted: noiseDialog.accept()
+                validator: DoubleValidator { bottom: 0; top: 100; decimals: 6 }
+                placeholderText: "0"
+                onAccepted: noiseDialog.acceptNoise()
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                color: Theme.textSecondary
+                text: qsTr("在阻抗实部与虚部上分别加入均值为 0、标准差为 % × |Z| 的高斯噪声；0 表示不加噪声。")
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("继续")
+                highlighted: true
+                onClicked: noiseDialog.acceptNoise()
             }
         }
     }

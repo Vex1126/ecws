@@ -32,8 +32,12 @@ Item {
         property int panelHeight: 0
         default property alias content: cardBody.data
         Layout.fillWidth: true
-        Layout.preferredHeight: panelHeight > 0 ? panelHeight : (cardBody.implicitHeight + 24)
-        Layout.minimumHeight: panelHeight > 0 ? panelHeight - 16 : implicitHeight
+
+        readonly property int bodyHeight: cardBody.implicitHeight + 24
+        implicitHeight: panelHeight > 0 ? panelHeight : bodyHeight
+        Layout.preferredHeight: implicitHeight
+        Layout.minimumHeight: implicitHeight
+
         radius: Theme.radiusSmall
         color: "#F8FAFD"
         border.color: "#E2E8F0"
@@ -41,8 +45,12 @@ Item {
 
         ColumnLayout {
             id: cardBody
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 12
+            width: parent.width - 24
+            anchors.bottom: card.panelHeight > 0 ? parent.bottom : undefined
             spacing: 10
 
             Label {
@@ -80,14 +88,24 @@ Item {
                 border.color: "#DCE3EB"
                 border.width: 1
 
-                ScrollView {
+                Flickable {
+                    id: simSidebarFlick
                     anchors.fill: parent
                     anchors.margins: 12
                     clip: true
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: simSidebarColumn.implicitHeight + 20
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: simSidebarFlick.contentHeight > simSidebarFlick.height
+                                ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    }
 
                     ColumnLayout {
-                        width: parent.width
+                        id: simSidebarColumn
+                        width: simSidebarFlick.width
                         spacing: 12
 
                         SectionCard {
@@ -307,7 +325,11 @@ Item {
                                     implicitHeight: host.formControlHeight
                                     topPadding: 0
                                     bottomPadding: 0
-                                    model: host.dataSetComboLabels()
+                                    model: {
+                                        var labels = host.dataSetComboLabels()
+                                        return labels.length > 0 ? labels : [qsTr("（未加载）")]
+                                    }
+                                    enabled: (host.dataSetSummaries || []).length > 0
                                     currentIndex: Math.max(0, host.activeDatasetIndex())
                                     onActivated: {
                                         var summaries = host.dataSetSummaries || []
@@ -388,7 +410,6 @@ Item {
 
                         SectionCard {
                             title: qsTr("参数")
-                            implicitHeight: Math.max(120, paramHeader.height + paramList.contentHeight + 36)
 
                             ColumnLayout {
                                 spacing: 0
@@ -530,7 +551,7 @@ Item {
                             }
                         }
 
-                        Item { Layout.preferredHeight: 4 }
+                        Item { Layout.preferredHeight: 20 }
                     }
                 }
             }

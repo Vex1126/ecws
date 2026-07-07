@@ -61,6 +61,10 @@ public:
     static QVector<double> logFrequencies(double minHz, double maxHz, int numPerDecade);
     static void randlesImpedance(const QVector<double> &freq, double rs, double rct, double c,
                                  QVector<double> *reOut, QVector<double> *imOut);
+
+    /** DearEIS load_simulation_as_data_set — optional noise (% × |Z|) on Re/Im independently. */
+    static EisDataSet dataSetFromSimulation(const QVariantMap &simulation, double noisePct = 0.0,
+                                            QString *errorOut = nullptr, quint32 noiseSeed = 0);
 };
 
 } // namespace Ms

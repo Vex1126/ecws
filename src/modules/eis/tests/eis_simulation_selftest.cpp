@@ -133,7 +133,7 @@ void testRandlesDefaultSimulation()
         ++g_failures;
     }
 
-    const EisSimulationPlotRows replot =
+    const Ms::EisSimulationPlotRows replot =
         Ms::EisEngine::computeSimulationPlotRows(result);
     if (!replot.ok || replot.lineRows.size() < 100) {
         std::fprintf(stderr, "[simulate-randles-replot] dense replot failed rows=%d\n",

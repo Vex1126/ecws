@@ -67,28 +67,27 @@ void EisService::applySimulationSettings(const QVariantMap &settings)
 
 bool EisService::loadSimulationAsDataSet(const QString &simulationUuid, double noisePct)
 {
-    Q_UNUSED(noisePct)
     for (const QVariant &v : m_project.simulations()) {
         const QVariantMap sim = v.toMap();
         if (sim.value(QStringLiteral("uuid")).toString() != simulationUuid)
             continue;
-        const QVariantList fList = sim.value(QStringLiteral("frequencies")).toList();
-        const QVariantList reList = sim.value(QStringLiteral("real_impedances")).toList();
-        const QVariantList imList = sim.value(QStringLiteral("imaginary_impedances")).toList();
-        QVector<double> f, re, im;
-        for (const QVariant &x : fList)
-            f.append(x.toDouble());
-        for (const QVariant &x : reList)
-            re.append(x.toDouble());
-        for (const QVariant &x : imList)
-            im.append(x.toDouble());
-        EisDataSet ds = EisDataSet::fromSpectrumArrays(f, re, im,
-                                                     QStringLiteral("Simulation %1").arg(simulationUuid.left(8)));
+
+        QString err;
+        const EisDataSet ds = EisEngine::dataSetFromSimulation(sim, noisePct, &err);
+        if (!ds.isValid()) {
+            setLastError(err.isEmpty() ? QStringLiteral("Could not load simulation as data set")
+                                       : err);
+            return false;
+        }
+
         m_project.addDataSet(ds);
         emit dataSetsChanged();
         setActiveDataSetUuid(ds.uuid);
+        setLastError({});
         return true;
     }
+
+    setLastError(QStringLiteral("Simulation result not found"));
     return false;
 }
 
