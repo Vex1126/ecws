@@ -26,7 +26,8 @@ EisCircuitGraphCore::RebuildResult EisCircuitGraphCore::rebuildCdc()
     bool circuitValid = true;
     QString statusMessage = QStringLiteral("OK");
 
-    walkNodes(kWeId, stack, visited, pending, statusMessage, circuitValid);
+    QHash<QString, int> labelCounters;
+    walkNodes(kWeId, stack, visited, pending, statusMessage, circuitValid, &labelCounters);
 
     for (Node &n : m_nodes) {
         if (n.kind == NodeKind::Element || n.kind == NodeKind::Container) {
@@ -116,6 +117,17 @@ QVariantMap EisCircuitGraphCore::previewLayoutFromCdc(const QString &cdc, QStrin
     if (!core.loadFromCdc(cdc, errorOut))
         return {};
 
+    {
+        QStringList stack;
+        QSet<int> visited;
+        QSet<int> pending;
+        QString statusMessage;
+        bool circuitValid = true;
+        QHash<QString, int> labelCounters;
+        core.walkNodes(EisCircuitGraphCore::kWeId, stack, visited, pending, statusMessage,
+                       circuitValid, &labelCounters);
+    }
+
     QVariantList nodeList;
     for (const Node &n : core.nodes()) {
         QVariantMap m;
@@ -144,6 +156,7 @@ QVariantMap EisCircuitGraphCore::previewLayoutFromCdc(const QString &cdc, QStrin
         m.insert(QStringLiteral("kind"),
                  n.kind == NodeKind::We ? QStringLiteral("we")
                  : n.kind == NodeKind::CeRe ? QStringLiteral("cere")
+                 : n.kind == NodeKind::Dummy ? QStringLiteral("dummy")
                  : n.kind == NodeKind::Container ? QStringLiteral("container")
                                                  : QStringLiteral("element"));
         m.insert(QStringLiteral("x"), n.pos.x());

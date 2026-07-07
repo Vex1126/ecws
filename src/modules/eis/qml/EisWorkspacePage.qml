@@ -57,6 +57,13 @@ Item {
         return -1
     }
 
+    function openProcessAverage() { processDialogs.openAverage() }
+    function openProcessInterpolate() { processDialogs.openInterpolate() }
+    function openProcessParallel() { processDialogs.openParallel() }
+    function openProcessSubtract() { processDialogs.openSubtract() }
+    function openProcessTogglePoints() { processDialogs.openTogglePoints() }
+    function openProcessCopyMask() { processDialogs.openCopyMask() }
+
     Component {
         id: datasetPageComponent
         EisDatasetPage {
@@ -74,6 +81,26 @@ Item {
             onPointMaskToggled: function(index, hidden) {
                 EisService.toggleDataPoint(index, hidden)
             }
+            onProcessAverageRequested: root.openProcessAverage()
+            onProcessInterpolateRequested: root.openProcessInterpolate()
+            onProcessParallelRequested: root.openProcessParallel()
+            onProcessSubtractRequested: root.openProcessSubtract()
+            onTogglePointsRequested: root.openProcessTogglePoints()
+            onCopyMaskRequested: root.openProcessCopyMask()
+        }
+    }
+
+    EisDataSetProcessDialogs {
+        id: processDialogs
+        popupParent: root
+        dataSetSummaries: root._cachedDataSetSummaries
+        targetUuid: EisService.activeDataSetUuid
+    }
+
+    Connections {
+        target: EisService
+        function onDataSetsChanged() {
+            root.refreshDatasetPageCaches()
         }
     }
 
@@ -420,6 +447,9 @@ Item {
                 EisService.applyFitSettings(settings)
                 root.refreshFitPageCaches(true)
             }
+            onCopyOutputRequested: function(outputIndex) {
+                EisService.copyFitSimOutputToClipboard(outputIndex, true)
+            }
         }
     }
 
@@ -451,6 +481,9 @@ Item {
                     root.refreshDatasetPageCaches()
                     root.refreshSimulationPageCaches()
                 }
+            }
+            onCopyOutputRequested: function(outputIndex) {
+                EisService.copyFitSimOutputToClipboard(outputIndex, false)
             }
         }
     }

@@ -3,6 +3,7 @@
 #include "EisCdcAst.h"
 #include "EisCircuitGraphCore.h"
 
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -11,6 +12,27 @@ namespace EisGraphDetail {
 
 QList<int> orderedOutputIds(const EisCircuitGraphCore::Node &node);
 bool isPassthroughDummy(const EisCircuitGraphCore::Node *node);
+
+/** DearEIS / pyimpspec: display name is {symbol}_{index} or {symbol}_{userLabel}. */
+inline QString formatElementDisplayLabel(const QString &symbol, const QString &userLabel, int index)
+{
+    const QString suffix = userLabel.isEmpty() ? QString::number(index) : userLabel;
+    return symbol + QLatin1Char('_') + suffix;
+}
+
+inline void assignElementDisplayLabel(EisCircuitGraphCore::Node *node, QHash<QString, int> *counters)
+{
+    if (!node || !counters)
+        return;
+    QString sym = node->symbol;
+    if (sym.isEmpty())
+        sym = node->label;
+    if (sym.isEmpty() || sym == QLatin1String("Ctr") || sym == QLatin1String("Dummy"))
+        return;
+    const int idx = ++(*counters)[sym];
+    node->label = formatElementDisplayLabel(sym, node->userLabel, idx);
+}
+
 void closeBracketedParallelBranch(QStringList &stack, int stackLen);
 EisCdcAst expandCompositeShorthand(const EisCdcAst &ast);
 EisCdcAst unwrapSingletonParallel(const EisCdcAst &ast);

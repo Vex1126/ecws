@@ -6,7 +6,7 @@ using namespace EisGraphDetail;
 
 void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &visited,
                                     QSet<int> &pending, QString &statusMessage,
-                                    bool &circuitValid)
+                                    bool &circuitValid, QHash<QString, int> *labelCounters)
 {
     const Node *node = findNode(nodeId);
     if (!node)
@@ -35,7 +35,7 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
             return;
         }
         stack.append(QStringLiteral("["));
-        walkWeFanOut(node, stack, visited, pending, statusMessage, circuitValid);
+        walkWeFanOut(node, stack, visited, pending, statusMessage, circuitValid, labelCounters);
         return;
     }
 
@@ -55,7 +55,8 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
     }
 
     if (node->kind == NodeKind::Container) {
-        walkContainerNode(nodeId, node, stack, visited, pending, statusMessage, circuitValid);
+        walkContainerNode(nodeId, node, stack, visited, pending, statusMessage, circuitValid,
+                          labelCounters);
         return;
     }
 
@@ -63,6 +64,10 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
         if (awaitMultiInputJoin(nodeId, node, stack, visited, pending))
             return;
         visited.insert(nodeId);
+        if (labelCounters) {
+            if (Node *mut = findNode(nodeId))
+                assignElementDisplayLabel(mut, labelCounters);
+        }
         if (numOut <= 0) {
             statusMessage = QStringLiteral("%1 is missing a connection!").arg(node->label);
             circuitValid = false;
@@ -71,7 +76,7 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
             return;
         }
         stack.append(node->symbol + node->extendedSuffix);
-        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid);
+        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid, labelCounters);
         return;
     }
 
@@ -81,7 +86,8 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
             visited.insert(nodeId);
             stack.append(QStringLiteral("("));
             for (int outId : orderedOutputIds(*node))
-                walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+                walkNodes(outId, stack, visited, pending, statusMessage, circuitValid,
+                          labelCounters);
             if (!circuitValid)
                 return;
             stack.append(QStringLiteral(")"));
@@ -97,7 +103,7 @@ void EisCircuitGraphCore::walkNodes(int nodeId, QStringList &stack, QSet<int> &v
         if (awaitMultiInputJoin(nodeId, node, stack, visited, pending))
             return;
         visited.insert(nodeId);
-        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid);
+        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid, labelCounters);
     }
 }
 

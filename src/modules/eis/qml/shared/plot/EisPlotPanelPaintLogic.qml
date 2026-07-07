@@ -349,6 +349,8 @@ QtObject {
         var overlayPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayRows)
         var overlayMarkerPts = panel.dataLogic.visiblePointsSortedByFreq(panel.overlayMarkerRows)
         var resPts = kind === "residuals" ? panel.dataLogic.residualPoints() : []
+        // DearEIS: dataset tab connects points; fitting/simulation data are markers-only.
+        var dataDrawLine = panel.dataSetMode
         if (!pts.length && !overlayPts.length && !overlayMarkerPts.length && !resPts.length) {
             panel._inPaint = false
             return
@@ -385,9 +387,9 @@ QtObject {
             drawSeriesXY(ctx, s1.xs, s1.ys, colorFit, colorFit, true, false)
         } else if (kind === "bode") {
             var b0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, b0.xs, b0.ys, colorData, colorData, false, panel.fittingMode)
+            drawSeriesXY(ctx, b0.xs, b0.ys, colorData, colorData, dataDrawLine, panel.fittingMode)
             var b1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, b1.xs, b1.ys, colorPhaseData, colorPhaseData, false, panel.fittingMode)
+            drawSeriesXY(ctx, b1.xs, b1.ys, colorPhaseData, colorPhaseData, dataDrawLine, panel.fittingMode)
             var bm0 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
             drawSeriesXY(ctx, bm0.xs, bm0.ys, colorFit, colorFit, false, panel.fittingMode)
             var bm1 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
@@ -398,9 +400,9 @@ QtObject {
             drawSeriesXY(ctx, bs1.xs, bs1.ys, colorPhaseFit, colorPhaseFit, true, false, false, 1.2)
         } else if (kind === "impedance") {
             var i0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-            drawSeriesXY(ctx, i0.xs, i0.ys, colorData, colorData, false, panel.fittingMode)
+            drawSeriesXY(ctx, i0.xs, i0.ys, colorData, colorData, dataDrawLine, panel.fittingMode)
             var i1 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
-            drawSeriesXY(ctx, i1.xs, i1.ys, colorPhaseData, colorPhaseData, false, panel.fittingMode)
+            drawSeriesXY(ctx, i1.xs, i1.ys, colorPhaseData, colorPhaseData, dataDrawLine, panel.fittingMode)
             var im0 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
             drawSeriesXY(ctx, im0.xs, im0.ys, colorFit, colorFit, false, panel.fittingMode)
             var im1 = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, true)
@@ -412,7 +414,7 @@ QtObject {
         } else {
             if (pts.length > 0) {
                 var n0 = seriesXY(pts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)
-                drawSeriesXY(ctx, n0.xs, n0.ys, colorData, colorData, false, panel.fittingMode)
+                drawSeriesXY(ctx, n0.xs, n0.ys, colorData, colorData, dataDrawLine, panel.fittingMode)
             }
             if (overlayMarkerPts.length > 0) {
                 var nm = seriesXY(overlayMarkerPts, kind, false, padL, w, padT, h, minX, maxX, minY1, maxY1, minY2, maxY2, false)

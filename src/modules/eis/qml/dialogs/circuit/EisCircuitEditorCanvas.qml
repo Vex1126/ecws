@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import qtbase
 import ec.EIS 1.0
+import "../../shared/EisCircuitWirePaint.js" as WirePaint
 
 /**
  * DearEIS node_editor: draggable nodes, link output → input ports.
@@ -136,13 +137,13 @@ Item {
         return nodePosY + nodeHeaderHeight + nodeFooterHeight / 2
     }
 
-    function portCenter(node, isOutput) {
+    function portCenter(node, isOutput, yOffset) {
         if (!node)
             return { x: 0, y: 0 }
         var pos = root.nodePosition(node)
         return {
             x: pos.x + (isOutput ? root.nodeWidth : 0),
-            y: root.portCenterY(pos.y)
+            y: root.portCenterY(pos.y) + (yOffset || 0)
         }
     }
 
@@ -247,29 +248,13 @@ Item {
         return { x: pt.x, y: pt.y }
     }
 
-    function wireCurveOffset(p1, p2) {
-        var dx = p2.x - p1.x
-        var absDx = Math.abs(dx)
-        var absDy = Math.abs(p2.y - p1.y)
-        return Math.max(22 * uiScale, absDx * 0.5, absDy * 0.4)
+    function paintWire(ctx, p1, p2, color, lineWidth) {
+        WirePaint.paintWire(ctx, p1, p2, color, lineWidth, root.uiScale)
     }
 
-    function paintWire(ctx, p1, p2, color, lineWidth) {
-        if (!p1 || !p2)
-            return
-        var dx = p2.x - p1.x
-        var dy = p2.y - p1.y
-        if (Math.sqrt(dx * dx + dy * dy) <= 0.5)
-            return
-        var offset = wireCurveOffset(p1, p2)
-        ctx.beginPath()
-        ctx.moveTo(p1.x, p1.y)
-        ctx.bezierCurveTo(p1.x + offset, p1.y, p2.x - offset, p2.y, p2.x, p2.y)
-        ctx.strokeStyle = color
-        ctx.lineWidth = lineWidth
-        ctx.lineCap = "round"
-        ctx.lineJoin = "round"
-        ctx.stroke()
+    function buildPortOffsets(links, portSpread) {
+        var spread = (portSpread !== undefined) ? portSpread : (root.nodeFooterHeight * 0.7)
+        return WirePaint.buildPortOffsets(links, spread)
     }
 
     function recomputeContentSize() {

@@ -24,6 +24,8 @@ public:
     struct Node {
         int id = 0;
         QString label;
+        /** Optional user suffix (DearEIS element label); display is symbol_userLabel or symbol_N. */
+        QString userLabel;
         QString symbol;
         QString innerCdc;
         QString extendedSuffix;
@@ -74,15 +76,19 @@ private:
     void autoWireSingleSeriesElement(int middleNodeId);
     int generateNodesFromCdcAst(const EisCdcAst &root);
     void walkNodes(int nodeId, QStringList &stack, QSet<int> &visited, QSet<int> &pending,
-                   QString &statusMessage, bool &circuitValid);
+                   QString &statusMessage, bool &circuitValid,
+                   QHash<QString, int> *labelCounters = nullptr);
     bool awaitMultiInputJoin(int nodeId, const Node *node, QStringList &stack, QSet<int> &visited,
                              QSet<int> &pending, bool appendCloseParen = true);
     void walkWeFanOut(const Node *node, QStringList &stack, QSet<int> &visited, QSet<int> &pending,
-                      QString &statusMessage, bool &circuitValid);
+                      QString &statusMessage, bool &circuitValid,
+                      QHash<QString, int> *labelCounters = nullptr);
     void walkOutputFanOut(const Node *node, QStringList &stack, QSet<int> &visited,
-                          QSet<int> &pending, QString &statusMessage, bool &circuitValid);
+                          QSet<int> &pending, QString &statusMessage, bool &circuitValid,
+                          QHash<QString, int> *labelCounters = nullptr);
     void walkContainerNode(int nodeId, const Node *node, QStringList &stack, QSet<int> &visited,
-                           QSet<int> &pending, QString &statusMessage, bool &circuitValid);
+                           QSet<int> &pending, QString &statusMessage, bool &circuitValid,
+                           QHash<QString, int> *labelCounters = nullptr);
 
     void markGraphEdited();
 

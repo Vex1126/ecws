@@ -6,7 +6,8 @@ using namespace EisGraphDetail;
 
 void EisCircuitGraphCore::walkContainerNode(int nodeId, const Node *node, QStringList &stack,
                                             QSet<int> &visited, QSet<int> &pending,
-                                            QString &statusMessage, bool &circuitValid)
+                                            QString &statusMessage, bool &circuitValid,
+                                            QHash<QString, int> *labelCounters)
 {
     const int numOut = node->outputs.size();
     if (awaitMultiInputJoin(nodeId, node, stack, visited, pending))
@@ -21,8 +22,13 @@ void EisCircuitGraphCore::walkContainerNode(int nodeId, const Node *node, QStrin
     }
     QString userToken;
     if (userContainerToken(node, &userToken)) {
+        if (labelCounters) {
+            if (Node *mut = findNode(nodeId))
+                assignElementDisplayLabel(mut, labelCounters);
+        }
         stack.append(userToken);
-        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid);
+        walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid,
+                         labelCounters);
         return;
     }
     QString innerText = node->innerCdc.trimmed();
@@ -46,7 +52,7 @@ void EisCircuitGraphCore::walkContainerNode(int nodeId, const Node *node, QStrin
     stack.append(QStringLiteral("("));
     stack.append(block);
     stack.append(QStringLiteral(")"));
-    walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid);
+    walkOutputFanOut(node, stack, visited, pending, statusMessage, circuitValid, labelCounters);
 }
 
 } // namespace Ms

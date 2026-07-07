@@ -28,13 +28,13 @@ Rectangle {
     border.width: 1
 
     readonly property var columns: [
-        { key: "hidden", title: qsTr("Mask"), width: 48 },
-        { key: "index", title: qsTr("索引"), width: 52 },
-        { key: "freq", title: qsTr("f (Hz)"), width: 88 },
-        { key: "re", title: qsTr("Re(Z) (Ω)"), width: 96 },
-        { key: "negIm", title: qsTr("-Im(Z) (Ω)"), width: 96 },
-        { key: "mod", title: qsTr("Mod(Z) (Ω)"), width: 96 },
-        { key: "negPhase", title: qsTr("-Phase(Z) (°)"), width: 110 }
+        { key: "hidden", title: qsTr("Mask"), width: 48, tip: qsTr("勾选后该数据点会从图、检验和拟合中排除。") },
+        { key: "index", title: qsTr("索引"), width: 52, tip: qsTr("数据点序号（0 起始）。") },
+        { key: "freq", title: qsTr("f (Hz)"), width: 88, tip: qsTr("激励频率，单位 Hz。") },
+        { key: "re", title: qsTr("Re(Z) (Ω)"), width: 96, tip: qsTr("阻抗实部 Re(Z)，单位 Ω。") },
+        { key: "negIm", title: qsTr("-Im(Z) (Ω)"), width: 96, tip: qsTr("阻抗虚部取负 -Im(Z)，单位 Ω。DearEIS 习惯将 Nyquist 图画在 -Im(Z) 上。") },
+        { key: "mod", title: qsTr("Mod(Z) (Ω)"), width: 96, tip: qsTr("阻抗模值 |Z| = √(Re²+Im²)，单位 Ω。") },
+        { key: "negPhase", title: qsTr("-Phase(Z) (°)"), width: 110, tip: qsTr("相位取负 -Phase(Z)，单位度（°）。") }
     ]
     readonly property int tableWidth: 48 + 52 + 88 + 96 + 96 + 96 + 110
 
@@ -71,6 +71,8 @@ Rectangle {
                             color: "transparent"
                             border.width: 0
 
+                            HoverHandler { id: headerHover }
+
                             Label {
                                 anchors.centerIn: parent
                                 text: modelData.title
@@ -78,6 +80,10 @@ Rectangle {
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
                             }
+
+                            ToolTip.visible: headerHover.hovered
+                            ToolTip.delay: 300
+                            ToolTip.text: modelData.tip || ""
 
                             Rectangle {
                                 anchors.right: parent.right
@@ -124,6 +130,10 @@ Rectangle {
                             Item {
                                 width: 48
                                 height: parent.height
+                                HoverHandler { id: maskCellHover }
+                                ToolTip.visible: maskCellHover.hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("勾选后该点从图、检验和拟合中排除。")
                                 CheckBox {
                                     id: rowMaskCheck
                                     anchors.centerIn: parent

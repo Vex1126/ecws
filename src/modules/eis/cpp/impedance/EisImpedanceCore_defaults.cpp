@@ -115,7 +115,7 @@ void applyDefaultsForSymbol(const QString &symbol, QHash<QString, double> *value
 QString nextElementName(const QString &symbol, QHash<QString, int> *counters)
 {
     const int n = ++(*counters)[symbol];
-    return symbol + QString::number(n);
+    return symbol + QLatin1Char('_') + QString::number(n);
 }
 
 void collectElements(const EisCdcAst &node, QHash<QString, int> *counters,

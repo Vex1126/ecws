@@ -13,6 +13,7 @@ QVariantList EisCircuitEditor::nodes() const
         QVariantMap m;
         m.insert(QStringLiteral("id"), n.id);
         m.insert(QStringLiteral("label"), n.label);
+        m.insert(QStringLiteral("userLabel"), n.userLabel);
         m.insert(QStringLiteral("symbol"), n.symbol);
         m.insert(QStringLiteral("x"), n.pos.x());
         m.insert(QStringLiteral("y"), n.pos.y());

@@ -30,10 +30,15 @@ Item {
 
     signal loadRequested(var paths)
     signal deleteRequested(string uuid)
-    signal processRequested(string uuid)
     signal dataSetSelected(string uuid)
     signal labelEdited(string uuid, string label)
     signal pointMaskToggled(int index, bool hidden)
+    signal processAverageRequested()
+    signal processInterpolateRequested()
+    signal processParallelRequested()
+    signal processSubtractRequested()
+    signal togglePointsRequested()
+    signal copyMaskRequested()
 
     property int activeDatasetIndex: {
         for (var i = 0; i < dataSetSummaries.length; ++i) {
@@ -127,11 +132,18 @@ Item {
         anchors.fill: parent
         color: Theme.inesaHomeContentBg
 
-        SplitView {
-            id: datasetSplit
+        ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 20
-            orientation: Qt.Horizontal
+            spacing: 8
+
+            SplitView {
+                id: datasetSplit
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.topMargin: 20
+                orientation: Qt.Horizontal
 
             handle: Rectangle {
                 implicitWidth: 8
@@ -195,6 +207,10 @@ Item {
                                             text: qsTr("数据集")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: dsLabelHover }
+                                            ToolTip.visible: dsLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("当前可用的数据集列表，切换后表格、图表与后续拟合/仿真均使用此数据集。")
                                         }
                                         ComboBox {
                                             Layout.fillWidth: true
@@ -216,6 +232,10 @@ Item {
                                             text: qsTr("标签")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: labelLabelHover }
+                                            ToolTip.visible: labelLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("数据集的显示名称，仅影响界面展示，不影响文件或拟合结果。")
                                         }
                                         TextField {
                                             id: labelField
@@ -239,6 +259,10 @@ Item {
                                             text: qsTr("路径")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: pathLabelHover }
+                                            ToolTip.visible: pathLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("数据集文件的来源路径，只读字段。")
                                         }
                                         TextField {
                                             Layout.fillWidth: true
@@ -267,6 +291,10 @@ Item {
                                         text: qsTr("加载")
                                         implicitHeight: root.formControlHeight
                                         enabled: !root.busy
+                                        HoverHandler { id: loadBtnHover }
+                                        ToolTip.visible: loadBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("选择一个或多个数据文件（.csv / .json / .idf / .ids）导入为数据集。")
                                         onClicked: loadDataDialog.open()
                                     }
                                     Button {
@@ -274,14 +302,60 @@ Item {
                                         text: qsTr("删除")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
+                                        HoverHandler { id: deleteBtnHover }
+                                        ToolTip.visible: deleteBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("删除当前选中的数据集（不会删除原始文件）。")
                                         onClicked: root.deleteRequested(root.activeDataSetUuid)
                                     }
                                     Button {
+                                        id: processButton
                                         Layout.preferredWidth: root.actionButtonWidth
                                         text: qsTr("处理")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
-                                        onClicked: root.processRequested(root.activeDataSetUuid)
+                                               && root.dataSetSummaries.length > 0
+                                        HoverHandler { id: processBtnHover }
+                                        ToolTip.visible: processBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("预处理：平均、插值、并联、减去、切换数据点、复制掩码。")
+                                        onClicked: processMenu.open(processButton)
+                                    }
+
+                                    Menu {
+                                        id: processMenu
+                                        MenuItem {
+                                            text: qsTr("平均…")
+                                            enabled: root.dataSetSummaries.length >= 2
+                                            onTriggered: root.processAverageRequested()
+                                        }
+                                        MenuItem {
+                                            text: qsTr("插值…")
+                                            enabled: root.activeDataSetUuid.length > 0
+                                            onTriggered: root.processInterpolateRequested()
+                                        }
+                                        MenuItem {
+                                            text: qsTr("并联…")
+                                            enabled: root.activeDataSetUuid.length > 0
+                                            onTriggered: root.processParallelRequested()
+                                        }
+                                        MenuItem {
+                                            text: qsTr("减去…")
+                                            enabled: root.activeDataSetUuid.length > 0
+                                            onTriggered: root.processSubtractRequested()
+                                        }
+                                        MenuSeparator {}
+                                        MenuItem {
+                                            text: qsTr("切换数据点…")
+                                            enabled: root.activeDataSetUuid.length > 0
+                                            onTriggered: root.togglePointsRequested()
+                                        }
+                                        MenuItem {
+                                            text: qsTr("复制掩码…")
+                                            enabled: root.activeDataSetUuid.length > 0
+                                                    && root.dataSetSummaries.length > 1
+                                            onTriggered: root.copyMaskRequested()
+                                        }
                                     }
                                     Item { Layout.fillHeight: true }
                                 }
@@ -341,6 +415,22 @@ Item {
                 }
             }
         }
-    }
 
+        EisHowToUseFooter {
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.bottomMargin: 12
+            title: qsTr("如何使用：数据集")
+            bullets: [
+                qsTr("点击「加载」选择 .csv / .json / .idf / .ids 数据文件；加载后左侧表格列出每个频率点的 f、Re(Z)、-Im(Z)、Mod(Z)、-Phase(Z)。"),
+                qsTr("在「数据集」下拉中切换不同数据集，「标签」可编辑数据集显示名，「路径」显示文件来源。"),
+                qsTr("「Mask」列勾选某个点后，该点会从右侧 Nyquist / Bode / 实部&虚部 图中消失，也会排除出后续拟合与检验。"),
+                qsTr("「处理 → 切换数据点」可批量翻转某段索引范围内各点的掩码（已掩码变显示，未掩码变排除）；「复制掩码」可从其他数据集复制掩码。"),
+                qsTr("鼠标悬停在 Nyquist 图上时，可显示最近数据点的频率值（需勾选「显示频率」）。"),
+                qsTr("「删除」移除当前数据集；「处理」对该数据集执行预处理操作。")
+            ]
+        }
+        }
+    }
 }

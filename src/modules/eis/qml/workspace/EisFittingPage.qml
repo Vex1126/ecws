@@ -46,12 +46,7 @@ Item {
     readonly property int fitSettingsPanelHeight: 268
     readonly property int cdcEditButtonWidth: 50
     readonly property int circuitPreviewHeight: 220
-    readonly property var outputLabels: [
-        qsTr("CDC - 基础"),
-        qsTr("CDC - 扩展"),
-        qsTr("SymPy - 表达式"),
-        qsTr("LaTeX - 公式")
-    ]
+    readonly property var outputLabels: EisService.fitSimOutputLabels(true)
     readonly property var methodLabels: [
         qsTr("自动 (LM)"), qsTr("Levenberg-Marquardt"),
         qsTr("最小二乘 (LM)"), qsTr("BFGS (LM)")
@@ -228,16 +223,13 @@ Item {
 
     /** DearEIS select_fit_result: circuit_preview.update(parse_cdc(fit.settings.cdc)). */
     function updateCircuitPreviewCdcText() {
-        if (root.activeFitUuid.length > 0 && root.activeFitResult && root.activeFitResult.cdc
-                && String(root.activeFitResult.cdc).length > 0) {
-            circuitPreviewCdcText = String(root.activeFitResult.cdc)
+        if (root.activeFitUuid.length > 0 && root.activeFitResult && root.activeFitResult.settings
+                && root.activeFitResult.settings.cdc
+                && String(root.activeFitResult.settings.cdc).length > 0) {
+            circuitPreviewCdcText = String(root.activeFitResult.settings.cdc)
             return
         }
-        var fitCdc = ""
-        if (EisService.circuitPreviewCdc && EisService.circuitPreviewCdc.length > 0
-                && root.activeFitUuid.length > 0)
-            fitCdc = EisService.circuitPreviewCdc
-        circuitPreviewCdcText = fitCdc.length > 0 ? fitCdc : (fitSettings.cdc || "")
+        circuitPreviewCdcText = fitSettings.cdc || ""
     }
 
     function syncFitComboIndexOnly() { tableLogic.syncFitComboIndexOnly() }
@@ -409,18 +401,41 @@ Item {
         anchors.fill: parent
         color: Theme.inesaHomeContentBg
 
-        RowLayout {
+        ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
-            spacing: 16
+            spacing: 8
 
-            EisFittingSidebar {
-                id: fittingSidebar
-                host: root
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.topMargin: 16
+                spacing: 16
+
+                EisFittingSidebar {
+                    id: fittingSidebar
+                    host: root
+                }
+
+                EisFittingPlotSection {
+                    host: root
+                }
             }
 
-            EisFittingPlotSection {
-                host: root
+            EisHowToUseFooter {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.bottomMargin: 12
+                title: qsTr("如何使用：拟合")
+                bullets: [
+                    qsTr("在「电路」输入 CDC 表达式（如 R(RQ)(RQ)），或点「编辑」打开电路编辑器拖拽搭建。"),
+                    qsTr("选择「方法」（自动 / LM / 最小二乘 / BFGS）与「权重」（自动 / 比例 / 模值 / 均匀 / Boukamp）。"),
+                    qsTr("点「执行」对当前数据集拟合；图中「数据」散点 + 「拟合」曲线 + 残差页可切换查看。"),
+                    qsTr("在「数据集」下拉切换数据集，「结果」下拉切换不同拟合结果，「输出」可复制 CDC / SymPy / LaTeX。"),
+                    qsTr("「最大函数求值次数」「超时」用于限制迭代；数据集中 Mask 勾选的点会从拟合中排除。")
+                ]
             }
         }
     }

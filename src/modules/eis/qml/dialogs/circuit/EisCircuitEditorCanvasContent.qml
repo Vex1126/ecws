@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qtbase
+import "../../shared/EisCircuitWirePaint.js" as WirePaint
 
 Item {
     id: contentRoot
@@ -43,7 +44,7 @@ Item {
                 }
             }
 
-            // --- committed links + preview wire (smooth bezier curves) ---
+            // --- committed links + preview wire (orthogonal links with rounded corners) ---
             Canvas {
                 id: linksCanvas
                 z: 1
@@ -59,15 +60,24 @@ Item {
                     var links = host.displayLinks
                     var wireColor = host.darkTheme ? "#9ca3af" : host.accentColor
                     var lineW = host.wireWidth
-                    for (var i = 0; i < links.length; ++i) {
-                        var fromNode = host.findNodeById(links[i].from)
-                        var toNode = host.findNodeById(links[i].to)
-                        host.paintWire(ctx,
-                                       host.portCenter(fromNode, true),
-                                       host.portCenter(toNode, false),
-                                       wireColor,
-                                       lineW)
-                    }
+                    WirePaint.paintEdgeList(
+                        ctx,
+                        links,
+                        function(id) {
+                            var n = host.findNodeById(id)
+                            if (!n)
+                                return null
+                            var pos = host.nodePosition(n)
+                            return { x: pos.x, y: pos.y, kind: n.kind, label: n.label }
+                        },
+                        function(nodeY) { return host.portCenterY(nodeY) },
+                        host.nodeWidth,
+                        host.nodeFooterHeight * 0.7,
+                        wireColor,
+                        lineW,
+                        host.uiScale,
+                        4,
+                        false)
                     if (host.wiringActive && host.linkFromId !== 0) {
                         var previewFrom = host.findNodeById(host.linkFromId)
                         host.paintWire(ctx,
@@ -194,11 +204,17 @@ Item {
                                 width: parent.width - 4
                                 horizontalAlignment: Text.AlignHCenter
                                 text: {
-                                    if (modelData.kind === "container" && modelData.innerCdc) {
-                                        var inner = modelData.innerCdc
-                                        if (inner.length > 0 && inner[0] === "[")
-                                            inner = inner.substring(1, inner.length - 1)
-                                        return inner.length > 0 ? ("Ctr\n" + inner) : "Ctr"
+                                    if (modelData.kind === "container") {
+                                        var sym = modelData.symbol || ""
+                                        if (sym.length > 0 && sym !== "Ctr")
+                                            return modelData.label || sym
+                                        if (modelData.innerCdc) {
+                                            var inner = modelData.innerCdc
+                                            if (inner.length > 0 && inner[0] === "[")
+                                                inner = inner.substring(1, inner.length - 1)
+                                            return inner.length > 0 ? ("Ctr\n" + inner) : "Ctr"
+                                        }
+                                        return "Ctr"
                                     }
                                     return modelData.label || ""
                                 }
@@ -418,6 +434,19 @@ Item {
                 }
             }
 
+        }
+
+        // 空电路时显示完整使用说明（参考 DearEIS clear_node_window(add_info=True)）
+        Label {
+            anchors.centerIn: parent
+            visible: !host.wiringActive
+                     && (!host.editor.nodes || host.editor.nodes.length === 0)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Theme.fontSizeSmall || 12
+            color: host.darkTheme ? "#9ca3af" : (Theme.textSecondary || "#64748B")
+            text: qsTr("画布为空 — 如何使用电路编辑器\n\n• 切到左侧「元件」标签，点元件按钮或拖拽到画布添加节点\n• 或在下方 CDC 输入框直接输入 CDC 表达式（如 R(RQ)）点 Parse\n• WE / CE+RE 终端会自动出现，无需手动添加\n• 连线：右侧黄点（输出）拖到目标左侧黄点（输入）\n• 选中节点后可在「节点」标签编辑标签 / 删除节点 / 断开连线")
+            width: parent.width - 60
         }
 
         Label {

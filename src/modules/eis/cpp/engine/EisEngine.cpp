@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 using namespace Ms::EisEngineDetail;
 
@@ -165,6 +166,120 @@ bool EisEngine::validateCdc(const QString &cdc, QString *errorOut)
 {
     return EisCircuitValidator::validate(cdc, errorOut);
 }
+
+namespace {
+
+bool appendSpectrumRow(const QVariantMap &row, QVector<double> *f, QVector<double> *re,
+                       QVector<double> *im)
+{
+    if (!row.contains(QStringLiteral("freq")))
+        return false;
+    f->append(row.value(QStringLiteral("freq")).toDouble());
+    re->append(row.value(QStringLiteral("re")).toDouble());
+    const double imag = row.contains(QStringLiteral("im"))
+                                ? row.value(QStringLiteral("im")).toDouble()
+                                : -row.value(QStringLiteral("negIm")).toDouble();
+    im->append(imag);
+    return true;
+}
+
+bool spectrumArraysFromSimulation(const QVariantMap &sim, QVector<double> *f, QVector<double> *re,
+                                  QVector<double> *im, QString *errorOut)
+{
+    const QVariantList fList = sim.value(QStringLiteral("frequencies")).toList();
+    const QVariantList reList = sim.value(QStringLiteral("real_impedances")).toList();
+    const QVariantList imList = sim.value(QStringLiteral("imaginary_impedances")).toList();
+    if (!fList.isEmpty() && fList.size() == reList.size() && fList.size() == imList.size()) {
+        for (int i = 0; i < fList.size(); ++i) {
+            f->append(fList.at(i).toDouble());
+            re->append(reList.at(i).toDouble());
+            im->append(imList.at(i).toDouble());
+        }
+        return !f->isEmpty();
+    }
+
+    const QVariantList markers = sim.value(QStringLiteral("marker_rows")).toList();
+    if (!markers.isEmpty()) {
+        for (const QVariant &v : markers) {
+            if (!appendSpectrumRow(v.toMap(), f, re, im))
+                return false;
+        }
+        return !f->isEmpty();
+    }
+
+    const EisSimulationPlotRows plot = EisEngine::computeSimulationPlotRows(sim, errorOut);
+    if (!plot.ok || plot.markerRows.isEmpty())
+        return false;
+    for (const QVariant &v : plot.markerRows) {
+        if (!appendSpectrumRow(v.toMap(), f, re, im))
+            return false;
+    }
+    return !f->isEmpty();
+}
+
+QString simulationDataSetLabel(const QVariantMap &sim)
+{
+    const QVariantMap settings = sim.value(QStringLiteral("settings")).toMap();
+    QString cdc = settings.value(QStringLiteral("basic_cdc")).toString().trimmed();
+    if (cdc.isEmpty())
+        cdc = settings.value(QStringLiteral("cdc")).toString().trimmed();
+    if (cdc.isEmpty())
+        cdc = sim.value(QStringLiteral("cdc")).toString().trimmed();
+    if (cdc.startsWith(QLatin1Char('[')) && cdc.endsWith(QLatin1Char(']')))
+        cdc = cdc.mid(1, cdc.size() - 2);
+
+    const qint64 ts = sim.value(QStringLiteral("timestamp")).toLongLong();
+    const QString tsStr = ts > 0
+                                  ? QDateTime::fromSecsSinceEpoch(ts).toString(
+                                        QStringLiteral("yyyy-MM-dd hh:mm:ss"))
+                                  : sim.value(QStringLiteral("timestamp")).toString();
+
+    if (!cdc.isEmpty() && !tsStr.isEmpty())
+        return cdc + QStringLiteral(" (") + tsStr + QLatin1Char(')');
+    if (!cdc.isEmpty())
+        return cdc;
+    return QStringLiteral("Simulation");
+}
+
+void applyImpedanceNoise(QVector<double> *re, QVector<double> *im, double noisePct,
+                         std::mt19937 *rng)
+{
+    noisePct = std::max(0.0, noisePct);
+    if (noisePct <= 0.0 || !re || !im || re->size() != im->size())
+        return;
+
+    for (int i = 0; i < re->size(); ++i) {
+        const double mod = std::hypot(re->at(i), im->at(i));
+        const double sd = noisePct / 100.0 * mod;
+        if (sd <= 0.0)
+            continue;
+        std::normal_distribution<double> dist(0.0, sd);
+        (*re)[i] += dist(*rng);
+        (*im)[i] += dist(*rng);
+    }
+}
+
+} // namespace
+
+EisDataSet EisEngine::dataSetFromSimulation(const QVariantMap &simulation, double noisePct,
+                                            QString *errorOut, quint32 noiseSeed)
+{
+    QVector<double> f, re, im;
+    if (!spectrumArraysFromSimulation(simulation, &f, &re, &im, errorOut)) {
+        if (errorOut && errorOut->isEmpty())
+            *errorOut = QStringLiteral("Simulation has no spectrum data");
+        return {};
+    }
+
+    noisePct = std::max(0.0, std::min(100.0, noisePct));
+    if (noisePct > 0.0) {
+        std::mt19937 gen(noiseSeed != 0 ? noiseSeed : std::random_device{}());
+        applyImpedanceNoise(&re, &im, noisePct, &gen);
+    }
+
+    return EisDataSet::fromSpectrumArrays(f, re, im, simulationDataSetLabel(simulation));
+}
+
 QVariantMap EisEngine::simulateSpectrum(const EisSimulationSettingsDto &settings, QString *errorOut)
 {
     if (!validateCdc(settings.cdc, errorOut))

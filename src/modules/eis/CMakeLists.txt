@@ -57,6 +57,7 @@ add_library(eis SHARED
 
 target_link_libraries(eis PRIVATE
     Qt6::Core
+    Qt6::Gui
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickDialogs2
@@ -116,12 +117,14 @@ qt_add_qml_module(eis
         qml/shared/EisDialogSeparator.qml
         qml/shared/EisSpectrumTable.qml
         qml/shared/EisPlotPanel.qml
+        qml/shared/EisHowToUseFooter.qml
         qml/shared/plot/EisPlotPanelAxisLogic.qml
         qml/shared/plot/EisPlotPanelPaintLogic.qml
         qml/shared/plot/EisPlotPanelDataLogic.qml
         qml/shared/plot/EisPlotCanvasArea.qml
         qml/shared/EisUnderlineTabBar.qml
         qml/shared/EisCircuitPreview.qml
+        qml/shared/EisCircuitWirePaint.js
         qml/shared/EisCircuitEditorStyle.qml
         qml/shared/EisCircuitEditorButton.qml
         qml/workspace/EisWorkspaceContent.qml
@@ -142,6 +145,8 @@ qt_add_qml_module(eis
         qml/dialogs/circuit/EisCircuitEditorCanvas.qml
         qml/dialogs/circuit/EisCircuitEditorCanvasContent.qml
         qml/dialogs/circuit/EisCircuitEditorParametersPanel.qml
+        qml/dialogs/dataset/EisDataSetProcessPopup.qml
+        qml/dialogs/dataset/EisDataSetProcessDialogs.qml
 )
 
 # libeis 含 qmlcache 生成的大体积 .cpp；MinGW 并行编译时易 OOM，且需 big-obj
@@ -454,6 +459,32 @@ set_target_properties(eis_simulation_selftest PROPERTIES
 target_link_libraries(eis_simulation_selftest PRIVATE eis)
 target_include_directories(eis_simulation_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
 add_test(NAME eis_simulation_selftest COMMAND eis_simulation_selftest)
+
+add_executable(eis_dataset_process_selftest
+    tests/eis_dataset_process_selftest.cpp
+    cpp/domain/EisDataSet.cpp
+    cpp/engine/EisDataSetProcessor.cpp
+    cpp/impedance/EisImpedanceCore.cpp
+    cpp/impedance/EisImpedanceCore_primitives.cpp
+    cpp/impedance/EisImpedanceCore_tlm.cpp
+    cpp/impedance/EisImpedanceCore_parse.cpp
+    cpp/impedance/EisImpedanceCore_defaults.cpp
+    cpp/impedance/EisImpedanceCore_parameters.cpp
+    cpp/impedance/EisImpedanceCore_parameters_rows.cpp
+    cpp/impedance/EisImpedanceCore_eval.cpp
+    cpp/impedance/EisImpedanceCore_eval_impedance.cpp
+    cpp/circuit/EisCdcAst.cpp
+    cpp/circuit/EisCdcAst_parse.cpp
+    cpp/circuit/EisElementRegistry.cpp
+)
+set_target_properties(eis_dataset_process_selftest PROPERTIES
+    AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+target_link_libraries(eis_dataset_process_selftest PRIVATE Qt6::Core)
+target_include_directories(eis_dataset_process_selftest PRIVATE ${_EIS_CPP_INCLUDE_DIRS})
+add_test(NAME eis_dataset_process_selftest COMMAND eis_dataset_process_selftest)
+set_tests_properties(eis_dataset_process_selftest PROPERTIES ENVIRONMENT "${_EIS_GOLDEN_ENV}")
 
 if(_EIS_HAS_CERES)
     add_executable(eis_ceres_fit_selftest

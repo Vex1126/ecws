@@ -25,7 +25,7 @@ bool EisCircuitGraphCore::awaitMultiInputJoin(int nodeId, const Node *node, QStr
 
 void EisCircuitGraphCore::walkWeFanOut(const Node *node, QStringList &stack, QSet<int> &visited,
                                        QSet<int> &pending, QString &statusMessage,
-                                       bool &circuitValid)
+                                       bool &circuitValid, QHash<QString, int> *labelCounters)
 {
     const int numOut = node->outputs.size();
     if (numOut > 1) {
@@ -34,7 +34,7 @@ void EisCircuitGraphCore::walkWeFanOut(const Node *node, QStringList &stack, QSe
         for (int outId : orderedOutputIds(*node)) {
             stack.append(QStringLiteral("["));
             const int stackLen = stack.size();
-            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid, labelCounters);
             if (!circuitValid)
                 return;
             closeBracketedParallelBranch(stack, stackLen);
@@ -43,22 +43,23 @@ void EisCircuitGraphCore::walkWeFanOut(const Node *node, QStringList &stack, QSe
             if (tmpPending.contains(ident))
                 continue;
             pending.remove(ident);
-            walkNodes(ident, stack, visited, pending, statusMessage, circuitValid);
+            walkNodes(ident, stack, visited, pending, statusMessage, circuitValid, labelCounters);
         }
         return;
     }
     for (int outId : orderedOutputIds(*node))
-        walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+        walkNodes(outId, stack, visited, pending, statusMessage, circuitValid, labelCounters);
 }
 
 void EisCircuitGraphCore::walkOutputFanOut(const Node *node, QStringList &stack,
                                            QSet<int> &visited, QSet<int> &pending,
-                                           QString &statusMessage, bool &circuitValid)
+                                           QString &statusMessage, bool &circuitValid,
+                                           QHash<QString, int> *labelCounters)
 {
     const int numOut = node->outputs.size();
     if (numOut <= 1) {
         for (int outId : orderedOutputIds(*node))
-            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid, labelCounters);
         return;
     }
 
@@ -74,14 +75,14 @@ void EisCircuitGraphCore::walkOutputFanOut(const Node *node, QStringList &stack,
     for (int outId : outIds) {
         const Node *outNode = findNode(outId);
         if (isPassthroughDummy(outNode)) {
-            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+            walkNodes(outId, stack, visited, pending, statusMessage, circuitValid, labelCounters);
             if (!circuitValid)
                 return;
             continue;
         }
         stack.append(QStringLiteral("["));
         const int stackLen = stack.size();
-        walkNodes(outId, stack, visited, pending, statusMessage, circuitValid);
+        walkNodes(outId, stack, visited, pending, statusMessage, circuitValid, labelCounters);
         if (!circuitValid)
             return;
         closeBracketedParallelBranch(stack, stackLen);
@@ -92,7 +93,7 @@ void EisCircuitGraphCore::walkOutputFanOut(const Node *node, QStringList &stack,
         if (tmpPending.contains(ident))
             continue;
         pending.remove(ident);
-        walkNodes(ident, stack, visited, pending, statusMessage, circuitValid);
+        walkNodes(ident, stack, visited, pending, statusMessage, circuitValid, labelCounters);
     }
 }
 

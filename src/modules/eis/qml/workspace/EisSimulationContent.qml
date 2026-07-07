@@ -32,8 +32,12 @@ Item {
         property int panelHeight: 0
         default property alias content: cardBody.data
         Layout.fillWidth: true
-        Layout.preferredHeight: panelHeight > 0 ? panelHeight : (cardBody.implicitHeight + 24)
-        Layout.minimumHeight: panelHeight > 0 ? panelHeight - 16 : implicitHeight
+
+        readonly property int bodyHeight: cardBody.implicitHeight + 24
+        implicitHeight: panelHeight > 0 ? panelHeight : bodyHeight
+        Layout.preferredHeight: implicitHeight
+        Layout.minimumHeight: implicitHeight
+
         radius: Theme.radiusSmall
         color: "#F8FAFD"
         border.color: "#E2E8F0"
@@ -41,8 +45,12 @@ Item {
 
         ColumnLayout {
             id: cardBody
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 12
+            width: parent.width - 24
+            anchors.bottom: card.panelHeight > 0 ? parent.bottom : undefined
             spacing: 10
 
             Label {
@@ -59,10 +67,17 @@ Item {
         anchors.fill: parent
         color: Theme.inesaHomeContentBg
 
-        RowLayout {
+        ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 20
-            spacing: 20
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.topMargin: 20
+                spacing: 20
 
             Rectangle {
                 Layout.preferredWidth: host.sidebarWidth
@@ -73,14 +88,24 @@ Item {
                 border.color: "#DCE3EB"
                 border.width: 1
 
-                ScrollView {
+                Flickable {
+                    id: simSidebarFlick
                     anchors.fill: parent
                     anchors.margins: 12
                     clip: true
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: simSidebarColumn.implicitHeight + 20
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: simSidebarFlick.contentHeight > simSidebarFlick.height
+                                ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    }
 
                     ColumnLayout {
-                        width: parent.width
+                        id: simSidebarColumn
+                        width: simSidebarFlick.width
                         spacing: 12
 
                         SectionCard {
@@ -93,7 +118,15 @@ Item {
                                 rowSpacing: 10
                                 Layout.fillWidth: true
 
-                                Label { text: qsTr("电路"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("电路")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simCdcLabelHover }
+                                    ToolTip.visible: simCdcLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("待仿真的等效电路，使用 CDC 语法（如 R(RQ)(RQ)），或点「编辑」打开电路编辑器。")
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
@@ -101,6 +134,10 @@ Item {
                                         id: cdcField
                                         Layout.fillWidth: true
                                         placeholderText: qsTr("例如 R(RQ)(RQ)")
+                                        HoverHandler { id: simCdcFieldHover }
+                                        ToolTip.visible: simCdcFieldHover.hovered
+                                        ToolTip.delay: 600
+                                        ToolTip.text: qsTr("CDC 电路描述语法：R=电阻，C=电容，L=电感，Q=常相位元件，[ ] 为串联，( ) 为并联。")
                                         onTextChanged: {
                                             if (host._syncingSettingsFields || text === host.simulationSettings.cdc)
                                                 return
@@ -127,10 +164,22 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("最高频率 (Hz)"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("最高频率 (Hz)")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simMaxFreqLabelHover }
+                                    ToolTip.visible: simMaxFreqLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("仿真频率范围的最大值（Hz），需大于最低频率。")
+                                }
                                 LightField {
                                     id: maxFreqField
                                     inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                    HoverHandler { id: simMaxFreqFieldHover }
+                                    ToolTip.visible: simMaxFreqFieldHover.hovered
+                                    ToolTip.delay: 600
+                                    ToolTip.text: qsTr("例如 100000 表示最高 100 kHz。")
                                     onTextChanged: {
                                         if (host._syncingSettingsFields)
                                             return
@@ -144,10 +193,22 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("最低频率 (Hz)"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("最低频率 (Hz)")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simMinFreqLabelHover }
+                                    ToolTip.visible: simMinFreqLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("仿真频率范围的最小值（Hz），需小于最高频率。")
+                                }
                                 LightField {
                                     id: minFreqField
                                     inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                    HoverHandler { id: simMinFreqFieldHover }
+                                    ToolTip.visible: simMinFreqFieldHover.hovered
+                                    ToolTip.delay: 600
+                                    ToolTip.text: qsTr("例如 0.01 表示最低 10 mHz。")
                                     onTextChanged: {
                                         if (host._syncingSettingsFields)
                                             return
@@ -161,10 +222,22 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("每十倍频程点数"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("每十倍频程点数")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simPerDecLabelHover }
+                                    ToolTip.visible: simPerDecLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("每个十倍频程（decade）内的频率点数，越大曲线越密。范围 1~100。")
+                                }
                                 LightField {
                                     id: pointsPerDecadeField
                                     inputMethodHints: Qt.ImhDigitsOnly
+                                    HoverHandler { id: simPerDecFieldHover }
+                                    ToolTip.visible: simPerDecFieldHover.hovered
+                                    ToolTip.delay: 600
+                                    ToolTip.text: qsTr("例如 10 表示每个十倍频程 10 个点。")
                                     onTextChanged: {
                                         if (host._syncingSettingsFields)
                                             return
@@ -195,6 +268,10 @@ Item {
                                     text: qsTr("执行")
                                     implicitHeight: host.formControlHeight
                                     enabled: !host.busy
+                                    HoverHandler { id: simExecBtnHover }
+                                    ToolTip.visible: simExecBtnHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("按当前电路与频率设置计算仿真曲线，并叠加到右侧图表。")
                                     onClicked: {
                                         var settings = {
                                             cdc: host.simulationSettings.cdc,
@@ -212,6 +289,10 @@ Item {
                                     Layout.fillWidth: true
                                     text: qsTr("重置")
                                     implicitHeight: host.formControlHeight
+                                    HoverHandler { id: simResetBtnHover }
+                                    ToolTip.visible: simResetBtnHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("将电路与频率参数恢复为默认值。")
                                     onClicked: {
                                         host.simulationSettings = host.defaultSimulationSettings()
                                         host.syncSettingsFields()
@@ -230,13 +311,25 @@ Item {
                                 rowSpacing: 10
                                 Layout.fillWidth: true
 
-                                Label { text: qsTr("数据集"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("数据集")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simDsLabelHover }
+                                    ToolTip.visible: simDsLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("可选：选择一个真实数据集，与仿真曲线在图上对比。")
+                                }
                                 ComboBox {
                                     Layout.fillWidth: true
                                     implicitHeight: host.formControlHeight
                                     topPadding: 0
                                     bottomPadding: 0
-                                    model: host.dataSetComboLabels()
+                                    model: {
+                                        var labels = host.dataSetComboLabels()
+                                        return labels.length > 0 ? labels : [qsTr("（未加载）")]
+                                    }
+                                    enabled: (host.dataSetSummaries || []).length > 0
                                     currentIndex: Math.max(0, host.activeDatasetIndex())
                                     onActivated: {
                                         var summaries = host.dataSetSummaries || []
@@ -245,7 +338,15 @@ Item {
                                     }
                                 }
 
-                                Label { text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("结果")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simResultLabelHover }
+                                    ToolTip.visible: simResultLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("已生成的仿真结果列表，切换后右侧图表与参数表会更新。")
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
@@ -273,12 +374,42 @@ Item {
                                     }
                                 }
 
+                                Label {
+                                    text: qsTr("输出")
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 12
+                                    HoverHandler { id: simOutputLabelHover }
+                                    ToolTip.visible: simOutputLabelHover.hovered
+                                    ToolTip.delay: 300
+                                    ToolTip.text: qsTr("选择要复制的内容格式（与 DearEIS Output 一致，仿真不含 statistics 项）。")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    ComboBox {
+                                        Layout.fillWidth: true
+                                        implicitHeight: host.formControlHeight
+                                        topPadding: 0
+                                        bottomPadding: 0
+                                        model: host.outputLabels
+                                        currentIndex: host.outputComboIndex
+                                        onActivated: host.outputComboIndex = currentIndex
+                                    }
+                                    Button {
+                                        Layout.preferredWidth: host.cdcEditButtonWidth
+                                        text: qsTr("复制")
+                                        implicitHeight: host.formControlHeight
+                                        enabled: host.activeSimulationResult
+                                                 && host.activeSimulationResult.uuid !== undefined
+                                        onClicked: host.copyOutputRequested(host.outputComboIndex)
+                                    }
+                                }
+
                             }
                         }
 
                         SectionCard {
                             title: qsTr("参数")
-                            implicitHeight: Math.max(120, paramHeader.height + paramList.contentHeight + 36)
 
                             ColumnLayout {
                                 spacing: 0
@@ -400,6 +531,10 @@ Item {
                                     text: qsTr("应用设置")
                                     implicitHeight: 30
                                     enabled: Object.keys(host.activeSimulationResult).length > 0
+                                    HoverHandler { id: simApplyBtnHover }
+                                    ToolTip.visible: simApplyBtnHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("将当前仿真结果的电路与频率设置回填到上方表单，便于在此基础上再次仿真。")
                                     onClicked: host.applyActiveSimulationSettings()
                                 }
                                 Button {
@@ -407,12 +542,16 @@ Item {
                                     text: qsTr("加载为数据集")
                                     implicitHeight: 30
                                     enabled: host.simulationRows.length > 0
+                                    HoverHandler { id: simLoadAsDsBtnHover }
+                                    ToolTip.visible: simLoadAsDsBtnHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("将当前仿真结果作为新数据集载入，可指定噪声标准差（% × |Z|）。")
                                     onClicked: host.openLoadAsDataSetDialog()
                                 }
                             }
                         }
 
-                        Item { Layout.preferredHeight: 4 }
+                        Item { Layout.preferredHeight: 20 }
                     }
                 }
             }
@@ -528,6 +667,22 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+            EisHowToUseFooter {
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 12
+                title: qsTr("如何使用：仿真")
+                bullets: [
+                    qsTr("在「电路」输入框填写 CDC 表达式（例如 R(RQ)(RQ)），或点「编辑」打开电路编辑器拖拽搭建。"),
+                    qsTr("设置「最高频率 / 最低频率 / 每十倍频程点数」，仿真将按对数间隔生成频率栅格。"),
+                    qsTr("点「执行」生成仿真曲线；可在「数据集」下拉选择真实数据以与仿真对比（图中「数据」散点 + 「仿真」曲线）。"),
+                    qsTr("「加载为数据集」可将当前仿真结果（可选加噪声）作为新数据集载入，便于后续拟合。"),
+                    qsTr("参数表中列出电路各元件的参数值；设置摘要展示当前仿真配置。")
+                ]
             }
         }
     }

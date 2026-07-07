@@ -49,8 +49,16 @@ static void expectConnectedGraph(const char *id, EisCircuitGraphCore &graph)
     queue.append(EisCircuitGraphCore::kWeId);
     visited.insert(EisCircuitGraphCore::kWeId);
 
+    const auto findNodeById = [&](int id) -> const EisCircuitGraphCore::Node * {
+        for (const auto &n : graph.nodes()) {
+            if (n.id == id)
+                return &n;
+        }
+        return nullptr;
+    };
+
     const auto visit = [&](int fromId) {
-        const EisCircuitGraphCore::Node *from = graph.findNode(fromId);
+        const EisCircuitGraphCore::Node *from = findNodeById(fromId);
         if (!from)
             return;
         for (auto it = from->outputs.cbegin(); it != from->outputs.cend(); ++it) {

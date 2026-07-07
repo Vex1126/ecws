@@ -229,6 +229,39 @@ Item {
                                         Layout.fillWidth: true
                                     }
 
+                                    // 空态：无选中节点时显示完整使用说明（参考 DearEIS node_help）
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: !host.selectedNode
+                                        text: qsTr("? How to use nodes")
+                                        font.pixelSize: host.de.fontSmall
+                                        font.bold: true
+                                        color: host.de.textDim
+                                        ToolTip.text: qsTr("节点使用说明：本区域列出电路编辑器节点的操作方式，包括添加元件、连线、断开、删除、调节参数等。鼠标悬停于下方各条目可查看详细说明。")
+                                        ToolTip.visible: howToUseHover.hovered
+                                        ToolTip.delay: 200
+                                        HoverHandler {
+                                            id: howToUseHover
+                                            margin: 4
+                                        }
+                                    }
+
+                                    ScrollView {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        visible: !host.selectedNode
+                                        clip: true
+                                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                                        Label {
+                                            width: parent.availableWidth
+                                            wrapMode: Text.WordWrap
+                                            font.pixelSize: host.de.fontSmall
+                                            color: host.de.textMuted
+                                            text: qsTr("• 可用节点编辑器搭建电路，或直接在下方 CDC 输入框解析 CDC。\n• 切到「元件」标签，点按钮或拖拽元件到画布添加元件节点。\n• 连线：按住节点右侧黄点（输出）拖到目标节点左侧黄点（输入）松开；或两侧各点一次。\n• Ctrl + 点击左侧黄点可断开该输入连线。\n• 按住节点底部条可拖动节点位置；Alt+Delete 删除选中节点。\n• WE（工作电极）与 CE+RE（对电极+参比）为终端节点，不可删除。\n• 画布下方显示电路有效性状态与 Basic / Extended CDC 输出。\n• 电路有效后，「参数」标签会出现，可在其中调节各元件初值并预览阻抗响应。")
+                                        }
+                                    }
+
                                     TextField {
                                         id: nodeLabelField
                                         Layout.fillWidth: true
@@ -236,8 +269,16 @@ Item {
                                         readOnly: !host.selectedNode
                                                  || host.selectedNode.kind === "we"
                                                  || host.selectedNode.kind === "cere"
-                                        text: host.selectedNode ? (host.selectedNode.label || "") : ""
-                                        placeholderText: qsTr("Label")
+                                        text: host.selectedNode ? (host.selectedNode.userLabel || "") : ""
+                                        placeholderText: {
+                                            if (!host.selectedNode)
+                                                return qsTr("Label")
+                                            var sym = host.selectedNode.symbol || ""
+                                            var lb = host.selectedNode.label || ""
+                                            if (sym.length > 0 && lb.indexOf(sym + "_") === 0)
+                                                return lb.substring(sym.length + 1)
+                                            return lb || qsTr("Label")
+                                        }
                                         font.pixelSize: host.de.fontSmall
                                         color: host.de.text
                                         onEditingFinished: {

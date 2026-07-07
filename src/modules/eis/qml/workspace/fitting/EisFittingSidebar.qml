@@ -51,7 +51,15 @@ Rectangle {
                     rowSpacing: 10
                     Layout.fillWidth: true
 
-                    Label { text: qsTr("电路"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        text: qsTr("电路")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitCdcLabelHover }
+                        ToolTip.visible: fitCdcLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("待拟合的等效电路（CDC 语法或电路编辑器生成），例如 R(RQ)(RQ)。")
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -67,6 +75,10 @@ Rectangle {
                                 color: "#FFFFFF"
                                 border.color: "#D1D9E5"
                             }
+                            HoverHandler { id: fitCdcFieldHover }
+                            ToolTip.visible: fitCdcFieldHover.hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("CDC 语法：R=电阻，C=电容，L=电感，Q=常相位元件，[ ] 串联，( ) 并联。")
                             onTextChanged: {
                                 if (text !== host.fitSettings.cdc)
                                     host.fitSettings.cdc = text
@@ -88,12 +100,20 @@ Rectangle {
                             visible: EisService.cppCircuitEditorEnabled
                             enabled: EisService.cppCircuitEditorEnabled
                             ToolTip.visible: hovered
-                            ToolTip.text: qsTr("打开电路编辑器")
+                            ToolTip.text: qsTr("打开电路编辑器：拖拽元件节点搭建电路，自动生成 CDC。")
                             onClicked: host.showCircuitEditor()
                         }
                     }
 
-                    Label { text: qsTr("方法"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        text: qsTr("方法")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitMethodLabelHover }
+                        ToolTip.visible: fitMethodLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("拟合方法：自动（并行尝试后选最优）/ Levenberg-Marquardt / 最小二乘 / BFGS。")
+                    }
                     ComboBox {
                         Layout.fillWidth: true
                         implicitHeight: host.formControlHeight
@@ -107,7 +127,15 @@ Rectangle {
                         }
                     }
 
-                    Label { text: qsTr("权重"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        text: qsTr("权重")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitWeightLabelHover }
+                        ToolTip.visible: fitWeightLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("权重函数：自动 / 比例（∝|Z|）/ 模值 / 均匀 / Boukamp。影响残差加权方式。")
+                    }
                     ComboBox {
                         Layout.fillWidth: true
                         implicitHeight: host.formControlHeight
@@ -121,7 +149,15 @@ Rectangle {
                         }
                     }
 
-                    Label { text: qsTr("最大函数求值次数"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        text: qsTr("最大函数求值次数")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitNfevLabelHover }
+                        ToolTip.visible: fitNfevLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("拟合迭代的最大函数求值次数，0 表示不限制。达到上限后即使未收敛也会停止。")
+                    }
                     TextField {
                         id: maxNfevField
                         Layout.fillWidth: true
@@ -134,10 +170,22 @@ Rectangle {
                             color: "#FFFFFF"
                             border.color: "#D1D9E5"
                         }
+                        HoverHandler { id: fitNfevFieldHover }
+                        ToolTip.visible: fitNfevFieldHover.hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("例如 1000，超过此次数未收敛即停止。")
                         onEditingFinished: host.commitNumericFitFields()
                     }
 
-                    Label { text: qsTr("超时"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        text: qsTr("超时")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitTimeoutLabelHover }
+                        ToolTip.visible: fitTimeoutLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("单次拟合的最大耗时（秒），0 表示不限制。超时后返回当前最优解。")
+                    }
                     TextField {
                         id: timeoutField
                         Layout.fillWidth: true
@@ -150,6 +198,10 @@ Rectangle {
                             color: "#FFFFFF"
                             border.color: "#D1D9E5"
                         }
+                        HoverHandler { id: fitTimeoutFieldHover }
+                        ToolTip.visible: fitTimeoutFieldHover.hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("单位秒，0=不限。")
                         onEditingFinished: host.commitNumericFitFields()
                     }
                 }
@@ -209,7 +261,16 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: host.formControlHeight
                     spacing: 8
-                    Label { Layout.preferredWidth: host.formLabelWidth; text: qsTr("数据集"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        Layout.preferredWidth: host.formLabelWidth
+                        text: qsTr("数据集")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitDsLabelHover }
+                        ToolTip.visible: fitDsLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("选择用于拟合的实验数据集；切换后图表中的「数据」散点会更新。")
+                    }
                     ComboBox {
                         Layout.fillWidth: true
                         implicitHeight: host.formControlHeight
@@ -230,7 +291,16 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: host.formControlHeight
                     spacing: 8
-                    Label { Layout.preferredWidth: host.formLabelWidth; text: qsTr("结果"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        Layout.preferredWidth: host.formLabelWidth
+                        text: qsTr("结果")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitResultLabelHover }
+                        ToolTip.visible: fitResultLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("已生成的拟合结果列表，切换后图表中「拟合」曲线、参数表与统计信息会更新。")
+                    }
                     ComboBox {
                         Layout.fillWidth: true
                         implicitHeight: host.formControlHeight
@@ -253,6 +323,10 @@ Rectangle {
                         text: qsTr("删除")
                         implicitHeight: host.formControlHeight
                         enabled: host.activeFitUuid.length > 0
+                        HoverHandler { id: fitDeleteBtnHover }
+                        ToolTip.visible: fitDeleteBtnHover.hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("删除当前选中的拟合结果。")
                         onClicked: host.deleteFitRequested(host.activeFitUuid)
                     }
                 }
@@ -261,7 +335,16 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: host.formControlHeight
                     spacing: 8
-                    Label { Layout.preferredWidth: host.formLabelWidth; text: qsTr("输出"); color: Theme.textSecondary; font.pixelSize: 12 }
+                    Label {
+                        Layout.preferredWidth: host.formLabelWidth
+                        text: qsTr("输出")
+                        color: Theme.textSecondary
+                        font.pixelSize: 12
+                        HoverHandler { id: fitOutputLabelHover }
+                        ToolTip.visible: fitOutputLabelHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("选择要复制的内容格式（与 DearEIS Output 一致）：CDC、CSV/JSON 表格、SymPy、LaTeX、SVG 电路图等。")
+                    }
                     ComboBox {
                         Layout.fillWidth: true
                         implicitHeight: host.formControlHeight
@@ -276,6 +359,10 @@ Rectangle {
                         text: qsTr("复制")
                         implicitHeight: host.formControlHeight
                         enabled: host.activeFitUuid.length > 0
+                        HoverHandler { id: fitCopyBtnHover }
+                        ToolTip.visible: fitCopyBtnHover.hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("将当前输出格式的电路字符串复制到剪贴板。")
                         onClicked: host.copyOutputRequested(host.outputComboIndex)
                     }
                 }
