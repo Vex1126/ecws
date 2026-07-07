@@ -97,15 +97,3 @@ bool DaemonShutdownIpc::showDeviceConnectionWindow()
     Logger_InfoM("system", "qt-base", "showDeviceConnectionWindow sent ok=%d (transport only)", ok ? 1 : 0);
     return ok;
 }
-
-bool DaemonShutdownIpc::showDataProcessWindow()
-{
-    allowChildProcessTakeForeground();
-    QJsonObject payload;
-    payload.insert(QStringLiteral("command"), QStringLiteral("show_ui"));
-    payload.insert(QStringLiteral("process"), QStringLiteral("data-host"));
-    payload.insert(QStringLiteral("visible"), true);
-    const bool ok = sendControlCommand(payload);
-    Logger_InfoM("system", "qt-base", "showDataProcessWindow sent ok=%d (transport only)", ok ? 1 : 0);
-    return ok;
-}

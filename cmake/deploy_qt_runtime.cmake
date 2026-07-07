@@ -103,9 +103,6 @@ if(_QMLIMPORTSCANNER)
         "${CMAKE_SOURCE_DIR}/src/modules/primary_ui"
         "${CMAKE_SOURCE_DIR}/src/modules/eis"
         "${CMAKE_SOURCE_DIR}/dataprocess/data_processing"
-        "${CMAKE_SOURCE_DIR}/dataprocess/ec_control"
-        "${CMAKE_SOURCE_DIR}/dataprocess/ec_graph"
-        "${CMAKE_SOURCE_DIR}/dataprocess/ec_data_processing"
     )
     set(_scan_out "${DEPLOY_DIR}/.qmlimports.json")
     set(_scan_args -importPath "${_QT_QML}" -out "${_scan_out}")

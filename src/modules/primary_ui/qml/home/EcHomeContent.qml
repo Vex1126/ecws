@@ -8,10 +8,9 @@ Item {
     id: root
 
     /// 子模块 MainView 按需 Loader 加载，避免登录进主壳时一次性 link 全部 ec.* 插件导致崩溃。
-    readonly property string _moduleBaseUrl: typeof msApplicationDirUrl !== "undefined" ? msApplicationDirUrl + "Ms/" : ""
+    readonly property string _moduleBaseUrl: typeof msApplicationDirUrl !== "undefined" ? msApplicationDirUrl + "ec/" : ""
     readonly property string _globalSettingsUrl: _moduleBaseUrl + "GlobalSetting/qml/MainView.qml"
     readonly property string _methodLibraryUrl: _moduleBaseUrl + "MethodLibrary/qml/MainView.qml"
-    readonly property string _ecControlUrl: _moduleBaseUrl + "ECControl/qml/MainView.qml"
     readonly property string _experimentsSeqUrl: _moduleBaseUrl + "ExperimentsSeq/qml/MainView.qml"
     readonly property string _realtimeMonitorUrl: _moduleBaseUrl + "RealtimeMonitor/qml/MainView.qml"
     readonly property string _dataProcessingUrl: _moduleBaseUrl + "DataProcessing/qml/MainView.qml"
@@ -60,8 +59,6 @@ Item {
             return "method_library"
         case "acq_sequence": return "experiments_seq"
         case "quick_realtime_monitor": return "realtime_monitor"
-        case "acq_ms_tune":
-            return "ec_control"
         default: return ""
         }
     }
@@ -79,8 +76,8 @@ Item {
             showNotImplementedHint(qsTr("备份恢复"))
             return
         }
-        if (actionId === "ec_control") {
-            showNotImplementedHint(qsTr("控制命令"))
+        if (actionId === "ec_control" || actionId === "acq_ms_tune") {
+            showNotImplementedHint(actionId === "ec_control" ? qsTr("控制命令") : qsTr("调谐"))
             return
         }
         if (actionId === "exp_records") {
@@ -194,7 +191,6 @@ Item {
                         case "eis_workspace": return eisWorkspaceComponent
                         case "global_settings": return globalSettingsComponent
                         case "method_library": return methodLibraryComponent
-                        case "ec_control": return ecControlComponent
                         case "experiments_seq": return experimentsSeqComponent
                         case "realtime_monitor": return realtimeMonitorComponent
                         case "data_processing": return dataProcessingComponent
@@ -281,18 +277,6 @@ Item {
                 if (item.viewMode !== undefined)
                     item.viewMode = Qt.binding(function() { return root.methodLibraryViewMode })
                 root._wireBackToHome(item)
-            }
-        }
-    }
-
-    Component {
-        id: ecControlComponent
-        Loader {
-            anchors.fill: parent
-            source: root._ecControlUrl
-            onStatusChanged: {
-                if (status === Loader.Error)
-                    console.warn("[ec.PrimaryUI] ECControl MainView load failed:", source)
             }
         }
     }

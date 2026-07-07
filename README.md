@@ -18,7 +18,6 @@
 - `ecws-slave`：备用守护进程。
 - `device-host`：加载 `ec.EquipmentConnection|ChildWindow`，负责设备连接后台能力。
 - `primary-host`：加载 `ec.PrimaryUI|MainView`，负责登录、首页和主要业务界面。
-- `data-host`：加载 `ec.ECControl|MainView`，用于后台数据/控制进程。
 
 主界面内集成了 Bentchtop L1 的用户管理、系统设置、系统日志、安全审计等页面，并接入工程自身的设备管理、EIS 仿真与拟合、数据处理和报告模块。
 

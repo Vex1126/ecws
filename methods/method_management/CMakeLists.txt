@@ -43,7 +43,7 @@ endif()
 
 add_custom_command(TARGET method_managementplugin POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_BINARY_DIR}/Ms"
+        "${CMAKE_CURRENT_BINARY_DIR}/ec"
         "${CMAKE_BINARY_DIR}/bin/ec"
     COMMENT "Copy MethodManagement QML module to bin/ec"
 )

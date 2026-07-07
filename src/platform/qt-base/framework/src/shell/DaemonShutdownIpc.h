@@ -21,6 +21,4 @@ public:
     Q_INVOKABLE bool showProcessManagerWindow();
     /// 打开设备联通窗口（device-host 子进程窗口）。
     Q_INVOKABLE bool showDeviceConnectionWindow();
-    /// 打开数据进程窗口（data-host 子进程窗口）。
-    Q_INVOKABLE bool showDataProcessWindow();
 };

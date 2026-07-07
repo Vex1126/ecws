@@ -101,11 +101,6 @@ add_subdirectory(dataprocess/data_processing)
 add_subdirectory(dataprocess/data_analysis)
 add_subdirectory(dataprocess/algorithm_management)
 
-# 电化学工作站：控制 / 图形 / 数据处理（独立 DLL）
-add_subdirectory(dataprocess/ec_control)
-add_subdirectory(dataprocess/ec_graph)
-add_subdirectory(dataprocess/ec_data_processing)
-
 # 报告
 add_subdirectory(report/report_generation)
 
@@ -145,15 +140,6 @@ if(TARGET daemon AND TARGET equipment_connectionplugin)
     add_dependencies(daemon equipment_connectionplugin)
 endif()
 # primary 子进程加载 qtbase/Main.qml 时会 import 这些模块；仅构建 daemon 时也必须先构建并部署插件
-if(TARGET daemon AND TARGET ec_controlplugin)
-    add_dependencies(daemon ec_controlplugin)
-endif()
-if(TARGET daemon AND TARGET ec_graphplugin)
-    add_dependencies(daemon ec_graphplugin)
-endif()
-if(TARGET daemon AND TARGET ec_data_processingplugin)
-    add_dependencies(daemon ec_data_processingplugin)
-endif()
 if(TARGET daemon AND TARGET data_processingplugin)
     add_dependencies(daemon data_processingplugin)
 endif()
