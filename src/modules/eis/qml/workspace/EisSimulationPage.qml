@@ -39,8 +39,12 @@ Item {
     readonly property int cdcEditButtonWidth: 50
     /** 4 grid rows + action row + card chrome (aligned with fitting fitSettingsPanelHeight − 1 row). */
     readonly property int simSettingsPanelHeight: 236
-    /** 2 combo rows + card chrome (aligned with fitting results panel, 1 fewer row). */
-    readonly property int simResultsPanelHeight: 154
+    /** 2 combo rows + output row + card chrome (aligned with fitting results panel). */
+    readonly property int simResultsPanelHeight: 192
+
+    property int outputComboIndex: 0
+    signal copyOutputRequested(int outputIndex)
+    readonly property var outputLabels: EisService.fitSimOutputLabels(false)
     readonly property int circuitPreviewHeight: 220
     readonly property bool plotDataReady: (root.simulationRows || []).length > 0
     /** Default on after Execute — matches fitting/simulation mockups. */

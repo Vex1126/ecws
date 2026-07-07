@@ -47,17 +47,17 @@ void testRandlesDefaultParameters()
     }
 
     const QVariantMap params = result.value(QStringLiteral("parameters")).toMap();
-    // pyimpspec / DearEIS defaults for R([RW]C): R1=R2=1000 Ω, C=1e-6 F, W: Y=1e-3, n=0.5
-    expectNear("simulate-default-R1", paramValue(params, "R1", "R"), 1000.0, 0.0, 1e-9);
-    expectNear("simulate-default-R2", paramValue(params, "R2", "R"), 1000.0, 0.0, 1e-9);
-    expectNear("simulate-default-C1", paramValue(params, "C1", "C"), 1e-6, 0.0, 1e-12);
-    expectNear("simulate-default-W1-Y", paramValue(params, "W1", "Y"), 1e-3, 0.0, 1e-12);
-    expectNear("simulate-default-W1-n", paramValue(params, "W1", "n"), 0.5, 0.0, 1e-9);
+    // pyimpspec / DearEIS defaults for R([RW]C): R_1=R_2=1000 Ω, C_1=1e-6 F, W_1: Y=1e-3, n=0.5
+    expectNear("simulate-default-R1", paramValue(params, "R_1", "R"), 1000.0, 0.0, 1e-9);
+    expectNear("simulate-default-R2", paramValue(params, "R_2", "R"), 1000.0, 0.0, 1e-9);
+    expectNear("simulate-default-C1", paramValue(params, "C_1", "C"), 1e-6, 0.0, 1e-12);
+    expectNear("simulate-default-W1-Y", paramValue(params, "W_1", "Y"), 1e-3, 0.0, 1e-12);
+    expectNear("simulate-default-W1-n", paramValue(params, "W_1", "n"), 0.5, 0.0, 1e-9);
 
-    std::fprintf(stderr, "[simulate-default-params] OK R1=%g R2=%g C1=%g W1.Y=%g W1.n=%g\n",
-                 paramValue(params, "R1", "R"), paramValue(params, "R2", "R"),
-                 paramValue(params, "C1", "C"), paramValue(params, "W1", "Y"),
-                 paramValue(params, "W1", "n"));
+    std::fprintf(stderr, "[simulate-default-params] OK R_1=%g R_2=%g C_1=%g W_1.Y=%g W_1.n=%g\n",
+                 paramValue(params, "R_1", "R"), paramValue(params, "R_2", "R"),
+                 paramValue(params, "C_1", "C"), paramValue(params, "W_1", "Y"),
+                 paramValue(params, "W_1", "n"));
 }
 
 void testRandlesDefaultSimulation()

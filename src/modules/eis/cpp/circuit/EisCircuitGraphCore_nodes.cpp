@@ -24,7 +24,17 @@ void EisCircuitGraphCore::markGraphEdited()
 void EisCircuitGraphCore::setNodeLabel(int nodeId, const QString &label)
 {
     if (Node *n = findNode(nodeId)) {
-        n->label = label;
+        QString trimmed = label.trimmed();
+        bool numeric = false;
+        trimmed.toInt(&numeric);
+        if (numeric && !trimmed.isEmpty()) {
+            n->userLabel.clear();
+        } else {
+            const QString sym = n->symbol;
+            if (!sym.isEmpty() && trimmed.startsWith(sym + QLatin1Char('_')))
+                trimmed = trimmed.mid(sym.size() + 1);
+            n->userLabel = trimmed;
+        }
         markGraphEdited();
     }
 }

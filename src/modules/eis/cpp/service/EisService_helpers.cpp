@@ -75,9 +75,12 @@ EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &f
     out.fitMarkerRows = fit.take(QStringLiteral("marker_rows")).toList();
     out.fit = fit;
     if (!out.fit.isEmpty()) {
-        QString cdc = out.fit.value(QStringLiteral("cdc")).toString();
+        // Circuit preview topology uses basic settings CDC (DearEIS: parse_cdc(fit.settings.cdc)),
+        // not extended_cdc with fitted parameter annotations — those break graph layout.
+        const QVariantMap fitSettings = out.fit.value(QStringLiteral("settings")).toMap();
+        QString cdc = fitSettings.value(QStringLiteral("cdc")).toString().trimmed();
         if (cdc.isEmpty())
-            cdc = fitDto.cdc;
+            cdc = fitDto.cdc.trimmed();
         out.previewCdc = cdc;
     }
     return out;

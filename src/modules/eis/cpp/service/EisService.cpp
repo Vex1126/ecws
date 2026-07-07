@@ -6,6 +6,7 @@
 
 #include <QQmlEngine>
 #include <QJSEngine>
+#include <QDateTime>
 
 using namespace Ms::EisServiceDetail;
 
@@ -100,9 +101,20 @@ QVariantList EisService::fitSummaries() const
         const QVariantMap fit = v.toMap();
         QVariantMap m;
         m.insert(QStringLiteral("uuid"), fit.value(QStringLiteral("uuid")));
-        m.insert(QStringLiteral("cdc"), fit.value(QStringLiteral("cdc")));
+        const QVariantMap settings = fit.value(QStringLiteral("settings")).toMap();
+        QString cdc = settings.value(QStringLiteral("cdc")).toString().trimmed();
+        if (cdc.isEmpty())
+            cdc = fit.value(QStringLiteral("cdc")).toString();
+        if (cdc.startsWith(QLatin1Char('[')) && cdc.endsWith(QLatin1Char(']')))
+            cdc = cdc.mid(1, cdc.size() - 2);
+        m.insert(QStringLiteral("cdc"), cdc);
         m.insert(QStringLiteral("pseudo_chisqr"), fit.value(QStringLiteral("pseudo_chisqr")));
-        m.insert(QStringLiteral("timestamp"), fit.value(QStringLiteral("timestamp")));
+        const qint64 ts = fit.value(QStringLiteral("timestamp")).toLongLong();
+        if (ts > 0)
+            m.insert(QStringLiteral("timestamp"),
+                     QDateTime::fromSecsSinceEpoch(ts).toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")));
+        else
+            m.insert(QStringLiteral("timestamp"), fit.value(QStringLiteral("timestamp")));
         out.append(m);
     }
     return out;
@@ -115,8 +127,21 @@ QVariantList EisService::simulationSummaries() const
         const QVariantMap sim = v.toMap();
         QVariantMap m;
         m.insert(QStringLiteral("uuid"), sim.value(QStringLiteral("uuid")));
-        m.insert(QStringLiteral("cdc"), sim.value(QStringLiteral("cdc")));
-        m.insert(QStringLiteral("timestamp"), sim.value(QStringLiteral("timestamp")));
+        const QVariantMap settings = sim.value(QStringLiteral("settings")).toMap();
+        QString cdc = settings.value(QStringLiteral("basic_cdc")).toString().trimmed();
+        if (cdc.isEmpty())
+            cdc = settings.value(QStringLiteral("cdc")).toString().trimmed();
+        if (cdc.isEmpty())
+            cdc = sim.value(QStringLiteral("cdc")).toString();
+        if (cdc.startsWith(QLatin1Char('[')) && cdc.endsWith(QLatin1Char(']')))
+            cdc = cdc.mid(1, cdc.size() - 2);
+        m.insert(QStringLiteral("cdc"), cdc);
+        const qint64 ts = sim.value(QStringLiteral("timestamp")).toLongLong();
+        if (ts > 0)
+            m.insert(QStringLiteral("timestamp"),
+                     QDateTime::fromSecsSinceEpoch(ts).toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")));
+        else
+            m.insert(QStringLiteral("timestamp"), sim.value(QStringLiteral("timestamp")));
         out.append(m);
     }
     return out;

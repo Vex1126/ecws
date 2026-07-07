@@ -150,6 +150,11 @@ public:
     /** Precomputed table rows for QML (avoids deep JS walks on fit complete). */
     Q_INVOKABLE QVariantList activeFitParameterRows() const;
 
+    /** DearEIS FitSimOutput labels (fitting: all; simulation: no statistics). */
+    Q_INVOKABLE QStringList fitSimOutputLabels(bool includeStatistics) const;
+    Q_INVOKABLE QString buildFitSimOutput(int outputIndex, bool isFit) const;
+    Q_INVOKABLE bool copyFitSimOutputToClipboard(int outputIndex, bool isFit);
+
     // --- Fitting tab (deareis.program.fitting) ---
     Q_INVOKABLE bool performFit(const QVariantMap &settings, int numProcs = -1);
     Q_INVOKABLE bool deleteFitResult(const QString &fitUuid);

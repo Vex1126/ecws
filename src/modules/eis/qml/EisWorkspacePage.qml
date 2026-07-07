@@ -420,6 +420,9 @@ Item {
                 EisService.applyFitSettings(settings)
                 root.refreshFitPageCaches(true)
             }
+            onCopyOutputRequested: function(outputIndex) {
+                EisService.copyFitSimOutputToClipboard(outputIndex, true)
+            }
         }
     }
 
@@ -451,6 +454,9 @@ Item {
                     root.refreshDatasetPageCaches()
                     root.refreshSimulationPageCaches()
                 }
+            }
+            onCopyOutputRequested: function(outputIndex) {
+                EisService.copyFitSimOutputToClipboard(outputIndex, false)
             }
         }
     }

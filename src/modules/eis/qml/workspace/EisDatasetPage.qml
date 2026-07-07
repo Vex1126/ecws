@@ -127,11 +127,18 @@ Item {
         anchors.fill: parent
         color: Theme.inesaHomeContentBg
 
-        SplitView {
-            id: datasetSplit
+        ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 20
-            orientation: Qt.Horizontal
+            spacing: 8
+
+            SplitView {
+                id: datasetSplit
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.topMargin: 20
+                orientation: Qt.Horizontal
 
             handle: Rectangle {
                 implicitWidth: 8
@@ -195,6 +202,10 @@ Item {
                                             text: qsTr("数据集")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: dsLabelHover }
+                                            ToolTip.visible: dsLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("当前可用的数据集列表，切换后表格、图表与后续拟合/仿真均使用此数据集。")
                                         }
                                         ComboBox {
                                             Layout.fillWidth: true
@@ -216,6 +227,10 @@ Item {
                                             text: qsTr("标签")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: labelLabelHover }
+                                            ToolTip.visible: labelLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("数据集的显示名称，仅影响界面展示，不影响文件或拟合结果。")
                                         }
                                         TextField {
                                             id: labelField
@@ -239,6 +254,10 @@ Item {
                                             text: qsTr("路径")
                                             color: Theme.textSecondary
                                             font.pixelSize: 12
+                                            HoverHandler { id: pathLabelHover }
+                                            ToolTip.visible: pathLabelHover.hovered
+                                            ToolTip.delay: 300
+                                            ToolTip.text: qsTr("数据集文件的来源路径，只读字段。")
                                         }
                                         TextField {
                                             Layout.fillWidth: true
@@ -267,6 +286,10 @@ Item {
                                         text: qsTr("加载")
                                         implicitHeight: root.formControlHeight
                                         enabled: !root.busy
+                                        HoverHandler { id: loadBtnHover }
+                                        ToolTip.visible: loadBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("选择一个或多个数据文件（.csv / .json / .idf / .ids）导入为数据集。")
                                         onClicked: loadDataDialog.open()
                                     }
                                     Button {
@@ -274,6 +297,10 @@ Item {
                                         text: qsTr("删除")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
+                                        HoverHandler { id: deleteBtnHover }
+                                        ToolTip.visible: deleteBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("删除当前选中的数据集（不会删除原始文件）。")
                                         onClicked: root.deleteRequested(root.activeDataSetUuid)
                                     }
                                     Button {
@@ -281,6 +308,10 @@ Item {
                                         text: qsTr("处理")
                                         implicitHeight: root.formControlHeight
                                         enabled: root.activeDataSetUuid.length > 0 && !root.busy
+                                        HoverHandler { id: processBtnHover }
+                                        ToolTip.visible: processBtnHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("对当前数据集执行预处理（如去噪、裁剪等），结果会更新到表格与图表。")
                                         onClicked: root.processRequested(root.activeDataSetUuid)
                                     }
                                     Item { Layout.fillHeight: true }
@@ -341,6 +372,21 @@ Item {
                 }
             }
         }
-    }
 
+        EisHowToUseFooter {
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.bottomMargin: 12
+            title: qsTr("如何使用：数据集")
+            bullets: [
+                qsTr("点击「加载」选择 .csv / .json / .idf / .ids 数据文件；加载后左侧表格列出每个频率点的 f、Re(Z)、-Im(Z)、Mod(Z)、-Phase(Z)。"),
+                qsTr("在「数据集」下拉中切换不同数据集，「标签」可编辑数据集显示名，「路径」显示文件来源。"),
+                qsTr("「Mask」列勾选某个点后，该点会从右侧 Nyquist / Bode / 实部&虚部 图中消失，也会排除出后续拟合与检验（参考 DearEIS mask 行为）。"),
+                qsTr("鼠标悬停在 Nyquist 图上时，可显示最近数据点的频率值（需勾选「显示频率」）。"),
+                qsTr("「删除」移除当前数据集；「处理」对该数据集执行预处理操作。")
+            ]
+        }
+        }
+    }
 }

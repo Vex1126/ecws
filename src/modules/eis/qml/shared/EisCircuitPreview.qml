@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import qtbase
 import Ms.EIS 1.0
+import "EisCircuitWirePaint.js" as WirePaint
 
 /**
  * DearEIS CircuitPreview — renders CDC as WE/elements/CE+RE node graph (C++ layout).
@@ -125,12 +126,6 @@ Item {
         return nodeY + nodeHeaderHeight + nodeFooterHeight / 2
     }
 
-    function wireCurveOffset(x1, y1, x2, y2) {
-        var absDx = Math.abs(x2 - x1)
-        var absDy = Math.abs(y2 - y1)
-        return Math.max(22 * uiScale, absDx * 0.5, absDy * 0.4)
-    }
-
     function roundRectPath(ctx, x, y, w, h, r) {
         ctx.beginPath()
         ctx.moveTo(x + r, y)
@@ -191,8 +186,9 @@ Item {
 
     function nodeById(id) {
         var nodes = graph.nodes || []
+        var want = Number(id)
         for (var i = 0; i < nodes.length; ++i) {
-            if (nodes[i].id === id)
+            if (Number(nodes[i].id) === want)
                 return nodes[i]
         }
         return null
@@ -230,25 +226,18 @@ Item {
                 if (!nodes.length)
                     return
 
-                ctx.strokeStyle = root.accentColor
-                ctx.lineWidth = root.wireWidth
-                ctx.lineCap = "round"
-                ctx.lineJoin = "round"
-                for (var e = 0; e < edges.length; ++e) {
-                    var from = root.nodeById(edges[e].from)
-                    var to = root.nodeById(edges[e].to)
-                    if (!from || !to || !from.label || !to.label)
-                        continue
-                    var x1 = from.x + root.nodeWidth
-                    var y1 = root.portCenterY(from.y)
-                    var x2 = to.x
-                    var y2 = root.portCenterY(to.y)
-                    var offset = root.wireCurveOffset(x1, y1, x2, y2)
-                    ctx.beginPath()
-                    ctx.moveTo(x1, y1)
-                    ctx.bezierCurveTo(x1 + offset, y1, x2 - offset, y2, x2, y2)
-                    ctx.stroke()
-                }
+                WirePaint.paintEdgeList(
+                    ctx,
+                    edges,
+                    function(id) { return root.nodeById(id) },
+                    function(nodeY) { return root.portCenterY(nodeY) },
+                    root.nodeWidth,
+                    root.nodeFooterHeight * 0.7,
+                    root.accentColor,
+                    root.wireWidth,
+                    root.uiScale,
+                    4,
+                    false)
 
                 for (var i = 0; i < nodes.length; ++i) {
                     var n = nodes[i]

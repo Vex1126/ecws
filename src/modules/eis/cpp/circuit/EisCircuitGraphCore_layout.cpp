@@ -142,7 +142,22 @@ int EisCircuitGraphCore::generateNodesFromCdcAst(const EisCdcAst &root)
         return QPair<int, int>{0, 0};
     };
 
+    const auto mergeParallelListEndsToDummy = [&](int x, int y) -> int {
+        if (nodeStack.isEmpty() || !nodeStack.last().isList)
+            return 0;
+        const int dummyId = addDummyAt(x, y);
+        const QVector<int> ends = nodeStack.takeLast().listIds;
+        for (int otherId : ends)
+            linkNodes(otherId, dummyId);
+        nodeStack.append(NodeStackSlot::single(dummyId));
+        return 1;
+    };
+
     processParallelElement = [&](const CdcLayoutInput &item, int x, int y) {
+        // DearEIS: fork must come from a single node, never from a parallel-end list (nodeId=0).
+        if (nodeStack.size() >= 2 && nodeStack.at(nodeStack.size() - 2).isList)
+            mergeParallelListEndsToDummy(x, y);
+
         const int nodeId = addLayoutNodeAt(item, x, y);
         const int fromId = nodeStack.at(nodeStack.size() - 2).nodeId;
         linkNodes(fromId, nodeId);
@@ -152,6 +167,7 @@ int EisCircuitGraphCore::generateNodesFromCdcAst(const EisCdcAst &root)
     };
 
     processParallelDummy = [&](int x, int y) {
+        // DearEIS process_parallel_dummy: nested […](…) inside parallel.
         if (!nodeStack.last().isList)
             return QPair<int, int>{0, 0};
 
@@ -170,28 +186,23 @@ int EisCircuitGraphCore::generateNodesFromCdcAst(const EisCdcAst &root)
             return QPair<int, int>{1, 0};
         }
 
-        if (symbolStack.last() == QLatin1String("(")
-            && (symbolStack.size() >= 2
-                && (symbolStack.at(symbolStack.size() - 2) == QLatin1String(")")
-                    || (symbolStack.size() >= 3
-                        && symbolStack.at(symbolStack.size() - 2) == QLatin1String("]")
-                        && symbolStack.at(symbolStack.size() - 3) == QLatin1String(")"))))) {
-            const int dummyId = addDummyAt(x, y);
-            const QVector<int> ends = nodeStack.takeLast().listIds;
-            for (int otherId : ends)
-                linkNodes(otherId, dummyId);
-            nodeStack.append(NodeStackSlot::single(dummyId));
-            return QPair<int, int>{1, 0};
-        }
-
         return QPair<int, int>{0, 0};
     };
 
     processParallel = [&](int connToken, int x, int y) {
         int width = 0;
         int height = 0;
-        const auto dummyWh = processParallelDummy(x, y);
-        const int dummyWidth = dummyWh.first;
+        int dummyWidth = 0;
+
+        // R(RQ)(RQ): )( — merge first parallel outputs before forking the next group.
+        if (nodeStack.last().isList && symbolStack.size() >= 2
+            && symbolStack.at(symbolStack.size() - 2) == QLatin1String(")")
+            && symbolStack.last() == QLatin1String("(")) {
+            dummyWidth = mergeParallelListEndsToDummy(x, y);
+        } else {
+            const auto dummyWh = processParallelDummy(x, y);
+            dummyWidth = dummyWh.first;
+        }
 
         nodeStack.append(NodeStackSlot::branchList());
         CdcLayoutInput item = popInput();

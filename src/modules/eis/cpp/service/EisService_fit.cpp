@@ -153,8 +153,12 @@ void EisService::applyPendingPerformFitResult()
         return;
     }
     EisFitJobResult &enriched = *m_pendingFitResult;
-    if (enriched.previewCdc.isEmpty())
-        enriched.previewCdc = enriched.fit.value(QStringLiteral("cdc")).toString();
+    if (enriched.previewCdc.isEmpty()) {
+        const QVariantMap fitSettings = enriched.fit.value(QStringLiteral("settings")).toMap();
+        enriched.previewCdc = fitSettings.value(QStringLiteral("cdc")).toString().trimmed();
+        if (enriched.previewCdc.isEmpty())
+            enriched.previewCdc = m_performFitDto.cdc.trimmed();
+    }
     qInfo().noquote() << "[eis.service] performFit apply begin";
     applyPerformFitResult(dataSetUuid, enriched);
     m_pendingFitResult.reset();

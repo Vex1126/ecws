@@ -251,6 +251,32 @@
         }
     }
 
+    // R(RQ)(RQ): R_2 and R_3 must not be in series (separate (RQ) stages, not [R R] branch).
+    {
+        EisCircuitGraphCore graph;
+        graph.loadFromCdc(QStringLiteral("R(RQ)(RQ)"));
+        int rToR = 0;
+        for (const auto &n : graph.nodes()) {
+            if (n.symbol != QLatin1String("R"))
+                continue;
+            for (auto it = n.outputs.cbegin(); it != n.outputs.cend(); ++it) {
+                for (const auto &to : graph.nodes()) {
+                    if (to.id != it.key() || to.symbol != QLatin1String("R"))
+                        continue;
+                    // R1 forks to R2||Q1 — not a series R→R fault; only flag single-output chains.
+                    if (n.outputs.size() == 1 && to.inputs.size() == 1)
+                        ++rToR;
+                }
+            }
+        }
+        if (rToR > 0) {
+            std::fprintf(stderr, "[RQ-no-R-series] series R->R edges=%d (expected 0)\n", rToR);
+            ++g_failures;
+        } else {
+            std::fprintf(stderr, "[RQ-no-R-series] OK\n");
+        }
+    }
+
     // R(RQ)(RQ): equal grid column spacing (DearEIS x_step)
     {
         EisCircuitGraphCore graph;

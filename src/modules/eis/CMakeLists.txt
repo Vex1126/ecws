@@ -57,6 +57,7 @@ add_library(eis SHARED
 
 target_link_libraries(eis PRIVATE
     Qt6::Core
+    Qt6::Gui
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickDialogs2
@@ -116,12 +117,14 @@ qt_add_qml_module(eis
         qml/shared/EisDialogSeparator.qml
         qml/shared/EisSpectrumTable.qml
         qml/shared/EisPlotPanel.qml
+        qml/shared/EisHowToUseFooter.qml
         qml/shared/plot/EisPlotPanelAxisLogic.qml
         qml/shared/plot/EisPlotPanelPaintLogic.qml
         qml/shared/plot/EisPlotPanelDataLogic.qml
         qml/shared/plot/EisPlotCanvasArea.qml
         qml/shared/EisUnderlineTabBar.qml
         qml/shared/EisCircuitPreview.qml
+        qml/shared/EisCircuitWirePaint.js
         qml/shared/EisCircuitEditorStyle.qml
         qml/shared/EisCircuitEditorButton.qml
         qml/workspace/EisWorkspaceContent.qml
