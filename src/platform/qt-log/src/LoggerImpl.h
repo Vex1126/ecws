@@ -53,6 +53,7 @@ public:
 public slots:
     void flush();
     void applyLogDirectory(const QString& path);
+    void applyLogBaseName(const QString& baseName);
     QString logDirectory() const;
     void persistLogDirectoryToConfigFile();
 

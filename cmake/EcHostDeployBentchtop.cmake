@@ -115,6 +115,22 @@ function(ec_host_deploy_bentchtop_for_target _target)
         )
     endif()
 
+    if(WIN32 AND BENTCHTOP_PREFIX AND EXISTS "${BENTCHTOP_PREFIX}/qml/Bentchtop")
+        file(GLOB_RECURSE _bt_qml_runtime_dlls CONFIGURE_DEPENDS
+            "${BENTCHTOP_PREFIX}/qml/Bentchtop/*/bentchtop_qml_windows_*.dll")
+        foreach(_bt_qml_runtime_dll IN LISTS _bt_qml_runtime_dlls)
+            if(_bt_qml_runtime_dll MATCHES "plugin\\.dll$")
+                continue()
+            endif()
+            add_custom_command(TARGET ${_target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${_bt_qml_runtime_dll}"
+                    "${_deploy_dir}/"
+                COMMENT "Deploy Bentchtop QML runtime DLL ${_bt_qml_runtime_dll} for ${_target}"
+            )
+        endforeach()
+    endif()
+
     # ThemeColors/ThemeMetrics import Bentchtop.Theme inside the same module → QML type cycle crash.
     add_custom_command(TARGET ${_target} POST_BUILD
         COMMAND ${CMAKE_COMMAND}

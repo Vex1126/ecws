@@ -64,11 +64,13 @@ src/modules/*/CMakePresets.json
 
 ### Installer ###
 installer/packages/com.mshost.core/data/
+installer/packages/com.mshost.docs/data/
 dist/
 
 ### Docs ###
 /docs/
-doc/
+doc/*
+!doc/ec-host-user-guide.md
 
 workstation/
 logs/

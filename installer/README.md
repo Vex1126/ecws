@@ -38,9 +38,10 @@ PATH_ADD=D:/Qt/Tools/mingw1120_64/bin;D:/Qt/6.5.3/mingw_64/bin
 
 1. `cmake` 配置 Release 并编译 `daemon` 目标
 2. `stage-windows-installer` 将 `build-*/bin/` 复制到 `installer/packages/com.mshost.core/data/`
-3. **`windeployqt`** 部署 `Qt6*.dll`、`platforms/`、`qml/` 等 Qt 运行时（共享 Qt 构建必需）
-4. 剔除 `*_selftest.exe` 等开发产物，并复制 MinGW 运行时 DLL
-5. `binarycreator` 或 CPack NSIS 生成安装包到 `dist/`
+3. 若存在 `doc/ec-host-user-guide.md`，同步到 `installer/packages/com.mshost.docs/data/doc/`（可选文档组件）
+4. **`windeployqt`** 部署 `Qt6*.dll`、`platforms/`、`qml/` 等 Qt 运行时（共享 Qt 构建必需）
+5. 剔除 `*_selftest.exe` 等开发产物，并复制 MinGW 运行时 DLL
+6. `binarycreator` 或 CPack NSIS 生成安装包到 `dist/`
 
 ## 目录结构
 
@@ -50,12 +51,15 @@ installer/
 │   ├── config.xml          # IFW 全局配置（版本/厂商由脚本从 brand-config.json 同步）
 │   └── controller.js
 └── packages/
-    └── com.mshost.core/
-        ├── meta/
-        │   ├── package.xml
-        │   ├── installscript.qs   # 开始菜单与桌面快捷方式
-        │   └── LICENSE.txt
-        └── data/                  # 构建时填充，已 gitignore
+    ├── com.mshost.core/
+    │   ├── meta/
+    │   │   ├── package.xml        # 主程序（必选）
+    │   │   ├── installscript.qs   # 开始菜单与桌面快捷方式
+    │   │   └── LICENSE.txt
+    │   └── data/                  # 构建时填充，已 gitignore
+    └── com.mshost.docs/
+        ├── meta/package.xml       # 文档（可选）
+        └── data/doc/              # ec-host-user-guide.md，构建时填充
 ```
 
 ## 手动步骤（分步）
@@ -78,7 +82,13 @@ binarycreator --offline-only `
 
 - 默认安装路径：`C:\Program Files\INESA\ecws\`
 - 主程序：`ecws-daemon.exe`
+- 可选文档：勾选「文档」组件后安装 `doc/ec-host-user-guide.md`
 - 快捷方式：开始菜单与桌面「电化学工作站」
 - 维护工具：`maintenancetool.exe`（IFW 安装包附带，用于修复/卸载）
+
+安装器组件说明：
+
+- **主程序**（必选）：运行时、Qt、Bentchtop L1、业务模块等
+- **文档**（可选）：仅包含 `doc/ec-host-user-guide.md`；未勾选则不安装
 
 版本号与产品名称从 `config/brand-config.json` 自动读取。

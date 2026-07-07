@@ -27,6 +27,7 @@ Load-DotEnv (Join-Path $RepoRoot ".local.env")
 
 # Installer -BuildDir overrides .local.env PROJECT_BUILD so build.py and post-steps agree.
 $env:PROJECT_BUILD = $BuildDir
+$env:EC_HOST_LOCKED_ENV_KEYS = "PROJECT_BUILD;PH_METER_BUILD_TYPE"
 
 if ($env:PATH_ADD) {
     $addPaths = ($env:PATH_ADD -split ";") | Where-Object { $_.Trim() -ne "" }
@@ -68,6 +69,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $BuildPath = Join-Path $RepoRoot $BuildDir
 & $CmakeExe --build $BuildPath --target deploy_platform_db_seed
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $CmakeExe --build $BuildPath --target ec_host_app_icon
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $CmakeExe --build $BuildPath --target stage-windows-installer
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -76,11 +79,14 @@ if (-not (Test-Path $SeedDb)) {
     Write-Error "Missing L1 seed database: $SeedDb (required for installed app UI bootstrap)"
 }
 
-if (-not (Test-Path (Join-Path $RepoRoot "logo.jpg"))) {
-    Write-Error "Missing application icon source: logo.jpg (required for installer icon)"
+if (-not (Test-Path (Join-Path $RepoRoot "logo.png")) -and -not (Test-Path (Join-Path $RepoRoot "logo.jpg"))) {
+    Write-Error "Missing application icon source: logo.png or logo.jpg (required for installer icon)"
 }
-& $CmakeExe --build $BuildPath --target ec_host_app_icon
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$StagedIco = Join-Path $BuildPath "bin\app.ico"
+if (-not (Test-Path $StagedIco)) {
+    Write-Error "Missing app.ico in build output: $StagedIco (rebuild ec_host_app_icon)"
+}
 
 # Sync IFW config version from brand-config.json
 $BrandPath = Join-Path $RepoRoot "config\brand-config.json"

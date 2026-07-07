@@ -15,6 +15,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileDevice>
 #include <QtCore/QDir>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QSettings>
 #include <QtCore/QDateTime>
@@ -52,7 +53,7 @@ bool LoggerImpl::loadConfig(const char* configPath) {
         if (m_config.logDir.isEmpty()) {
             m_config.logDir = QDir::currentPath() + "/logs";
         }
-        m_config.logBaseName = "spectrometer";
+        m_config.logBaseName = "ecws";
         return true;
     }
 
@@ -69,7 +70,7 @@ bool LoggerImpl::loadConfig(const char* configPath) {
             m_config.logDir = QDir::currentPath() + "/logs";
         }
     }
-    m_config.logBaseName = settings.value("logBaseName", "spectrometer").toString();
+    m_config.logBaseName = settings.value("logBaseName", "ecws").toString();
     m_config.maxFileSize = settings.value("maxFileSize", (qint64)DEFAULT_MAX_FILE_SIZE).toLongLong();
     m_config.maxFileCount = settings.value("maxFileCount", DEFAULT_MAX_FILE_COUNT).toInt();
     m_config.queueMax = settings.value("queueSize", DEFAULT_QUEUE_MAX).toInt();
@@ -319,6 +320,23 @@ void LoggerImpl::applyLogDirectory(const QString& path)
     m_config.logDir = clean;
 }
 
+void LoggerImpl::applyLogBaseName(const QString& baseName)
+{
+    QString clean = baseName.trimmed();
+    clean.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._-]+")), QStringLiteral("_"));
+    clean.replace(QRegularExpression(QStringLiteral("_+")), QStringLiteral("_"));
+    while (clean.startsWith(QLatin1Char('.')) || clean.startsWith(QLatin1Char('_')))
+        clean.remove(0, 1);
+    while (clean.endsWith(QLatin1Char('.')) || clean.endsWith(QLatin1Char('_')))
+        clean.chop(1);
+    if (clean.isEmpty() || clean == m_config.logBaseName)
+        return;
+
+    flush();
+    closeCurrentFile();
+    m_config.logBaseName = clean;
+}
+
 QString LoggerImpl::logDirectory() const
 {
     return m_config.logDir;
@@ -475,6 +493,28 @@ LOGGERDLL_EXPORT int Logger_PersistLogDirectoryToConfigFile(void)
             s_instance,
             "persistLogDirectoryToConfigFile",
             Qt::BlockingQueuedConnection);
+        return ok ? LOGGER_OK : LOGGER_ERR_INTERNAL;
+    } catch (const std::exception&) {
+        return LOGGER_ERR_INTERNAL;
+    }
+}
+
+LOGGERDLL_EXPORT int Logger_SetLogBaseName(const char* utf8BaseName)
+{
+    try {
+        if (!utf8BaseName || utf8BaseName[0] == '\0')
+            return LOGGER_ERR_PARAM;
+        QMutexLocker lock(&s_instanceMutex);
+        if (!s_instance)
+            return LOGGER_ERR_NOT_INIT;
+        const QString baseName = QString::fromUtf8(utf8BaseName);
+        if (baseName.trimmed().isEmpty())
+            return LOGGER_ERR_PARAM;
+        const bool ok = QMetaObject::invokeMethod(
+            s_instance,
+            "applyLogBaseName",
+            Qt::BlockingQueuedConnection,
+            Q_ARG(QString, baseName));
         return ok ? LOGGER_OK : LOGGER_ERR_INTERNAL;
     } catch (const std::exception&) {
         return LOGGER_ERR_INTERNAL;

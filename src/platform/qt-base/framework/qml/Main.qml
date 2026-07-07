@@ -10,7 +10,7 @@ ApplicationWindow {
     /// 0 欢迎页 → 1 登录 → 2 主界面
     property int appFlow: 1
 
-    readonly property int authWindowWidth: 800
+    readonly property int authWindowWidth: 900
     readonly property int authWindowHeight: 500
     readonly property int authWindowFlags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint
     readonly property int mainWindowFlags: authWindowFlags | Qt.WindowMaximizeButtonHint
