@@ -515,6 +515,13 @@ QVariantMap packageResult(const ModelContext &ctx, const EisFitSettingsDto &sett
         parameter.insert(QStringLiteral("stderr"), run.stderrValues.value(i));
         parameter.insert(QStringLiteral("fixed"), row.value(QStringLiteral("fixed")));
         parameter.insert(QStringLiteral("unit"), row.value(QStringLiteral("unit")));
+        const double val = row.value(QStringLiteral("value")).toDouble();
+        const double lo = row.value(QStringLiteral("lower_limit")).toDouble();
+        const double hi = row.value(QStringLiteral("upper_limit")).toDouble();
+        const bool limited = (std::isfinite(lo) && std::isfinite(hi) && hi > lo)
+                             && (std::abs(val - lo) <= 1e-6 * std::max(1.0, std::abs(lo))
+                                 || std::abs(val - hi) <= 1e-6 * std::max(1.0, std::abs(hi)));
+        parameter.insert(QStringLiteral("limited"), limited);
         QVariantMap element = parameters.value(row.value(QStringLiteral("element")).toString()).toMap();
         element.insert(row.value(QStringLiteral("key")).toString(), parameter);
         parameters.insert(row.value(QStringLiteral("element")).toString(), element);

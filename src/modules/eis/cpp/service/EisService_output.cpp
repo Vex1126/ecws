@@ -1,6 +1,7 @@
 #include "EisService.h"
 
 #include "EisFitSimOutputExporter.h"
+#include "EisPlotDataExporter.h"
 #include "EisProject.h"
 
 #include <QClipboard>
@@ -60,6 +61,20 @@ QString EisService::buildFitSimOutput(int outputIndex, bool isFit) const
 bool EisService::copyFitSimOutputToClipboard(int outputIndex, bool isFit)
 {
     const QString text = buildFitSimOutput(outputIndex, isFit);
+    if (text.isEmpty())
+        return false;
+    if (QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        if (QClipboard *cb = app->clipboard())
+            cb->setText(text);
+        return true;
+    }
+    return false;
+}
+
+bool EisService::copyFitPlotToClipboard(const QString &plotKind, bool useAdmittance)
+{
+    const QVariantList overlay = spectrumRowsForFit(m_activeDataSetUuid, m_activeFitUuid);
+    const QString text = exportFitPlotCsv(m_spectrumRows, overlay, plotKind, useAdmittance);
     if (text.isEmpty())
         return false;
     if (QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {

@@ -115,6 +115,7 @@ Popup {
                         Layout.fillHeight: true
                         clip: true
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
                         Column {
                             width: parent.width
                             spacing: 1

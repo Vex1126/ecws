@@ -302,9 +302,15 @@ Item {
             console.warn("[EIS] fitFinished — staged in-place refresh (tab stays mounted)")
             root._cachedBusy = false
             root.startFitResultRefresh()
+            if (fittingPageLoader.item)
+                Qt.callLater(fittingPageLoader.item.refreshFitValidityMessage)
             if (EisService.autotestMode) {
                 workspaceAutotest.startAfterFitCheck()
             }
+        }
+        function onBatchFitFinished() {
+            if (fittingPageLoader.item)
+                fittingPageLoader.item.localFitBusy = false
         }
         function onActiveSimulationChanged() {
             if (root.currentMainTabIndex === 2 && !EisService.busy)
@@ -395,8 +401,6 @@ Item {
         if (!settings)
             return
         console.warn("[EIS] runPendingPerformFit cdc=" + (settings.cdc || ""))
-        // Keep fitting tab mounted during the worker — unloading here destroyed Canvas/Loaders
-        // on the same stack as performFit and overflowed primary-host (STATUS_STACK_OVERFLOW).
         if (!EisService.performFit(settings)) {
             console.warn("[EIS] performFit rejected:", EisService.lastError)
             if (fittingPageLoader.item) {
@@ -404,6 +408,23 @@ Item {
                 fittingPageLoader.item.errorMessage = String(
                             EisService.lastError || qsTr("无法启动拟合"))
             }
+        }
+    }
+
+    function runPendingBatchFit(uuids) {
+        if (!uuids || uuids.length === 0 || !fittingPageLoader.item)
+            return
+        fittingPageLoader.item.localFitBusy = true
+        var settings = {
+            cdc: fittingPageLoader.item.fitSettings.cdc,
+            method: fittingPageLoader.item.fitSettings.method,
+            weight: fittingPageLoader.item.fitSettings.weight,
+            max_nfev: fittingPageLoader.item.fitSettings.max_nfev,
+            timeout: fittingPageLoader.item.fitSettings.timeout
+        }
+        if (!EisService.performBatchFit(uuids, settings)) {
+            fittingPageLoader.item.localFitBusy = false
+            fittingPageLoader.item.errorMessage = String(EisService.lastError || qsTr("无法启动批量拟合"))
         }
     }
 
@@ -436,6 +457,19 @@ Item {
             onPrepareHeavyPlotsRequested: root.refreshFitOverlayCache()
             onPerformFitRequested: function(settings) {
                 root.runPendingPerformFit(settings)
+            }
+            onBatchFitRequested: function(uuids) {
+                root.runPendingBatchFit(uuids)
+            }
+            onApplyFitMaskRequested: function() {
+                if (EisService.applyFitMaskToDataSet(EisService.activeDataSetUuid, EisService.activeFitUuid)) {
+                    root.refreshDatasetPageCaches()
+                    root.refreshFitPageCaches(true)
+                    if (fittingPageLoader.item)
+                        fittingPageLoader.item.refreshFitValidityMessage()
+                } else if (fittingPageLoader.item) {
+                    fittingPageLoader.item.errorMessage = String(EisService.lastError || qsTr("应用掩码失败"))
+                }
             }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
             onFitResultSelected: function(uuid) { EisService.selectFitResult(uuid) }

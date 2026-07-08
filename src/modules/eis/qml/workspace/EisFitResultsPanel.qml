@@ -13,6 +13,8 @@ Item {
     property var statisticsRows: []
     property var settingsRows: []
     property bool hasFitResult: false
+    property bool hasFitMask: false
+    property string fitValidityMessage: ""
 
     signal applyFittedAsInitialRequested()
     signal applySettingsRequested()
@@ -48,6 +50,30 @@ Item {
             width: flick.width
             spacing: 12
 
+            Rectangle {
+                width: parent.width
+                visible: root.fitValidityMessage.length > 0
+                height: visible ? validityWrap.implicitHeight + 16 : 0
+                radius: 4
+                color: "#FFF8E6"
+                border.color: "#F0C674"
+                border.width: 1
+
+                RowLayout {
+                    id: validityWrap
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.fitValidityMessage
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                        color: "#8A6D1A"
+                    }
+                }
+            }
+
             // --- Parameters ---
             Label {
                 width: parent.width
@@ -81,49 +107,79 @@ Item {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 6
-                            Label { Layout.preferredWidth: 72; text: qsTr("元件"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
-                            Label { Layout.preferredWidth: 52; text: qsTr("参数"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
-                            Label { Layout.fillWidth: true; text: qsTr("数值"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium }
-                            Label { Layout.preferredWidth: 56; text: qsTr("误差 (%)"); font.pixelSize: 11; color: Theme.textSecondary; font.weight: Font.Medium; horizontalAlignment: Text.AlignRight }
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            spacing: 4
+                            Label { Layout.preferredWidth: 56; text: qsTr("元件"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; elide: Text.ElideRight }
+                            Label { Layout.preferredWidth: 36; text: qsTr("参数"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; elide: Text.ElideRight }
+                            Label { Layout.fillWidth: true; text: qsTr("数值"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; elide: Text.ElideRight }
+                            Label { Layout.preferredWidth: 52; text: qsTr("标准误"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight }
+                            Label { Layout.preferredWidth: 44; text: qsTr("误差%"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight }
+                            Label { Layout.preferredWidth: 28; text: qsTr("固定"); font.pixelSize: 10; color: Theme.textSecondary; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter }
                         }
                     }
 
                     Repeater {
-                        model: root.parameterRows.length > 0 ? root.parameterRows : [{ element: "", parameter: "", value: qsTr("执行拟合后显示参数"), error: "" }]
+                        model: root.parameterRows.length > 0 ? root.parameterRows : [{ element: "", parameter: "", value: qsTr("执行拟合后显示参数"), error: "", stderr: "", fixed: false, limited: false }]
 
                         delegate: Rectangle {
                             required property var modelData
                             required property int index
                             width: parent.width
                             height: root.rowHeight
-                            color: index % 2 === 0 ? "#FFFFFF" : "#F8FAFD"
-                            border.color: "#E8EDF3"
+                            color: modelData.limited ? "#FFF4E5"
+                                : (index % 2 === 0 ? "#FFFFFF" : "#F8FAFD")
+                            border.color: modelData.limited ? "#F5D9A8" : "#E8EDF3"
                             border.width: 1
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 6
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                spacing: 4
                                 Label {
-                                    Layout.preferredWidth: 72
+                                    Layout.preferredWidth: 56
                                     text: modelData.element || ""
-                                    font.pixelSize: 12
+                                    font.pixelSize: 11
                                     color: root.parameterRows.length > 0 ? Theme.textPrimary : Theme.textDisabled
                                     elide: Text.ElideRight
                                 }
-                                Label { Layout.preferredWidth: 52; text: modelData.parameter || ""; font.pixelSize: 12; elide: Text.ElideRight }
+                                Label {
+                                    Layout.preferredWidth: 36
+                                    text: modelData.parameter || ""
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     text: modelData.value || ""
-                                    font.pixelSize: 12
-                                    color: root.parameterRows.length > 0 ? Theme.textPrimary : Theme.textDisabled
+                                    font.pixelSize: 11
+                                    font.italic: modelData.fixed === true
+                                    color: modelData.fixed === true ? Theme.textSecondary
+                                        : (root.parameterRows.length > 0 ? Theme.textPrimary : Theme.textDisabled)
                                     elide: Text.ElideRight
                                 }
-                                Label { Layout.preferredWidth: 56; text: modelData.error || ""; font.pixelSize: 12; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight }
+                                Label {
+                                    Layout.preferredWidth: 52
+                                    text: modelData.stderr || "-"
+                                    font.pixelSize: 11
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.preferredWidth: 44
+                                    text: modelData.error || ""
+                                    font.pixelSize: 11
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.preferredWidth: 28
+                                    text: modelData.fixed === true ? "\u2713" : ""
+                                    font.pixelSize: 11
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: Theme.textSecondary
+                                }
                             }
                         }
                     }
@@ -292,7 +348,9 @@ Item {
                     Layout.fillWidth: true
                     text: qsTr("应用掩码")
                     implicitHeight: 28
-                    enabled: false
+                    enabled: root.hasFitResult && root.hasFitMask
+                    ToolTip.visible: hovered && !enabled && root.hasFitResult
+                    ToolTip.text: qsTr("该拟合结果未保存 Mask 快照。")
                     onClicked: root.applyMaskRequested()
                 }
             }

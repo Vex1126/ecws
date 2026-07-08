@@ -21,7 +21,10 @@ bool isIviumSpectrumPath(const QFileInfo &fi)
 bool isCsvSpectrumPath(const QFileInfo &fi)
 {
     const QString ext = fi.suffix().toLower();
-    return ext == QStringLiteral("csv") || ext == QStringLiteral("txt");
+    return ext == QStringLiteral("csv") || ext == QStringLiteral("txt")
+           || ext == QStringLiteral("tsv") || ext == QStringLiteral("dat")
+           || ext == QStringLiteral("mpt") || ext == QStringLiteral("dta")
+           || ext == QStringLiteral("z") || ext == QStringLiteral("par");
 }
 
 bool isPrintableLatin1Char(char c)

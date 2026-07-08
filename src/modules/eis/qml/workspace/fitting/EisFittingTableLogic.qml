@@ -38,7 +38,11 @@ QtObject {
                     element: elem,
                     parameter: sym,
                     value: formatNum(p.value, 4),
-                    error: err
+                    error: err,
+                    stderr: p.stderr !== undefined && !isNaN(Number(p.stderr)) && Number(p.stderr) !== 0
+                        ? formatNum(p.stderr, 4) : "-",
+                    fixed: p.fixed === true,
+                    limited: p.limited === true
                 })
             }
         }

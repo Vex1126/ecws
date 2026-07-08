@@ -147,6 +147,7 @@ qt_add_qml_module(eis
         qml/dialogs/circuit/EisCircuitEditorParametersPanel.qml
         qml/dialogs/dataset/EisDataSetProcessPopup.qml
         qml/dialogs/dataset/EisDataSetProcessDialogs.qml
+        qml/dialogs/fitting/EisBatchFitDialog.qml
 )
 
 # libeis 含 qmlcache 生成的大体积 .cpp；MinGW 并行编译时易 OOM，且需 big-obj

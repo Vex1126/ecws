@@ -38,6 +38,10 @@ Item {
     signal deleteFitRequested(string fitUuid)
     signal applyFitSettingsRequested(var settings)
     signal copyOutputRequested(int outputIndex)
+    signal batchFitRequested(var uuids)
+    signal applyFitMaskRequested()
+
+    property string fitValidityMessage: ""
 
     readonly property int sidebarWidth: 400
     readonly property int formLabelWidth: 56
@@ -116,7 +120,21 @@ Item {
     property var _frozenStatisticsRows: null
     property var _frozenSettingsRows: null
 
-    readonly property bool hasFitResult: activeFitUuid.length > 0
+    function refreshFitValidityMessage() {
+        if (activeDataSetUuid.length === 0 || activeFitUuid.length === 0) {
+            fitValidityMessage = ""
+            return
+        }
+        fitValidityMessage = EisService.fitValidityWarning(activeDataSetUuid, activeFitUuid)
+    }
+
+    function openBatchFitDialog() {
+        batchFitDialog.dataSetSummaries = dataSetSummaries
+        batchFitDialog.fitSettings = fitSettings
+        batchFitDialog.openBatch()
+    }
+
+    onActiveDataSetUuidChanged: refreshFitValidityMessage()
 
     EisFittingTableLogic {
         id: tableLogic
@@ -296,6 +314,8 @@ Item {
         EisService.scheduleCircuitPreviewLayout(fitSettings.cdc)
     }
 
+    readonly property bool hasFitResult: activeFitUuid.length > 0
+
     Component.onCompleted: Qt.callLater(function() {
         fitSettings = defaultFitSettings()
         fittingSidebar.cdcField.text = fitSettings.cdc
@@ -304,6 +324,7 @@ Item {
         refreshComboModels()
         root.refreshPlotRowCaches()
         root.updateCircuitPreviewCdcText()
+        root.refreshFitValidityMessage()
         if (root.hasFitResult) {
             fittingSidebar.restartFitRevisionUiTimer()
             if (!root.uiBlocked)
@@ -312,6 +333,7 @@ Item {
     })
 
     onFitOutputRevisionChanged: {
+        refreshFitValidityMessage()
         if (root.fitOutputRevision > 0) {
             fittingSidebar.restartFitRevisionUiTimer()
             if (root.hasFitResult && !root.uiBlocked)
@@ -374,6 +396,7 @@ Item {
 
     onActiveFitUuidChanged: {
         Qt.callLater(root.updateCircuitPreviewCdcText)
+        refreshFitValidityMessage()
         if (root.activeFitUuid.length > 0 && !root.uiBlocked)
             Qt.callLater(root.showHeavyPlotsAfterFit)
     }
@@ -452,6 +475,15 @@ Item {
         darkTheme: false
         onAccepted: function(cdc) { root.acceptCircuit(cdc) }
         onRejected: root.restoreCircuitPreviewAfterEditor()
+    }
+
+    EisBatchFitDialog {
+        id: batchFitDialog
+        popupParent: root
+        onBatchAccepted: function(uuids) {
+            root.commitNumericFitFields()
+            root.batchFitRequested(uuids)
+        }
     }
 
 }

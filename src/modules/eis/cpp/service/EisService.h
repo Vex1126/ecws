@@ -172,9 +172,18 @@ public:
     Q_INVOKABLE QStringList fitSimOutputLabels(bool includeStatistics) const;
     Q_INVOKABLE QString buildFitSimOutput(int outputIndex, bool isFit) const;
     Q_INVOKABLE bool copyFitSimOutputToClipboard(int outputIndex, bool isFit);
+    /** DearEIS COPY_PLOT_DATA — active data + fit overlay (nyquist / bode / impedance / residuals). */
+    Q_INVOKABLE bool copyFitPlotToClipboard(const QString &plotKind, bool useAdmittance);
 
     // --- Fitting tab (deareis.program.fitting) ---
     Q_INVOKABLE bool performFit(const QVariantMap &settings, int numProcs = -1);
+    /** DearEIS batch-perform-action — fit same settings on multiple data sets sequentially. */
+    Q_INVOKABLE bool performBatchFit(const QStringList &dataSetUuids, const QVariantMap &settings,
+                                     int numProcs = -1);
+    /** DearEIS assert_fit_up_to_date — empty if fit matches current data set. */
+    Q_INVOKABLE QString fitValidityWarning(const QString &dataUuid, const QString &fitUuid) const;
+    /** DearEIS APPLY_DATA_SET_MASK from fit result snapshot. */
+    Q_INVOKABLE bool applyFitMaskToDataSet(const QString &dataUuid, const QString &fitUuid);
     Q_INVOKABLE bool deleteFitResult(const QString &fitUuid);
     Q_INVOKABLE void selectFitResult(const QString &fitUuid);
     Q_INVOKABLE void applyFitSettings(const QVariantMap &settings);
@@ -206,6 +215,8 @@ signals:
     void busyChanged();
     void lastErrorChanged();
     void fitFinished();
+    void batchFitProgress(int completed, int total);
+    void batchFitFinished();
     void circuitPreviewLayoutChanged();
     void simulationFinished(const QVariantMap &result);
     /** DearEIS load_data_set_files → SELECT_DATA_SET — refresh data sets tab once. */
@@ -217,7 +228,8 @@ private:
     void setLastError(const QString &message);
     void refreshSpectrumRows();
     /** DearEIS FittingTab.select_fit_result — apply fit to project and notify UI once. */
-    void applyPerformFitResult(const QString &dataSetUuid, const EisFitJobResult &result);
+    void applyPerformFitResult(const QString &dataSetUuid, const EisFitJobResult &result,
+                               const EisDataSet &sourceData);
     /** DearEIS SimulationTab.select_simulation_result — apply sim to project and notify UI once. */
     void applyPerformSimulationResult(const EisSimulationJobResult &result);
     void applyLoadDataSetFilesResult(const EisLoadDataJobResult &result);
@@ -230,6 +242,7 @@ private:
     static EisFitSettingsDto fitSettingsFromMap(const QVariantMap &map);
     static EisSimulationSettingsDto simulationSettingsFromMap(const QVariantMap &map);
     bool commitProcessedDataSet(const EisDataSet &ds, bool selectNew = true);
+    void advanceBatchFitQueue();
 
     EisCircuitEditor m_circuitEditor{this};
     EisProject m_project;
@@ -246,6 +259,11 @@ private:
     EisFitSettingsDto m_performFitDto;
     int m_performFitNumProcs = -1;
     bool m_performFitJobActive = false;
+    QStringList m_batchFitQueue;
+    QVariantMap m_batchFitSettings;
+    int m_batchFitNumProcs = -1;
+    bool m_batchFitRunning = false;
+    int m_batchFitTotal = 0;
     std::unique_ptr<EisFitJobResult> m_pendingFitResult;
     QFutureWatcher<EisSimulationJobResult> m_performSimulationWatcher;
     QFutureWatcher<EisLoadDataJobResult> m_loadDataWatcher;

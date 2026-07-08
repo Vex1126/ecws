@@ -86,14 +86,88 @@ EisFitJobResult runFitJob(const EisDataSet &dataCopy, const EisFitSettingsDto &f
     return out;
 }
 
-QVariantMap fitMapForProject(const EisFitJobResult &result)
+QVariantMap fitMapForProject(const EisFitJobResult &result, const EisDataSet *sourceData)
 {
     QVariantMap full = result.fit;
     if (!result.fitRows.isEmpty())
         full.insert(QStringLiteral("rows"), result.fitRows);
     if (!result.fitMarkerRows.isEmpty())
         full.insert(QStringLiteral("marker_rows"), result.fitMarkerRows);
+    if (sourceData) {
+        full.insert(QStringLiteral("mask"), maskMapFromDataSet(*sourceData));
+        full.insert(QStringLiteral("source_point_count"), sourceData->frequencies.size());
+    }
     return full;
+}
+
+QVariantMap maskMapFromDataSet(const EisDataSet &ds)
+{
+    QVariantMap maskObj;
+    for (auto it = ds.mask.constBegin(); it != ds.mask.constEnd(); ++it) {
+        if (it.value())
+            maskObj.insert(QString::number(it.key()), true);
+    }
+    return maskObj;
+}
+
+QString fitValidityWarning(const EisProject &project, const QString &dataUuid, const QString &fitUuid)
+{
+    if (dataUuid.isEmpty() || fitUuid.isEmpty())
+        return {};
+    const EisDataSet *ds = project.dataSetByUuid(dataUuid);
+    if (!ds)
+        return QStringLiteral("Data set not found");
+
+    QVariantMap fit;
+    for (const QVariant &v : project.fitResults(dataUuid)) {
+        const QVariantMap candidate = v.toMap();
+        if (candidate.value(QStringLiteral("uuid")).toString() == fitUuid) {
+            fit = candidate;
+            break;
+        }
+    }
+    if (fit.isEmpty())
+        return QStringLiteral("Fit result not found");
+
+    const int fitFreqCount = fit.value(QStringLiteral("frequencies")).toList().size();
+    const int unmaskedNow = ds->pointCount(true);
+    if (fitFreqCount > 0 && fitFreqCount != unmaskedNow)
+        return QStringLiteral("拟合结果与当前数据集的未掩码点数不一致（拟合时 %1 点，当前 %2 点）。")
+            .arg(fitFreqCount)
+            .arg(unmaskedNow);
+
+    const QVariantMap fitMask = fit.value(QStringLiteral("mask")).toMap();
+    if (!fitMask.isEmpty()) {
+        int maskedFit = 0;
+        for (auto it = fitMask.constBegin(); it != fitMask.constEnd(); ++it) {
+            if (it.value().toBool())
+                ++maskedFit;
+        }
+        int maskedNow = 0;
+        for (auto it = ds->mask.constBegin(); it != ds->mask.constEnd(); ++it) {
+            if (it.value())
+                ++maskedNow;
+        }
+        if (maskedFit != maskedNow)
+            return QStringLiteral("拟合时的 Mask 与当前数据集 Mask 数量不同。");
+
+        for (auto it = fitMask.constBegin(); it != fitMask.constEnd(); ++it) {
+            bool ok = false;
+            const int idx = it.key().toInt(&ok);
+            if (!ok || !it.value().toBool())
+                continue;
+            if (!ds->mask.value(idx, false))
+                return QStringLiteral("索引 %1 处的 Mask 与拟合时不一致。").arg(idx + 1);
+        }
+    }
+
+    const int storedCount = fit.value(QStringLiteral("source_point_count")).toInt();
+    if (storedCount > 0 && storedCount != ds->frequencies.size())
+        return QStringLiteral("数据集频率点数量已变化（拟合时 %1 点，当前 %2 点）。")
+            .arg(storedCount)
+            .arg(ds->frequencies.size());
+
+    return {};
 }
 
 QVariantList parameterRowsFromFitMap(const QVariantMap &fit)
@@ -107,16 +181,22 @@ QVariantList parameterRowsFromFitMap(const QVariantMap &fit)
         for (const QString &sym : symKeys) {
             const QVariantMap p = elemMap.value(sym).toMap();
             const double val = p.value(QStringLiteral("value")).toDouble();
-            QString err = QStringLiteral("-");
             const double stdErr = p.value(QStringLiteral("stderr")).toDouble();
+            const bool fixed = p.value(QStringLiteral("fixed")).toBool();
+            const bool limited = p.value(QStringLiteral("limited")).toBool();
+            QString errPct = QStringLiteral("-");
             if (stdErr != 0.0 && val != 0.0)
-                err = QString::number(std::abs(stdErr / val) * 100.0, 'f', 2);
+                errPct = QString::number(std::abs(stdErr / val) * 100.0, 'f', 2);
 
             QVariantMap row;
             row.insert(QStringLiteral("element"), elem);
             row.insert(QStringLiteral("parameter"), sym);
-            row.insert(QStringLiteral("value"), val);
-            row.insert(QStringLiteral("error"), err);
+            row.insert(QStringLiteral("value"), QString::number(val, 'g', 8));
+            row.insert(QStringLiteral("error"), errPct);
+            row.insert(QStringLiteral("stderr"), stdErr != 0.0 ? QString::number(stdErr, 'g', 4) : QStringLiteral("-"));
+            row.insert(QStringLiteral("fixed"), fixed);
+            row.insert(QStringLiteral("limited"), limited);
+            row.insert(QStringLiteral("unit"), p.value(QStringLiteral("unit")).toString());
             rows.append(row);
         }
     }

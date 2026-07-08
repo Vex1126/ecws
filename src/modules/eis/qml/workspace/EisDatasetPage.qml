@@ -103,8 +103,11 @@ Item {
         fileMode: FileDialog.OpenFiles
         nameFilters: [
             qsTr("所有支持的格式 (*)"),
+            qsTr("CSV / 文本 (*.csv *.txt *.tsv *.dat)"),
+            qsTr("BioLogic (*.mpt)"),
+            qsTr("Gamry (*.dta)"),
+            qsTr("ZView (*.z)"),
             qsTr("Ivium 数据 (*.idf *.ids)"),
-            qsTr("CSV 文件 (*.csv *.txt)"),
             qsTr("JSON 文件 (*.json)")
         ]
         onAccepted: {
@@ -294,7 +297,7 @@ Item {
                                         HoverHandler { id: loadBtnHover }
                                         ToolTip.visible: loadBtnHover.hovered
                                         ToolTip.delay: 400
-                                        ToolTip.text: qsTr("选择一个或多个数据文件（.csv / .json / .idf / .ids）导入为数据集。")
+                                        ToolTip.text: qsTr("选择一个或多个数据文件（CSV、JSON、Ivium、BioLogic、Gamry 等）导入为数据集。")
                                         onClicked: loadDataDialog.open()
                                     }
                                     Button {
@@ -423,12 +426,11 @@ Item {
             Layout.bottomMargin: 12
             title: qsTr("如何使用：数据集")
             bullets: [
-                qsTr("点击「加载」选择 .csv / .json / .idf / .ids 数据文件；加载后左侧表格列出每个频率点的 f、Re(Z)、-Im(Z)、Mod(Z)、-Phase(Z)。"),
-                qsTr("在「数据集」下拉中切换不同数据集，「标签」可编辑数据集显示名，「路径」显示文件来源。"),
+                qsTr("点击「加载」选择 CSV、JSON、Ivium (.idf/.ids)、BioLogic (.mpt)、Gamry (.dta) 等数据文件；加载后左侧表格列出每个频率点。"),
+                qsTr("在「数据集」下拉中切换不同数据集，「标签」可编辑显示名，「路径」显示文件来源。"),
                 qsTr("「Mask」列勾选某个点后，该点会从右侧 Nyquist / Bode / 实部&虚部 图中消失，也会排除出后续拟合与检验。"),
-                qsTr("「处理 → 切换数据点」可批量翻转某段索引范围内各点的掩码（已掩码变显示，未掩码变排除）；「复制掩码」可从其他数据集复制掩码。"),
-                qsTr("鼠标悬停在 Nyquist 图上时，可显示最近数据点的频率值（需勾选「显示频率」）。"),
-                qsTr("「删除」移除当前数据集；「处理」对该数据集执行预处理操作。")
+                qsTr("「处理」→「切换数据点」可批量翻转某段索引范围内各点的掩码；「复制掩码」可从其他数据集复制掩码。"),
+                qsTr("鼠标悬停在 Nyquist 图上时，可显示最近数据点的频率值（需勾选「显示频率」）。")
             ]
         }
         }

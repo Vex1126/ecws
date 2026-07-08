@@ -112,112 +112,142 @@ Item {
                                 currentIndex: host.sidebarTabIndex
 
                                 // Elements list (DearEIS scroll list)
-                                ColumnLayout {
-                                    spacing: 4
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Label {
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 4
+
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: qsTr("元件")
-                                            font.pixelSize: host.de.fontSmall
-                                            color: host.de.textDim
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: qsTr("元件")
+                                                font.pixelSize: host.de.fontSmall
+                                                color: host.de.textDim
+                                            }
+                                            ToolButton {
+                                                implicitWidth: 28
+                                                implicitHeight: 28
+                                                text: "↻"
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: host.editor.userElementsHint
+                                                onClicked: host.editor.reloadUserDefinedElements()
+                                            }
                                         }
-                                        ToolButton {
-                                            implicitWidth: 28
-                                            implicitHeight: 28
-                                            text: "↻"
-                                            ToolTip.visible: hovered
-                                            ToolTip.text: host.editor.userElementsHint
-                                            onClicked: host.editor.reloadUserDefinedElements()
-                                        }
-                                    }
-                                    ScrollView {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        clip: true
-                                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                                        Column {
-                                            width: parent.width
-                                            spacing: 1
-                                            Repeater {
-                                                model: host.flatPaletteEntries()
-                                                delegate: Rectangle {
-                                                    required property var modelData
-                                                    width: parent.width
-                                                    height: host.de.paletteRowHeight
-                                                    radius: 2
-                                                    color: paletteMouse.containsMouse
-                                                           ? (host.de.darkTheme ? "#3d4a5c" : "#E8F4FC")
-                                                           : "transparent"
-                                                     readonly property string elementSymbol: String(modelData.symbol || "")
 
-                                                     ToolTip.visible: paletteMouse.containsMouse
-                                                     ToolTip.delay: 400
-                                                     ToolTip.text: host.elementDescription(elementSymbol)
+                                        Item {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            Layout.minimumHeight: 48
 
-                                                     Drag.active: paletteMouse.drag.active
-                                                    Drag.dragType: Drag.Automatic
-                                                    Drag.mimeData: {
-                                                        "application/x-eis-element-symbol": elementSymbol
-                                                    }
+                                            Flickable {
+                                                id: paletteFlick
+                                                anchors.fill: parent
+                                                clip: true
+                                                boundsBehavior: Flickable.StopAtBounds
+                                                flickableDirection: Flickable.VerticalFlick
+                                                contentWidth: width
+                                                contentHeight: paletteColumn.height
 
-                                                    Label {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 6
-                                                        anchors.rightMargin: 4
-                                                        text: modelData.symbol + ": " + modelData.name
-                                                        font.pixelSize: host.de.paletteFontSize
-                                                        color: paletteMouse.containsMouse ? host.de.text : host.de.textDim
-                                                        verticalAlignment: Text.AlignVCenter
-                                                        elide: Text.ElideRight
-                                                    }
+                                                Column {
+                                                    id: paletteColumn
+                                                    width: paletteFlick.width
+                                                    spacing: 1
+                                                    Repeater {
+                                                        model: host.flatPaletteEntries()
+                                                        delegate: Rectangle {
+                                                            required property var modelData
+                                                            width: paletteColumn.width
+                                                            height: host.de.paletteRowHeight
+                                                            radius: 2
+                                                            color: paletteMouse.containsMouse
+                                                                   ? (host.de.darkTheme ? "#3d4a5c" : "#E8F4FC")
+                                                                   : "transparent"
+                                                            readonly property string elementSymbol: String(modelData.symbol || "")
 
-                                                    MouseArea {
-                                                        id: paletteMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        onClicked: {
-                                                            var cx = circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2
-                                                            var cy = circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2
-                                                            host.addPaletteEntry(modelData, cx, cy)
+                                                            ToolTip.visible: paletteMouse.containsMouse
+                                                            ToolTip.delay: 400
+                                                            ToolTip.text: host.elementDescription(elementSymbol)
+
+                                                            Drag.active: paletteMouse.drag.active
+                                                            Drag.dragType: Drag.Automatic
+                                                            Drag.mimeData: {
+                                                                "application/x-eis-element-symbol": elementSymbol
+                                                            }
+
+                                                            Label {
+                                                                anchors.fill: parent
+                                                                anchors.leftMargin: 6
+                                                                anchors.rightMargin: 4
+                                                                text: modelData.symbol + ": " + modelData.name
+                                                                font.pixelSize: host.de.paletteFontSize
+                                                                color: paletteMouse.containsMouse ? host.de.text : host.de.textDim
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                elide: Text.ElideRight
+                                                            }
+
+                                                            MouseArea {
+                                                                id: paletteMouse
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                onClicked: {
+                                                                    var cx = circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2
+                                                                    var cy = circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2
+                                                                    host.addPaletteEntry(modelData, cx, cy)
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
+
+                                                ScrollBar.vertical: ScrollBar {
+                                                    policy: paletteFlick.contentHeight > paletteFlick.height
+                                                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                                }
                                             }
                                         }
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        font.pixelSize: host.de.fontSmall
-                                        color: host.de.textMuted
-                                        text: qsTr("连线：先点节点右侧蓝点（输出），再点目标左侧蓝点（输入）。Ctrl+左侧蓝点可断开。")
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-                                        EisCircuitEditorButton {
+
+                                        Label {
                                             Layout.fillWidth: true
-                                            style: host.de
-                                            compact: true
-                                            text: qsTr("添加节点")
-                                            onClicked: host.editor.addDummy(
-                                                circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2,
-                                                circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2)
+                                            wrapMode: Text.WordWrap
+                                            font.pixelSize: host.de.fontSmall
+                                            color: host.de.textMuted
+                                            text: qsTr("连线：先点节点右侧蓝点（输出），再点目标左侧蓝点（输入）。Ctrl+左侧蓝点可断开。")
                                         }
-                                        EisCircuitEditorButton {
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            style: host.de
-                                            compact: true
-                                            text: qsTr("重排节点")
-                                            onClicked: host.editor.rearrangeNodes()
+                                            spacing: 4
+                                            EisCircuitEditorButton {
+                                                Layout.fillWidth: true
+                                                style: host.de
+                                                compact: true
+                                                text: qsTr("添加节点")
+                                                onClicked: host.editor.addDummy(
+                                                    circuitCanvas.contentWidth / 2 - circuitCanvas.nodeWidth / 2,
+                                                    circuitCanvas.contentHeight / 2 - circuitCanvas.nodeHeight / 2)
+                                            }
+                                            EisCircuitEditorButton {
+                                                Layout.fillWidth: true
+                                                style: host.de
+                                                compact: true
+                                                text: qsTr("重排节点")
+                                                onClicked: host.editor.rearrangeNodes()
+                                            }
                                         }
                                     }
                                 }
 
                                 // Node inspector
-                                ColumnLayout {
-                                    spacing: 6
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 6
 
                                     Label {
                                         text: host.selectedNode
@@ -249,12 +279,14 @@ Item {
                                     ScrollView {
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
+                                        Layout.minimumHeight: 48
                                         visible: !host.selectedNode
                                         clip: true
                                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
                                         Label {
-                                            width: parent.availableWidth
+                                            width: parent.width
                                             wrapMode: Text.WordWrap
                                             font.pixelSize: host.de.fontSmall
                                             color: host.de.textMuted
@@ -381,6 +413,7 @@ Item {
                                         }
                                     }
                                     Item { Layout.fillHeight: true }
+                                    }
                                 }
                             }
                         }

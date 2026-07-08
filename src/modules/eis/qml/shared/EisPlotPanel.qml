@@ -30,6 +30,9 @@ Rectangle {
     property int maxPlotPoints: 0
     /** When true, plot Y = 1/Z instead of Z (DearEIS Parameters admittance toggle). */
     property bool useAdmittance: false
+    /** DearEIS Adjust limits — auto-fit axes when data changes. */
+    property bool adjustLimitsAuto: true
+    property bool showAdmittanceControl: true
 
     readonly property bool hasPlotData: dataSetMode ? (rows.length > 0) : plotDataReady
 
@@ -195,7 +198,7 @@ Rectangle {
             }
             CheckBox {
                 id: admittanceCheck
-                visible: root.hasPlotData
+                visible: root.hasPlotData && root.showAdmittanceControl
                 checked: root.useAdmittance
                 onToggled: root.useAdmittance = checked
                 text: qsTr("导纳 Y")

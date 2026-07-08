@@ -226,6 +226,15 @@ Rectangle {
                         onClicked: host.triggerExecuteFit()
                     }
                     Button {
+                        Layout.preferredWidth: 52
+                        text: qsTr("批量")
+                        implicitHeight: host.formControlHeight
+                        enabled: !host.uiBlocked && host.dataSetSummaries.length > 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("对多个数据集依次执行相同设置的拟合。")
+                        onClicked: host.openBatchFitDialog()
+                    }
+                    Button {
                         Layout.preferredWidth: 72
                         text: qsTr("重置")
                         implicitHeight: host.formControlHeight
@@ -380,10 +389,9 @@ Rectangle {
             EisFitResultsPanel {
                 anchors.fill: parent
                 anchors.margins: 4
-                // Do NOT toggle visible — 3× Repeater teardown on uiBlocked re-entered QML
-                // and overflowed primary-host stack (dataset tab has no such panel).
                 enabled: !host.uiBlocked
                 opacity: host.uiBlocked ? 0.72 : 1
+                fitValidityMessage: host.fitValidityMessage
                 parameterRows: host.uiBlocked && host._frozenParameterRows
                     ? host._frozenParameterRows : host.parameterRows
                 statisticsRows: host.uiBlocked && host._frozenStatisticsRows
@@ -391,11 +399,14 @@ Rectangle {
                 settingsRows: host.uiBlocked && host._frozenSettingsRows
                     ? host._frozenSettingsRows : host.settingsRows
                 hasFitResult: host.hasFitResult
+                hasFitMask: host.activeFitResult && host.activeFitResult.mask
+                        && Object.keys(host.activeFitResult.mask).length > 0
                 onApplyFittedAsInitialRequested: host.applyFittedValuesAsInitial()
                 onApplySettingsRequested: {
                     host.syncFitSettingsFromActiveResult()
                     host.applyFitSettingsRequested(host.fitSettings)
                 }
+                onApplyMaskRequested: host.applyFitMaskRequested()
             }
 
             Rectangle {

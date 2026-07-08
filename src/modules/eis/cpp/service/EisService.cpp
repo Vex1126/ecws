@@ -155,7 +155,7 @@ QVariantMap EisService::slimFitMapForQml(const QVariantMap &full)
         "uuid",        "timestamp",   "cdc",           "parameters", "settings",
         "statisticsText", "pseudo_chisqr", "chisqr",   "red_chisqr", "aic",
         "bic",         "ndata",       "nfree",         "nfev",       "method",
-        "weight",
+        "weight",      "mask",
     };
     QVariantMap slim;
     for (const char *key : scalarKeys) {

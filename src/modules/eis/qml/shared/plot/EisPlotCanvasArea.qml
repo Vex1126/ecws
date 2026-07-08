@@ -32,17 +32,28 @@ Item {
         Connections {
             target: panel
             function onRowsChanged() {
-                panel.axisLogic.resetAllPlotViews()
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
                 panel.dataLogic.clearNyquistHover()
                 panel.dataLogic.schedulePaint()
             }
             function onOverlayRowsChanged() {
-                panel.axisLogic.resetAllPlotViews()
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
                 panel.dataLogic.schedulePaint()
             }
-            function onOverlayFreqMinHzChanged() { panel.axisLogic.resetAllPlotViews() }
-            function onOverlayFreqMaxHzChanged() { panel.axisLogic.resetAllPlotViews() }
-            function onOverlayDrivesYAxisChanged() { panel.axisLogic.resetAllPlotViews() }
+            function onOverlayFreqMinHzChanged() {
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
+            }
+            function onOverlayFreqMaxHzChanged() {
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
+            }
+            function onOverlayDrivesYAxisChanged() {
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
+            }
             function onHasPlotDataChanged() { panel.dataLogic.schedulePaint() }
             function onPlotDataReadyChanged() { panel.dataLogic.schedulePaint() }
             function onDataSetModeChanged() { panel.dataLogic.schedulePaint() }
@@ -59,7 +70,13 @@ Item {
                 panel.dataLogic.schedulePaint()
             }
             function onUseAdmittanceChanged() {
-                panel.axisLogic.resetAllPlotViews()
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
+                panel.dataLogic.schedulePaint()
+            }
+            function onAdjustLimitsAutoChanged() {
+                if (panel.adjustLimitsAuto)
+                    panel.axisLogic.resetAllPlotViews()
                 panel.dataLogic.schedulePaint()
             }
             function onShowLegendChanged() { panel.dataLogic.schedulePaint() }
