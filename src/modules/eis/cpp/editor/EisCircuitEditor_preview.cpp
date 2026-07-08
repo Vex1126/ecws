@@ -285,8 +285,18 @@ bool EisCircuitEditor::resetParameter(int index)
         return false;
     QVariantMap row = m_parameters.at(index).toMap();
     row.insert(QStringLiteral("value"), row.value(QStringLiteral("default_value")));
+    row.insert(QStringLiteral("fixed"), row.value(QStringLiteral("default_fixed"), false));
+    row.insert(QStringLiteral("lower_limit"),
+               row.value(QStringLiteral("default_lower_limit")));
+    row.insert(QStringLiteral("upper_limit"),
+               row.value(QStringLiteral("default_upper_limit")));
+    row.insert(QStringLiteral("lower_enabled"),
+               row.value(QStringLiteral("default_lower_enabled"), true));
+    row.insert(QStringLiteral("upper_enabled"),
+               row.value(QStringLiteral("default_upper_enabled"), false));
     m_parameters[index] = row;
     syncExtendedCdcFromParameters();
+    emit parametersChanged();
     emit parameterValuesChanged();
     m_previewDebounce.start();
     return true;

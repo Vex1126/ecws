@@ -49,10 +49,15 @@ QVariantMap parameterRow(const ElementInstance &inst, const QString &key, const 
     row.insert(QStringLiteral("value"), value);
     row.insert(QStringLiteral("default_value"), value);
     row.insert(QStringLiteral("fixed"), false);
+    row.insert(QStringLiteral("default_fixed"), false);
     row.insert(QStringLiteral("lower_limit"), lower);
     row.insert(QStringLiteral("upper_limit"), upper);
+    row.insert(QStringLiteral("default_lower_limit"), lower);
+    row.insert(QStringLiteral("default_upper_limit"), upper);
     row.insert(QStringLiteral("lower_enabled"), lowerEn);
     row.insert(QStringLiteral("upper_enabled"), upperEn);
+    row.insert(QStringLiteral("default_lower_enabled"), lowerEn);
+    row.insert(QStringLiteral("default_upper_enabled"), upperEn);
     return row;
 }
 
@@ -169,7 +174,7 @@ QVariantList parametersFromInstances(const QVector<ElementInstance> &instances)
             out.append(parameterRow(inst, QStringLiteral("C"), QStringLiteral("F"),
                                   QStringLiteral("Capacitance"), c, 1e-24, 1000.0, true, true));
         } else if (sym == QLatin1String("L")) {
-            const double l = inst.values.value(QStringLiteral("L"), 1.0);
+            const double l = inst.values.value(QStringLiteral("L"), 1e-6);
             out.append(parameterRow(inst, QStringLiteral("L"), QStringLiteral("H"),
                                   QStringLiteral("Inductance"), l, 0.0, 1000.0, true, true));
         } else if (sym == QLatin1String("G")) {

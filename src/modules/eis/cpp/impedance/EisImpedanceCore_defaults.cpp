@@ -38,7 +38,7 @@ void applyDefaultsForSymbol(const QString &symbol, QHash<QString, double> *value
             values->insert(QStringLiteral("C"), 1e-6);
     } else if (symbol == QLatin1String("L")) {
         if (!values->contains(QStringLiteral("L")))
-            values->insert(QStringLiteral("L"), 1.0);
+            values->insert(QStringLiteral("L"), 1e-6);
     } else if (symbol == QLatin1String("G")) {
         if (!values->contains(QStringLiteral("Y")))
             values->insert(QStringLiteral("Y"), 1.0);

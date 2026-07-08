@@ -23,61 +23,117 @@ Item {
 
     readonly property var editor: EisService.circuitEditor
 
-    function sliderLower(parameter) {
+    // DearEIS parameters.py SI_PREFIXES — slider is log10(mantissa) in [0, 3] × prefix.
+    readonly property var siPrefixFactors: [
+        1e30, 1e27, 1e24, 1e21, 1e18, 1e15, 1e12, 1e9, 1e6, 1e3, 1e0,
+        1e-3, 1e-6, 1e-9, 1e-12, 1e-15, 1e-18, 1e-21, 1e-24, 1e-27, 1e-30
+    ]
+    readonly property var siPrefixLabels: [
+        "Q", "R", "Y", "Z", "E", "P", "T", "G", "M", "k", "", "m", "μ", "n",
+        "p", "f", "a", "z", "y", "r", "q"
+    ]
+    readonly property real valueSliderMin: 0
+    readonly property real valueSliderMax: 3
+
+    function prefixIndexForValue(absValue) {
+        if (!isFinite(absValue) || absValue === 0)
+            return 10
+        var exponent = Math.floor(Math.log(Math.abs(absValue)) / Math.LN10)
+        for (var i = 0; i < siPrefixFactors.length; ++i) {
+            var factorExp = Math.floor(Math.log(siPrefixFactors[i]) / Math.LN10)
+            if (exponent >= factorExp)
+                return i
+        }
+        return 10
+    }
+
+    function toValueSlider(absValue, prefixIndex) {
+        if (!isFinite(absValue) || absValue === 0)
+            return valueSliderMin
+        var idx = prefixIndex >= 0 ? prefixIndex : prefixIndexForValue(absValue)
+        var factor = siPrefixFactors[idx]
+        var pos = Math.log(Math.abs(absValue) / factor) / Math.LN10
+        return Math.max(valueSliderMin, Math.min(valueSliderMax, pos))
+    }
+
+    function fromValueSlider(position, prefixIndex) {
+        var idx = prefixIndex >= 0 ? prefixIndex : 10
+        return Math.pow(10, position) * siPrefixFactors[idx]
+    }
+
+    function effectiveLowerLimit(parameter) {
+        if (!parameter || !parameter.lower_enabled)
+            return Number.NEGATIVE_INFINITY
         var value = Number(parameter.lower_limit)
-        return isFinite(value) ? value : 0
+        return isFinite(value) ? value : Number.NEGATIVE_INFINITY
     }
 
-    function sliderUpper(parameter) {
+    function effectiveUpperLimit(parameter) {
+        if (!parameter || !parameter.upper_enabled)
+            return Number.POSITIVE_INFINITY
         var value = Number(parameter.upper_limit)
-        if (isFinite(value) && value > sliderLower(parameter))
-            return value
-        var current = Math.abs(Number(parameter.value))
-        return Math.max(sliderLower(parameter) + 1, current > 0 ? current * 1000000 : 1)
+        return isFinite(value) ? value : Number.POSITIVE_INFINITY
     }
 
-    function sliderUsesLog(parameter) {
-        var lower = sliderLower(parameter)
-        var upper = sliderUpper(parameter)
-        var current = Math.abs(Number(parameter.value))
-        if (upper <= lower)
-            return false
-        if (lower > 0)
-            return upper / lower > 10000
-        return upper > Math.max(1, current) * 10000
+    function clampParameterValue(parameter, value) {
+        var number = Number(value)
+        if (!isFinite(number))
+            return number
+        var lower = effectiveLowerLimit(parameter)
+        var upper = effectiveUpperLimit(parameter)
+        if (number < lower) {
+            if (upper > 0 && lower === 0 && !isFinite(upper))
+                number = 1
+            else if (upper > 0 && lower === 0)
+                number = Math.min(1, upper / 2)
+            else
+                number = lower
+        } else if (number > upper) {
+            if (lower < 0 && upper === 0 && !isFinite(lower))
+                number = -1
+            else if (lower < 0 && upper === 0)
+                number = Math.max(-1, lower / 2)
+            else
+                number = upper
+        }
+        return number
     }
 
-    function sliderLogFloor(parameter) {
-        var lower = sliderLower(parameter)
-        if (lower > 0)
-            return lower
-        var current = Math.abs(Number(parameter.value))
-        return Math.max(1e-300, current > 0 ? current * 1e-6 : 1e-12)
+    function signedSliderValue(parameter, position, prefixIndex) {
+        var magnitude = fromValueSlider(position, prefixIndex)
+        var current = Number(parameter && parameter.value !== undefined ? parameter.value : 0)
+        return current < 0 ? -magnitude : magnitude
     }
 
-    function parameterToSlider(parameter) {
-        var lower = sliderLower(parameter)
-        var upper = sliderUpper(parameter)
-        var value = Math.max(lower, Math.min(upper, Number(parameter.value)))
-        if (!sliderUsesLog(parameter))
-            return upper > lower ? (value - lower) / (upper - lower) : 0
-        if (value <= lower)
-            return 0
-        var floor = sliderLogFloor(parameter)
-        value = Math.max(floor, value)
-        return (Math.log(value) - Math.log(floor)) / (Math.log(upper) - Math.log(floor))
+    function applySliderValue(paramId, parameter, position, prefixIndex, valueField) {
+        if (!paramId || !parameter || !root.editor)
+            return
+        var adjusted = root.clampParameterValue(
+            parameter,
+            root.normalizeParameterValue(parameter,
+                                        root.signedSliderValue(parameter, position, prefixIndex)))
+        if (!root.editor.setParameterValueById(String(paramId), adjusted))
+            return
+        var saved = root.parameterRowById(paramId) || parameter
+        if (valueField)
+            valueField.text = root.formatParameterValue(saved, adjusted)
     }
 
-    function sliderToParameter(parameter, position) {
-        var lower = sliderLower(parameter)
-        var upper = sliderUpper(parameter)
-        var p = Math.max(0, Math.min(1, position))
-        if (!sliderUsesLog(parameter))
-            return lower + p * (upper - lower)
-        if (p <= 0)
-            return lower
-        var floor = sliderLogFloor(parameter)
-        return Math.exp(Math.log(floor) + p * (Math.log(upper) - Math.log(floor)))
+    function syncSliderControls(slider, combo, paramId, force) {
+        if (!slider || !combo || !paramId)
+            return
+        if (!force && slider.pressed)
+            return
+        var row = root.parameterRowById(paramId)
+        if (!row || row.value === undefined)
+            return
+        var absValue = Math.abs(Number(row.value))
+        var prefixIndex = root.prefixIndexForValue(absValue)
+        if (combo.currentIndex !== prefixIndex)
+            combo.currentIndex = prefixIndex
+        var pos = root.toValueSlider(absValue, prefixIndex)
+        if (Math.abs(slider.value - pos) > 0.0001)
+            slider.value = pos
     }
 
     // Use four significant digits for non-resistance parameters.
@@ -146,6 +202,7 @@ Item {
         var v = root.normalizeParameterValue(row, root.parseParameterInput(rawText))
         if (!isFinite(v))
             return false
+        v = root.clampParameterValue(row, v)
         if (!root.editor.setParameterValueById(String(paramId), v))
             return false
         var saved = root.parameterRowById(paramId)
@@ -291,39 +348,50 @@ Item {
                                     id: valueSlider
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 24
-                                    from: 0
-                                    to: 1
+                                    from: root.valueSliderMin
+                                    to: root.valueSliderMax
+                                    stepSize: 0.01
                                     enabled: true
                                     live: true
-                                    onMoved: valueField.text = root.formatParameterValue(
-                                                 modelData, root.normalizeParameterValue(
-                                                     modelData,
-                                                     root.sliderToParameter(modelData, value)))
+                                    onMoved: {
+                                        var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                        var preview = root.clampParameterValue(
+                                            row,
+                                            root.normalizeParameterValue(
+                                                row,
+                                                root.signedSliderValue(row, value,
+                                                                       magnitudeCombo.currentIndex)))
+                                        valueField.text = root.formatParameterValue(row, preview)
+                                    }
                                     onPressedChanged: {
                                         if (!pressed) {
-                                            var adjusted = root.normalizeParameterValue(
-                                                modelData,
-                                                root.sliderToParameter(modelData, value))
-                                            valueField.text = root.formatParameterValue(modelData,
-                                                                                        adjusted)
-                                            root.editor.setParameterValueById(paramCard.parameterId,
-                                                                              adjusted)
+                                            var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                            root.applySliderValue(paramCard.parameterId, row, value,
+                                                                  magnitudeCombo.currentIndex,
+                                                                  valueField)
+                                            root.syncSliderControls(valueSlider, magnitudeCombo,
+                                                                    paramCard.parameterId, true)
                                         }
                                     }
+
+                                    Component.onCompleted: root.syncSliderControls(
+                                        valueSlider, magnitudeCombo, paramCard.parameterId, true)
 
                                     WheelHandler {
                                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                                         onWheel: function(event) {
                                             var direction = event.angleDelta.y >= 0 ? 1 : -1
-                                            var nextPosition = Math.max(0, Math.min(1,
-                                                valueSlider.value + direction * 0.02))
-                                            var adjusted = root.normalizeParameterValue(
-                                                modelData,
-                                                root.sliderToParameter(modelData, nextPosition))
-                                            valueField.text = root.formatParameterValue(modelData,
-                                                                                        adjusted)
-                                            root.editor.setParameterValueById(paramCard.parameterId,
-                                                                              adjusted)
+                                            var nextPosition = Math.max(root.valueSliderMin,
+                                                Math.min(root.valueSliderMax,
+                                                    valueSlider.value + direction * 0.05))
+                                            valueSlider.value = nextPosition
+                                            var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                            root.applySliderValue(paramCard.parameterId, row,
+                                                                  nextPosition,
+                                                                  magnitudeCombo.currentIndex,
+                                                                  valueField)
+                                            root.syncSliderControls(valueSlider, magnitudeCombo,
+                                                                    paramCard.parameterId, true)
                                             event.accepted = true
                                         }
                                     }
@@ -356,29 +424,15 @@ Item {
                                 ComboBox {
                                     id: magnitudeCombo
                                     Layout.preferredWidth: 62
-                                    model: ["P", "T", "G", "M", "k", "", "m", "μ", "n"]
-                                    currentIndex: {
-                                        var absolute = Math.abs(Number(modelData.value))
-                                        if (absolute >= 1e15) return 0
-                                        if (absolute >= 1e12) return 1
-                                        if (absolute >= 1e9) return 2
-                                        if (absolute >= 1e6) return 3
-                                        if (absolute >= 1e3) return 4
-                                        if (absolute >= 1) return 5
-                                        if (absolute >= 1e-3) return 6
-                                        if (absolute >= 1e-6) return 7
-                                        return 8
+                                    model: root.siPrefixLabels
+                                    onActivated: {
+                                        var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                        root.applySliderValue(paramCard.parameterId, row,
+                                                              valueSlider.value, currentIndex,
+                                                              valueField)
+                                        root.syncSliderControls(valueSlider, magnitudeCombo,
+                                                                paramCard.parameterId, true)
                                     }
-                                }
-
-                                Binding {
-                                    target: valueSlider
-                                    property: "value"
-                                    value: root.parameterToSlider(root.parameterRowById(
-                                                                      paramCard.parameterId)
-                                                                  || modelData)
-                                    when: !valueSlider.pressed
-                                    restoreMode: Binding.RestoreNone
                                 }
 
                                 Label { text: qsTr("下限"); font.pixelSize: root.de.fontSmall; color: root.de.textDim }
@@ -412,9 +466,16 @@ Item {
                                     checked: !!modelData.lower_enabled
                                     text: "E"
                                     onToggled: {
-                                        var lim = parseFloat(lowerField.text)
-                                        if (isNaN(lim)) lim = Number(modelData.lower_limit)
-                                        if (!isFinite(lim)) lim = 0
+                                        var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                        var lim
+                                        if (checked) {
+                                            lim = Number(row.default_lower_limit !== undefined
+                                                         ? row.default_lower_limit : row.lower_limit)
+                                            if (!isFinite(lim)) lim = 0
+                                        } else {
+                                            lim = Number(row.lower_limit)
+                                            if (!isFinite(lim)) lim = 0
+                                        }
                                         root.editor.setParameterLowerLimit(index, lim, checked)
                                     }
                                     ToolTip.visible: hovered
@@ -452,9 +513,16 @@ Item {
                                     checked: !!modelData.upper_enabled
                                     text: "E"
                                     onToggled: {
-                                        var lim = parseFloat(upperField.text)
-                                        if (isNaN(lim)) lim = Number(modelData.upper_limit)
-                                        if (!isFinite(lim)) lim = root.sliderUpper(modelData)
+                                        var row = root.parameterRowById(paramCard.parameterId) || modelData
+                                        var lim
+                                        if (checked) {
+                                            lim = Number(row.default_upper_limit !== undefined
+                                                         ? row.default_upper_limit : row.upper_limit)
+                                            if (!isFinite(lim)) lim = 1e300
+                                        } else {
+                                            lim = Number(row.upper_limit)
+                                            if (!isFinite(lim)) lim = 1e300
+                                        }
                                         root.editor.setParameterUpperLimit(index, lim, checked)
                                     }
                                     ToolTip.visible: hovered
@@ -482,6 +550,8 @@ Item {
                                                            "lower_limit", "lower_enabled")
                                     root.refreshLimitField(upperField, paramCard.parameterId,
                                                            "upper_limit", "upper_enabled")
+                                    root.syncSliderControls(valueSlider, magnitudeCombo,
+                                                            paramCard.parameterId, false)
                                 }
                                 function onParameterValuesChanged() {
                                     root.refreshValueField(valueField, paramCard.parameterId)
@@ -489,6 +559,8 @@ Item {
                                                            "lower_limit", "lower_enabled")
                                     root.refreshLimitField(upperField, paramCard.parameterId,
                                                            "upper_limit", "upper_enabled")
+                                    root.syncSliderControls(valueSlider, magnitudeCombo,
+                                                            paramCard.parameterId, false)
                                 }
                             }
 
