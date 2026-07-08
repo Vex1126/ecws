@@ -56,13 +56,24 @@ Item {
                                            || simulationSettings.cdc || ""
 
     function defaultSimulationSettings() {
+        var cdc = defaultSettings.basic_cdc || defaultSettings.cdc || "R([RW]C)"
         return {
-            cdc: defaultSettings.cdc || "R([RW]C)",
-            basic_cdc: defaultSettings.basic_cdc || defaultSettings.cdc || "R([RW]C)",
+            cdc: defaultSettings.cdc || cdc,
+            basic_cdc: defaultSettings.basic_cdc || defaultSettings.cdc || cdc,
             min_frequency: defaultSettings.min_frequency !== undefined ? defaultSettings.min_frequency : 0.01,
             max_frequency: defaultSettings.max_frequency !== undefined ? defaultSettings.max_frequency : 1e5,
             num_per_decade: defaultSettings.num_per_decade !== undefined ? defaultSettings.num_per_decade : 1
         }
+    }
+
+    function persistSimulationSettings() {
+        applySimulationSettingsRequested({
+            cdc: simulationSettings.cdc,
+            basic_cdc: simulationSettings.basic_cdc || simulationSettings.cdc,
+            min_frequency: simulationSettings.min_frequency,
+            max_frequency: simulationSettings.max_frequency,
+            num_per_decade: simulationSettings.num_per_decade
+        })
     }
 
     function cappedRowsForPlot(rows) {
@@ -124,6 +135,7 @@ Item {
         syncSettingsFields()
         root.circuitPreviewCdcText = text
         EisService.scheduleCircuitPreviewLayout(text)
+        root.persistSimulationSettings()
     }
 
     function parseNumPerDecade(text, fallback) {

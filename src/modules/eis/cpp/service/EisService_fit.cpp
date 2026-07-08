@@ -97,6 +97,7 @@ bool EisService::performFit(const QVariantMap &settings, int numProcs)
 
     m_performFitDataCopy = *ds;
     m_performFitDto = fitSettingsFromMap(settings);
+    m_pendingFitSettings = settings;
     m_performFitNumProcs = numProcs;
     m_performFitDataSetUuid = m_activeDataSetUuid;
     setLastError({});

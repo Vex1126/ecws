@@ -119,6 +119,9 @@ public:
     Q_INVOKABLE QStringList fitWeightLabels() const;
     Q_INVOKABLE QVariantMap defaultFitSettings() const;
     Q_INVOKABLE QVariantMap defaultSimulationSettings() const;
+    /** Last settings edited in the Fitting / Simulation tabs (survives QML Loader teardown). */
+    Q_INVOKABLE QVariantMap pendingFitSettings() const;
+    Q_INVOKABLE QVariantMap pendingSimulationSettings() const;
 
     // --- Project (deareis.program + Project) ---
     Q_INVOKABLE void initDemoDataSet();

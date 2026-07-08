@@ -22,6 +22,11 @@ Item {
     property bool _datasetCacheRefreshScheduled: false
 
     function handleMainTabSelected(index) {
+        if (currentMainTabIndex === 1 && fittingPageLoader.item)
+            EisService.applyFitSettings(fittingPageLoader.item.fitSettings)
+        if (currentMainTabIndex === 2 && simulationPageLoader.item)
+            EisService.applySimulationSettings(simulationPageLoader.item.simulationSettings)
+
         currentMainTabIndex = index
         if (index === 0)
             refreshDatasetPageCaches()
@@ -35,6 +40,7 @@ Item {
         if (index === 2) {
             refreshDatasetPageCaches()
             refreshSimulationPageCaches()
+            Qt.callLater(activateSimulationCircuitPreview)
         }
     }
 
@@ -337,8 +343,24 @@ Item {
         if (fittingPageLoader.item && fittingPageLoader.item.circuitPreviewCdcText
                 && fittingPageLoader.item.circuitPreviewCdcText.length > 0)
             return fittingPageLoader.item.circuitPreviewCdcText
-        var settings = EisService.defaultFitSettings()
+        var settings = EisService.pendingFitSettings()
         return settings.cdc || "R(RQ)(RQ)"
+    }
+
+    function simulationCircuitCdc() {
+        if (simulationPageLoader.item && simulationPageLoader.item.circuitPreviewCdcText
+                && simulationPageLoader.item.circuitPreviewCdcText.length > 0)
+            return simulationPageLoader.item.circuitPreviewCdcText
+        var settings = EisService.pendingSimulationSettings()
+        return settings.basic_cdc || settings.cdc || "R([RW]C)"
+    }
+
+    function activateSimulationCircuitPreview() {
+        if (root.currentMainTabIndex !== 2)
+            return
+        var cdc = simulationCircuitCdc()
+        if (cdc.length > 0)
+            EisService.scheduleCircuitPreviewLayout(cdc)
     }
 
     function scheduleWorkspacePreviewLayout() {
@@ -451,7 +473,7 @@ Item {
             busy: EisService.busy
             fitRows: root._cachedFitOverlayRows
             fitMarkerRows: root._cachedFitMarkerOverlayRows
-            defaultSettings: root._cachedDefaultFitSettings
+            defaultSettings: EisService.pendingFitSettings()
             fitStatistics: root._cachedFitStatistics
             onRefreshFitResultsRequested: root.startFitResultRefresh()
             onPrepareHeavyPlotsRequested: root.refreshFitOverlayCache()
@@ -499,7 +521,7 @@ Item {
             busy: EisService.busy
             simulationRows: root._cachedSimulationRows
             simulationMarkerRows: root._cachedSimulationMarkerRows
-            defaultSettings: EisService.defaultSimulationSettings()
+            defaultSettings: EisService.pendingSimulationSettings()
             onPerformSimulationRequested: function(settings) { EisService.performSimulation(settings) }
             onDataSetSelected: function(uuid) { EisService.selectDataSet(uuid) }
             onSimulationResultSelected: function(uuid) { EisService.selectSimulationResult(uuid) }
@@ -532,6 +554,7 @@ Item {
     }
 
     readonly property alias fittingPageLoader: workspaceContent.fittingPageLoader
+    readonly property alias simulationPageLoader: workspaceContent.simulationPageLoader
 
     EisWorkspaceAutotest {
         id: workspaceAutotest

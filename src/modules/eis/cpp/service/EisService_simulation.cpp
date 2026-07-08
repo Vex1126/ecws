@@ -20,6 +20,7 @@ bool EisService::performSimulation(const QVariantMap &settings)
     }
 
     const EisSimulationSettingsDto simDto = simulationSettingsFromMap(settings);
+    m_pendingSimulationSettings = settings;
     setBusy(true);
     setLastError({});
 

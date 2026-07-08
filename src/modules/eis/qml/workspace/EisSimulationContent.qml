@@ -148,6 +148,7 @@ Item {
                                             host.circuitPreviewCdcText = text
                                             if (text.length > 0)
                                                 EisService.scheduleCircuitPreviewLayout(text)
+                                            host.persistSimulationSettings()
                                         }
                                     }
                                     Button {
@@ -190,6 +191,7 @@ Item {
                                             return
                                         host.simulationSettings = Object.assign({}, host.simulationSettings,
                                             { max_frequency: v })
+                                        host.persistSimulationSettings()
                                     }
                                 }
 
@@ -219,6 +221,7 @@ Item {
                                             return
                                         host.simulationSettings = Object.assign({}, host.simulationSettings,
                                             { min_frequency: v })
+                                        host.persistSimulationSettings()
                                     }
                                 }
 
@@ -246,6 +249,7 @@ Item {
                                             return
                                         host.simulationSettings = Object.assign({}, host.simulationSettings,
                                             { num_per_decade: v })
+                                        host.persistSimulationSettings()
                                     }
                                     onEditingFinished: {
                                         var v = host.parseNumPerDecade(text, host.simulationSettings.num_per_decade)
@@ -253,6 +257,7 @@ Item {
                                             host.simulationSettings = Object.assign({}, host.simulationSettings,
                                                 { num_per_decade: v })
                                         text = String(v)
+                                        host.persistSimulationSettings()
                                     }
                                 }
 
@@ -294,8 +299,20 @@ Item {
                                     ToolTip.delay: 400
                                     ToolTip.text: qsTr("将电路与频率参数恢复为默认值。")
                                     onClicked: {
-                                        host.simulationSettings = host.defaultSimulationSettings()
+                                        var defaults = EisService.defaultSimulationSettings()
+                                        host.simulationSettings = {
+                                            cdc: defaults.cdc,
+                                            basic_cdc: defaults.cdc,
+                                            min_frequency: defaults.min_frequency,
+                                            max_frequency: defaults.max_frequency,
+                                            num_per_decade: defaults.num_per_decade
+                                        }
                                         host.syncSettingsFields()
+                                        host.circuitPreviewCdcText = host.simulationSettings.basic_cdc
+                                                || host.simulationSettings.cdc || ""
+                                        if (host.circuitPreviewCdcText.length > 0)
+                                            EisService.scheduleCircuitPreviewLayout(host.circuitPreviewCdcText)
+                                        host.persistSimulationSettings()
                                     }
                                 }
                             }

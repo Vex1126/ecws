@@ -219,4 +219,23 @@ QVariantMap EisService::defaultSimulationSettings() const
     return m;
 }
 
+static QVariantMap mergeSettingsWithDefaults(const QVariantMap &defaults,
+                                             const QVariantMap &pending)
+{
+    QVariantMap merged = defaults;
+    for (auto it = pending.constBegin(); it != pending.constEnd(); ++it)
+        merged.insert(it.key(), it.value());
+    return merged;
+}
+
+QVariantMap EisService::pendingFitSettings() const
+{
+    return mergeSettingsWithDefaults(defaultFitSettings(), m_pendingFitSettings);
+}
+
+QVariantMap EisService::pendingSimulationSettings() const
+{
+    return mergeSettingsWithDefaults(defaultSimulationSettings(), m_pendingSimulationSettings);
+}
+
 } // namespace Ms

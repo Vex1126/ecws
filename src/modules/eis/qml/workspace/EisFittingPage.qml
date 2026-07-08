@@ -176,9 +176,19 @@ Item {
             cdc: defaultSettings.cdc || "R(RQ)(RQ)",
             method: defaultSettings.method || "auto",
             weight: defaultSettings.weight || "auto",
-            max_nfev: defaultSettings.max_nfev || 1000,
-            timeout: defaultSettings.timeout || 0
+            max_nfev: defaultSettings.max_nfev !== undefined ? defaultSettings.max_nfev : 1000,
+            timeout: defaultSettings.timeout !== undefined ? defaultSettings.timeout : 0
         }
+    }
+
+    function persistFitSettings() {
+        applyFitSettingsRequested({
+            cdc: fitSettings.cdc,
+            method: fitSettings.method,
+            weight: fitSettings.weight,
+            max_nfev: fitSettings.max_nfev,
+            timeout: fitSettings.timeout
+        })
     }
 
     /** DearEIS SettingsMenu.parse_cdc — validate and sync CDC field. */
@@ -194,6 +204,7 @@ Item {
             root.circuitPreviewCdcText = text
             EisService.scheduleCircuitPreviewLayout(text)
         }
+        root.persistFitSettings()
         return true
     }
 
@@ -221,6 +232,7 @@ Item {
         fittingSidebar.cdcField.text = text
         root.circuitPreviewCdcText = text
         EisService.scheduleCircuitPreviewLayout(text)
+        root.persistFitSettings()
     }
 
     function restoreCircuitPreviewAfterEditor() {
@@ -278,6 +290,7 @@ Item {
         fitSettings.timeout = timeout
         fittingSidebar.maxNfevField.text = String(maxNfev)
         fittingSidebar.timeoutField.text = String(timeout)
+        persistFitSettings()
     }
 
     function syncFitSettingsFromActiveResult() {

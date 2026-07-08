@@ -13,6 +13,7 @@ Item {
     property Component simulationPageComponent: null
 
     property alias fittingPageLoader: fittingPageLoader
+    property alias simulationPageLoader: simulationPageLoader
 
     Rectangle {
         anchors.fill: parent
@@ -54,9 +55,11 @@ Item {
                 }
 
                 Loader {
+                    id: simulationPageLoader
                     anchors.fill: parent
                     active: host.currentMainTabIndex === 2
                     sourceComponent: root.simulationPageComponent
+                    onLoaded: host.activateSimulationCircuitPreview()
                 }
             }
         }

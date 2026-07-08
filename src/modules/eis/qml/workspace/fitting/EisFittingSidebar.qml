@@ -87,6 +87,7 @@ Rectangle {
                                     if (text.length > 0)
                                         EisService.scheduleCircuitPreviewLayout(text)
                                 }
+                                host.persistFitSettings()
                             }
                             Keys.onReturnPressed: host.parseCdcField()
                             Keys.onEnterPressed: host.parseCdcField()
@@ -124,6 +125,7 @@ Rectangle {
                         onActivated: {
                             host.methodComboIndexCached = currentIndex
                             host.fitSettings.method = host.methodValues[currentIndex]
+                            host.persistFitSettings()
                         }
                     }
 
@@ -146,6 +148,7 @@ Rectangle {
                         onActivated: {
                             host.weightComboIndexCached = currentIndex
                             host.fitSettings.weight = host.weightValues[currentIndex]
+                            host.persistFitSettings()
                         }
                     }
 
@@ -239,10 +242,11 @@ Rectangle {
                         text: qsTr("重置")
                         implicitHeight: host.formControlHeight
                         onClicked: {
-                            host.fitSettings = host.defaultFitSettings()
+                            host.fitSettings = EisService.defaultFitSettings()
                             cdcField.text = host.fitSettings.cdc
                             host.syncNumericFitFields()
                             host.syncMethodWeightIndices()
+                            host.persistFitSettings()
                         }
                     }
                 }
